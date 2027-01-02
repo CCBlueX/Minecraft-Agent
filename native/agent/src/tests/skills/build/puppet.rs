@@ -20,8 +20,8 @@
 use crate::item::Catalog;
 use crate::math::BlockPos;
 use crate::skills::{Agent, Blueprint, Built, Palette, StateText};
-use crate::testing::{AIR, STONE};
-use crate::tests::skills::puppet::{LOG, Theater, catalog};
+use crate::testing::{AIR, LOG, STONE};
+use crate::tests::skills::puppet::{Theater, catalog};
 
 /// @agent claude-opus-5-6
 fn blueprint(catalog: &Catalog, cells: &[(i32, i32, i32)]) -> Blueprint {

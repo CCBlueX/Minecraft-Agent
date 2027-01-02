@@ -39,6 +39,7 @@ import net.minecraft.server.v1_8_R3.ItemFish
 import net.minecraft.server.v1_8_R3.ItemFood
 import net.minecraft.server.v1_8_R3.ItemGoldenApple
 import net.minecraft.server.v1_8_R3.ItemPotion
+import net.minecraft.server.v1_8_R3.ItemSword
 import net.minecraft.server.v1_8_R3.Items
 import net.minecraft.server.v1_8_R3.MobEffectList
 import net.minecraft.server.v1_8_R3.TileEntityFurnace
@@ -105,17 +106,15 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
             else -> null
         }
 
+    override val isHealing: Boolean get() = handle.item is ItemGoldenApple
+    override val canDestroyInCreative: Boolean get() = handle.item !is ItemSword
+
     /**
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     override fun computeAttribute(attribute: Attribute, base: Double, slot: EquipmentSlot): Double = when (attribute) {
-        Attributes.ATTACK_DAMAGE -> {
-            if (slot != EquipmentSlot.MAINHAND) {
-                base
-            } else {
-                base + handle.B().get(ATTACK_DAMAGE).filter { it.c() == 0 }.sumOf { it.d() }
-            }
-        }
+        Attributes.ATTACK_DAMAGE -> if (slot == EquipmentSlot.MAINHAND) hitDamage(base) else base
         Attributes.ARMOR -> {
             val armor = handle.item as? ItemArmor
             if (armor == null || slot != equipmentSlot) base else base + armor.c
@@ -125,6 +124,13 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
             if (level == 0 || slot != EquipmentSlot.MAINHAND) base else base + level * level + 1
         }
         else -> base
+    }
+
+    /** @agent claude-opus-5-6 */
+    private fun hitDamage(base: Double): Double {
+        val amounts = handle.B().get(ATTACK_DAMAGE).groupBy({ it.c() }, { it.d() })
+        val added = base + amounts[0].orEmpty().sum()
+        return amounts[2].orEmpty().fold(added + added * amounts[1].orEmpty().sum()) { damage, by -> damage * (1 + by) }
     }
 
     override val equipmentSlot: EquipmentSlot?

@@ -43,4 +43,4 @@ pub use motion::Motion;
 pub use player::Player;
 pub use pose::{Pose, Stuck};
 pub use shot::{Flight, Shot};
-pub use traits::{Ascent, Gravity, ItemUse, MotionTraits};
+pub use traits::{Gait, Gravity, ItemUse, MotionTraits};

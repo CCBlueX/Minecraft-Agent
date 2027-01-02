@@ -37,9 +37,11 @@ import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.Entity
+import net.minecraft.core.component.DataComponents
 import net.minecraft.world.entity.projectile.arrow.Arrow
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
+import net.minecraft.world.item.component.BlocksAttacks
 import net.minecraft.world.level.GameType
 import java.util.Random
 import java.util.UUID
@@ -62,10 +64,17 @@ internal class RangedAndShieldTest {
     @BeforeTest
     fun bootstrap() = TestInventories.bootstrap()
 
-    private fun blockingPlayer(level: TestLevel, name: String, feet: Vec3, blocking: () -> Boolean): McPlayer {
+    private fun blockingPlayer(
+        level: TestLevel,
+        name: String,
+        feet: Vec3,
+        shield: ItemStack = ItemStack(Items.SHIELD),
+        blocking: () -> Boolean,
+    ): McPlayer {
         val player = object : McPlayer(level, GameProfile(UUID.randomUUID(), name)) {
             override fun gameMode(): GameType = GameType.SURVIVAL
             override fun isBlocking(): Boolean = blocking()
+            override fun getUseItem(): ItemStack = shield
         }
         player.snapTo(feet.toMinecraft(), 180f, 0f)
         player.setOnGround(true)
@@ -349,5 +358,31 @@ internal class RangedAndShieldTest {
             "Expected drag-compensated leadThrow (${strafing.xRot}) higher than drag-free (${staticRot.xRot})",
         )
         assertTrue(abs(strafing.xRot) < 45f)
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a hit disables a shield for as long as the shield says`() {
+        val level = TestLevel(TestWorld.flat())
+        val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5))
+        me.inventory.setItem(0, ItemStack(Items.DIAMOND_AXE))
+        val stuns = listOf(1f, 0.5f, 0f).map { scale ->
+            val shield = ItemStack(Items.SHIELD)
+            val blocking = checkNotNull(shield.get(DataComponents.BLOCKS_ATTACKS))
+            val disabled = BlocksAttacks(
+                blocking.blockDelaySeconds, scale, blocking.damageReductions, blocking.itemDamage,
+                blocking.bypassedBy, blocking.blockSound, blocking.disableSound,
+            )
+            shield.set(DataComponents.BLOCKS_ATTACKS, disabled)
+            val rival = blockingPlayer(level, "Rival", Vec3(0.5, 1.0, 2.8), shield) { true }.toAgent()
+            val body = FakeAgentBody(me)
+            val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, Kits.AXE.rules, Random(1))
+            fight.engage(rival)
+            fight.tick(testAgent(body, Skills(fight = fight)))
+            Shielding.canStun(fight) to Shielding.stunTicks(fight, rival)
+        }
+        assertEquals(listOf(true to 100, true to 50, false to 0), stuns)
     }
 }

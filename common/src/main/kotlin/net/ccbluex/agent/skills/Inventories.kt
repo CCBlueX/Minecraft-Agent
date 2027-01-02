@@ -21,12 +21,9 @@ package net.ccbluex.agent.skills
 
 import net.ccbluex.agent.navigation.PlaceableBlocks
 import net.ccbluex.agent.tick.tickConditional
-import net.ccbluex.agent.world.entity.Attributes
-import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.ItemTags
-import net.ccbluex.agent.world.item.Items
 
 /**
  * The hotbar slot items from the rest of the inventory are swapped into to be held.
@@ -37,22 +34,6 @@ internal const val SCRATCH_SLOT = 8
  * Slots that hold items the agent carries: the main inventory and the offhand.
  */
 internal val CARRIED_SLOTS: IntArray = IntArray(Inventory.INVENTORY_SIZE) { it } + Inventory.SLOT_OFFHAND
-
-/**
- * Whether this stack is a regular or enchanted golden apple.
- *
- * @agent gemini-4-neon
- */
-internal val ItemStack.isGoldenApple: Boolean
-    get() = `is`(Items.GOLDEN_APPLE) || `is`(Items.ENCHANTED_GOLDEN_APPLE)
-
-/**
- * Attacks a second with it in the main hand.
- *
- * @agent claude-opus-5-6
- */
-internal val ItemStack.attackSpeed: Double
-    get() = computeAttribute(Attributes.ATTACK_SPEED, 4.0, EquipmentSlot.MAINHAND)
 
 /**
  * Whether it hits harder than a bare hand, and a tool for digging harder than others of its kind.

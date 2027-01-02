@@ -38,6 +38,8 @@ import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.EntityTypes
 import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.entity.Pose
+import net.minecraft.world.entity.ai.attributes.Attributes
 import net.minecraft.world.entity.animal.sheep.Sheep
 import net.minecraft.world.entity.item.ItemEntity
 import net.minecraft.world.entity.monster.Creeper
@@ -144,13 +146,16 @@ class PlayerSensesTest {
         other.setItemSlot(EquipmentSlot.OFFHAND, ItemStack(Items.SHIELD))
         other.entityData.set(USE_FLAGS, 3)
         other.isShiftKeyDown = true
+        other.pose = Pose.CROUCHING
         other.isSprinting = true
         other.hurtTime = 6
         val seen = senses(other).last { it.isNotEmpty() }
         assertContains(seen, "player Entity { id: 2")
         assertContains(seen, "pos: DVec3(3.5, 1.0, 0.5)")
         assertContains(seen, "rotation: Rotation { y_rot: 90.0, x_rot: 0.0 }, on_ground: true, owner: None")
-        assertContains(seen, "hurt_time: 6, used_hand: Some(Off), is_sneaking: true, is_sprinting: true")
+        assertContains(seen, "eye_height: 1.27")
+        assertContains(seen, "hurt_time: 6, used_hand: Some(Off), is_blocking: false")
+        assertContains(seen, "is_sneaking: true, is_sprinting: true")
         assertContains(seen, "attack_reach: AttackReach { min: 1.875, max: 4.625, margin: 0.0 }")
     }
 
@@ -173,6 +178,22 @@ class PlayerSensesTest {
         assertContains(arrowSeen, "living: None")
         assertContains(itemSeen, "item: Some(ItemStack")
         assertContains(itemSeen, "count: 3")
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `an axe on the ground is as fast as its own hand makes it`() {
+        val other = level.player(Vec3(3.5, 1.0, 0.5), 90f)
+        checkNotNull(other.getAttribute(Attributes.ATTACK_SPEED)).baseValue = 8.0
+        other.setItemSlot(EquipmentSlot.MAINHAND, ItemStack(Items.DIAMOND_AXE))
+        val item = ItemEntity(level, 2.0, 1.0, 2.0, ItemStack(Items.DIAMOND_AXE).also { it.damageValue = 1 })
+        val (rival, drop) = senses(other, item.also(level::add)).filter { it.isNotEmpty() }.takeLast(2)
+        assertContains(rival, "attack_speed: 5.0")
+        assertContains(drop, "damage: 1, enchantments: None, effects: None, components: None")
+        other.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY)
+        assertContains(senses(other).last { it.isNotEmpty() }, "attack_speed: 8.0")
     }
 
     @Test

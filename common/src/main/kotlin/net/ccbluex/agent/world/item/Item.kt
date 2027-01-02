@@ -93,7 +93,6 @@ public class Item private constructor(public val id: String) {
 public object ItemTags {
     @JvmField public val SWORDS: TagKey<Item> = TagKey.of("swords")
     @JvmField public val AXES: TagKey<Item> = TagKey.of("axes")
-    @JvmField public val SPEARS: TagKey<Item> = TagKey.of("spears")
     @JvmField public val SHOVELS: TagKey<Item> = TagKey.of("shovels")
     @JvmField public val ARROWS: TagKey<Item> = TagKey.of("arrows")
     @JvmField public val PICKAXES: TagKey<Item> = TagKey.of("pickaxes")

@@ -193,12 +193,14 @@ impl Fighter {
         self.cooldowns.push((item, ticks));
     }
 
+    fn is_blocking(&self) -> bool {
+        self.using
+            .is_some_and(|using| using.kind == ItemKind::Shield && using.ticks >= 5)
+    }
+
     pub(super) fn blocks(&self, from: DVec3) -> bool {
-        let is_up = self
-            .using
-            .is_some_and(|using| using.kind == ItemKind::Shield && using.ticks >= 5);
         let way = from - self.player.pos;
-        is_up && self.aim().view().dot(DVec3::new(way.x, 0.0, way.z)) > 0.0
+        self.is_blocking() && self.aim().view().dot(DVec3::new(way.x, 0.0, way.z)) > 0.0
     }
 
     pub(super) fn stun_shield(&mut self, ticks: u32) {
@@ -222,6 +224,7 @@ impl Fighter {
             1.8,
         );
         entity.bounds = bounds;
+        entity.eye_height = self.motion.eye_height(self.player.pose);
         entity.rotation = self.aim();
         entity.on_ground = self.player.on_ground;
         entity.living = Some(Box::new(Living {
@@ -231,6 +234,7 @@ impl Fighter {
             attack_reach: REACH,
             hurt_time: self.vitals.hurt_time,
             used_hand: hand,
+            is_blocking: self.is_blocking(),
             is_sneaking: self.player.pose == Pose::Crouching,
             is_sprinting: self.player.is_sprinting,
             main_hand: self.inventory.held().clone(),

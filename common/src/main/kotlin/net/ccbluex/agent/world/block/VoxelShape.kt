@@ -211,6 +211,9 @@ public object BlockTags {
     public val CLIMBABLE: TagKey<Block> = TagKey.of("climbable")
 
     @JvmField
+    public val FENCES: TagKey<Block> = TagKey.of("fences")
+
+    @JvmField
     public val IMPERMEABLE: TagKey<Block> = TagKey.of("impermeable")
 
     @JvmField
@@ -248,6 +251,9 @@ public object BlockTags {
 
     @JvmField
     public val TURNS_INTO_FARMLAND: TagKey<Block> = TagKey.of("turns_into_farmland")
+
+    @JvmField
+    public val WALLS: TagKey<Block> = TagKey.of("walls")
 
     @JvmField
     public val WOOL: TagKey<Block> = TagKey.of("wool")

@@ -51,7 +51,11 @@ internal class Water(private val terrain: Terrain, canSprint: Boolean) {
         const val MAX_AIR = TOTAL_AIR_SUPPLY
         private const val AIR_MARGIN = 2
 
-        fun movesUnderwater(air: Int) = (air / AIR_MARGIN / Costs.SWIM).toInt()
+        /**
+         * @agent claude-opus-5-6
+         */
+        fun movesUnderwater(air: Int, airPerTick: Float): Int =
+            if (airPerTick <= 0) Int.MAX_VALUE else ((air / AIR_MARGIN).toDouble() / airPerTick / Costs.SWIM).toInt()
     }
 
 }

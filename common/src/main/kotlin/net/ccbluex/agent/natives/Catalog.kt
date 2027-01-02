@@ -20,6 +20,7 @@
 package net.ccbluex.agent.natives
 
 import net.ccbluex.agent.navigation.PlaceableBlocks
+import net.ccbluex.agent.world.entity.Attributes
 import net.ccbluex.agent.world.item.Item
 import java.lang.foreign.Arena
 import java.lang.foreign.MemorySegment
@@ -67,12 +68,12 @@ internal class Catalog(blocks: List<String>, entityTypes: List<String>) {
 
     private fun write(item: Item, to: MemorySegment, offset: Long) {
         val stack = item.getDefaultInstance()
-        ComponentsBuffer.write(stack, to, offset)
-        to.set(JAVA_BYTE, offset + 48, flag(PlaceableBlocks.DEFAULT.isPlaceable(stack)))
+        ComponentsBuffer.write(stack, Attributes.DEFAULT_ATTACK_SPEED, to, offset)
+        to.set(JAVA_BYTE, offset + 52, byte(PlaceableBlocks.DEFAULT.isPlaceable(stack)))
     }
 
     private companion object {
-        const val ITEM = 52L
+        const val ITEM = 56L
         val NEW = NativeLibrary.function(
             "ma_catalog_new", ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS,
         )

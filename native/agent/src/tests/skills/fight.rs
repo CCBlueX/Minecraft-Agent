@@ -48,6 +48,7 @@ fn cow(pos: DVec3, health: f32) -> Entity {
             pos - DVec3::new(0.45, 0.0, 0.45),
             pos + DVec3::new(0.45, 1.4, 0.45),
         ),
+        eye_height: 1.3,
         has_custom_name: false,
         item: None,
         living: Some(Box::new(Living {
@@ -168,6 +169,31 @@ fn a_stab_has_no_margin_along_the_view(#[case] distance: f64, #[case] hits: bool
 
 /// @agent claude-opus-5-6
 #[rstest]
+#[case(false, true)]
+#[case(true, false)]
+fn only_a_blade_jumps_for_a_critical_hit(#[case] is_piercing: bool, #[case] jumps: bool) {
+    let mut theater = Theater::on_stone();
+    theater
+        .agent
+        .tasks(|tasks| tasks.push(Fight::new(SkillLevel::HARD, 1)));
+    theater.puppet(|puppet| {
+        let weapon = altered("iron_sword", |sword| sword.is_piercing = is_piercing);
+        puppet.set_slot(0, weapon);
+        puppet.entities = vec![cow(START + DVec3::new(0.0, 0.0, 2.0), 10.0)];
+    });
+    theater.agent.with_fight(|fight| fight.attack(7));
+    let mut jumped = 0;
+    for tick in 0..200 {
+        let charge = (tick % 13) as f32 / 12.0;
+        theater.puppet(|puppet| puppet.attack_strength = charge);
+        theater.tick();
+        jumped += u32::from(theater.puppet(|puppet| !puppet.player().on_ground));
+    }
+    assert_eq!(jumped > 0, jumps, "{jumped}");
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
 #[case(0.0, 0.99, true)]
 #[case(1.0, 0.99, false)]
 #[case(1.0, 1.0, true)]
@@ -199,9 +225,16 @@ fn a_weapon_is_charged_as_far_as_it_needs(
 
 /// @agent claude-opus-5-6
 #[rstest]
-#[case(0, 0)]
-#[case(60, 1)]
-fn what_disables_a_shield_is_held_against_it(#[case] ticks: u32, #[case] held: usize) {
+#[case(0, 1.0, true, 0)]
+#[case(60, 1.0, true, 1)]
+#[case(60, 1.0, false, 0)]
+#[case(60, 0.0, true, 0)]
+fn what_disables_a_shield_is_held_against_it(
+    #[case] ticks: u32,
+    #[case] scale: f32,
+    #[case] is_blocking: bool,
+    #[case] held: usize,
+) {
     let mut theater = Theater::on_stone();
     theater
         .agent
@@ -212,8 +245,9 @@ fn what_disables_a_shield_is_held_against_it(#[case] ticks: u32, #[case] held: u
         puppet.set_slot(1, breaker);
         let mut foe = cow(START, 10.0);
         if let Some(living) = &mut foe.living {
-            living.off_hand = stack("shield", 1);
+            living.off_hand = altered("shield", |shield| shield.disable_cooldown_scale = scale);
             living.used_hand = Some(Hand::Off);
+            living.is_blocking = is_blocking;
         }
         puppet.entities = vec![foe];
     });

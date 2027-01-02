@@ -32,10 +32,15 @@ import net.ccbluex.agent.skills.games.FakeAgentBody
 import net.ccbluex.agent.skills.games.playerNamed
 import net.ccbluex.agent.skills.games.testAgent
 import net.ccbluex.agent.v26_4_1.toMinecraft
+import net.minecraft.core.component.DataComponents
+import net.minecraft.resources.Identifier
+import net.minecraft.world.entity.EquipmentSlotGroup
+import net.minecraft.world.entity.ai.attributes.AttributeModifier
 import net.minecraft.world.entity.ai.attributes.Attributes
 import net.minecraft.world.entity.monster.zombie.Zombie
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
+import net.minecraft.world.item.component.ItemAttributeModifiers
 import java.lang.reflect.Proxy
 import kotlin.test.Test
 import kotlin.test.assertFalse
@@ -53,12 +58,17 @@ class DangersTest {
         TestInventories.bootstrap()
     }
 
-    private fun fights(health: Float, maxHealth: Double, zombies: Int): Boolean {
+    private fun fights(
+        health: Float,
+        maxHealth: Double,
+        zombies: Int,
+        weapon: ItemStack = ItemStack(Items.IRON_SWORD),
+    ): Boolean {
         val level = TestLevel(TestWorld.flat())
         val player = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5))
         checkNotNull(player.getAttribute(Attributes.MAX_HEALTH)).baseValue = maxHealth
         player.health = health
-        player.inventory.setItem(0, ItemStack(Items.IRON_SWORD))
+        player.inventory.setItem(0, weapon)
         repeat(zombies) { index ->
             val zombie = Zombie(level)
             zombie.snapTo(Vec3(0.5 + 2 * index, 1.0, 4.5).toMinecraft(), 0f, 0f)
@@ -89,5 +99,22 @@ class DangersTest {
         assertFalse(fights(15.5f, 20.0, zombies = 2))
         assertTrue(fights(32f, 40.0, zombies = 2))
         assertFalse(fights(31.5f, 40.0, zombies = 2))
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `fights with what does damage, not with what is called a sword`() {
+        val id = Identifier.withDefaultNamespace("test")
+        val harder = AttributeModifier(id, 5.0, AttributeModifier.Operation.ADD_VALUE)
+        val club = ItemStack(Items.STICK)
+        val modifiers = ItemAttributeModifiers.EMPTY
+            .withModifierAdded(Attributes.ATTACK_DAMAGE, harder, EquipmentSlotGroup.MAINHAND)
+        club.set(DataComponents.ATTRIBUTE_MODIFIERS, modifiers)
+        val toy = ItemStack(Items.IRON_SWORD)
+        toy.set(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.EMPTY)
+        assertTrue(fights(20f, 20.0, zombies = 1, weapon = club))
+        assertFalse(fights(20f, 20.0, zombies = 1, weapon = toy))
     }
 }

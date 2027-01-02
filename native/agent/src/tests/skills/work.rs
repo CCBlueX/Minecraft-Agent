@@ -17,12 +17,12 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::puppet::{FURNACE, IRON_ORE, LOG, TABLE, Theater};
+use super::puppet::{FURNACE, IRON_ORE, TABLE, Theater};
 use crate::item::Smelting;
 use crate::math::{BlockPos, Direction};
 use crate::skills::{Agent, Depth, Resource};
-use crate::testing::{AIR, STONE, WATER};
-use crate::tests::item::{crafted, recipes};
+use crate::testing::{AIR, LEAVES, LOG, STONE, WATER};
+use crate::tests::item::{altered, crafted, recipes};
 use crate::tick::requires;
 use rstest::rstest;
 use std::sync::Arc;
@@ -100,6 +100,21 @@ fn the_way_down_avoids_deep_water() {
     });
     assert_eq!(feet.y, 4);
     assert!(least > 240, "{least}");
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case(Resource::Diamond, -64, Some(-54))]
+#[case(Resource::Diamond, 0, Some(10))]
+#[case(Resource::Iron, 0, Some(16))]
+#[case(Resource::Coal, 64, Some(74))]
+#[case(Resource::Logs, 0, None)]
+fn ores_lie_above_the_bottom(
+    #[case] resource: Resource,
+    #[case] min_y: i32,
+    #[case] depth: Option<i32>,
+) {
+    assert_eq!(resource.depth(min_y), depth);
 }
 
 /// @agent claude-opus-5-6
@@ -201,4 +216,43 @@ fn a_furnace_makes_what_its_recipe_says() {
     assert_eq!(smelted, Ok(()));
     let left = ["raw_iron", "iron_ingot", "coal"].map(|name| theater.count(name));
     assert_eq!(left, [1, 6, 1]);
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn a_cell_holds_what_the_carried_stacks_allow() {
+    let mut theater = Theater::on_stone();
+    theater.puppet(|puppet| {
+        for slot in 0..3 {
+            puppet.set_slot(slot, altered("oak_log", |log| log.max_stack = 1));
+        }
+    });
+    let done = theater.play(
+        600,
+        |agent| async move { agent.obtain("oak_planks", 12).await },
+    );
+    let steps = theater.agent.take_steps();
+    assert_eq!(done, Ok(()), "{steps:?}");
+    assert_eq!(theater.count("oak_planks"), 12);
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case(LEAVES, 2)]
+#[case(STONE, 0)]
+fn a_tree_is_felled_but_no_beam(#[case] crown: u16, #[case] logs: u32) {
+    let mut theater = Theater::new(BlockPos::new(0, 11, 0), |pos| match pos {
+        pos if (pos.x, pos.z) == (4, 0) && (11..14).contains(&pos.y) => LOG,
+        pos if (pos.x, pos.y, pos.z) == (4, 14, 0) => crown,
+        pos if pos.y <= 10 => STONE,
+        _ => AIR,
+    });
+    let gather = |agent: Agent| async move {
+        let _ = agent.gather(Resource::Logs, 2).await;
+    };
+    let run = theater.agent.start(gather);
+    for _ in 0..600 {
+        theater.tick();
+    }
+    assert_eq!((theater.count("oak_log"), run.is_done()), (logs, logs > 0));
 }

@@ -147,6 +147,7 @@ internal class MaceSmash(private val min: Double, private val max: Double) : Tec
         return true
     }
 
+    /** @agent claude-opus-5-6 */
     private fun tickFall(fight: BuiltInFight, target: LivingEntity): Boolean {
         val player = fight.player
         fight.lookAt(target.eyePosition, BuiltInFight.FLICK)
@@ -158,7 +159,7 @@ internal class MaceSmash(private val min: Double, private val max: Double) : Tec
             landing(fight)
         val canSmash = player.fallDistance > SMASH_FALL && fight.inReach(target) && fight.aimedAt(target) && ready
         if (!canSmash) return true
-        if (Shielding.targetBlocking(fight) && Shielding.holdShieldBreaker(fight)) {
+        if (Shielding.canStun(fight) && Shielding.holdShieldBreaker(fight)) {
             if (fight.inReach(target)) fight.strike(target)
             return true
         }

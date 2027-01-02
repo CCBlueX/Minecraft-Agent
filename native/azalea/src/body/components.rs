@@ -17,19 +17,20 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use super::enchantments::Enchantments;
 use super::recipes::furnace_value;
-use super::stacks::component;
+use super::stacks::{Context, component, next_damage_will_break};
 use crate::motion::value;
 use azalea::registry::builtin::{Attribute, ItemKind, MobEffect};
-use azalea::registry::data::Enchantment;
 use azalea::registry::item::ItemStack;
 use azalea::registry::item::components::{
-    AttributeModifiers, BlocksAttacks, ChargedProjectiles, Consumable, CookingFuel, Damage,
-    DeathProtection, Enchantments, EquipmentSlot, EquipmentSlotGroup, Equippable, Fireworks, Food,
-    Glider, MaxDamage, MaxStackSize, MinimumAttackCharge, PiercingWeapon, SuspiciousStewEffects,
-    Unbreakable, Weapon,
+    AttributeModifiers, BlocksAttacks, ChargedProjectiles, Consumable, CookingFuel,
+    DeathProtection, EquipmentSlot, EquipmentSlotGroup, Equippable, Fireworks, Food, Glider,
+    MaxDamage, MaxStackSize, MinimumAttackCharge, PiercingWeapon, ResolvableFloat,
+    SuspiciousStewEffects, Weapon,
 };
 use azalea::registry::item::consume_effect::ConsumeEffect;
+use azalea::registry::tags::items as tags;
 use minecraft_agent::item::{self, Charge, Components};
 
 /// @agent claude-opus-5-6
@@ -53,6 +54,14 @@ fn is_harmful(effect: MobEffect) -> bool {
             | MobEffect::Oozing
             | MobEffect::Infested
             | MobEffect::Freezing
+    )
+}
+
+/// @agent claude-opus-5-6
+fn is_healing(effect: MobEffect) -> bool {
+    matches!(
+        effect,
+        MobEffect::Regeneration | MobEffect::Absorption | MobEffect::InstantHealth
     )
 }
 
@@ -83,13 +92,9 @@ fn attribute(
 /// What a stack adds to the speed of the right tool once it is held.
 ///
 /// @agent claude-opus-5-6
-pub(super) fn mining_efficiency(stack: &ItemStack) -> f32 {
-    let levels = component::<Enchantments>(stack);
-    let level = levels.and_then(|all| all.levels.get(&Enchantment::Efficiency).copied());
-    efficiency_on(
-        level.map_or(0.0, |level| f64::from(level * level + 1)),
-        stack,
-    )
+pub(super) fn mining_efficiency(stack: &ItemStack, enchantments: &Enchantments) -> f32 {
+    let base = enchantments.attribute(stack, Attribute::MiningEfficiency);
+    efficiency_on(base, stack)
 }
 
 /// @agent claude-opus-5-6
@@ -104,25 +109,24 @@ fn ticks(seconds: f32) -> u32 {
     (seconds * 20.0 + 0.5) as u32
 }
 
+/// @agent claude-opus-5-6
+pub(crate) fn can_glide_using(stack: &ItemStack, slot: EquipmentSlot) -> bool {
+    component::<Glider>(stack).is_some()
+        && component::<Equippable>(stack).is_some_and(|worn| worn.slot == slot)
+        && !next_damage_will_break(stack)
+}
+
 /// What a stack is worth and does.
 ///
 /// @agent claude-opus-5-6
-pub(super) fn components(stack: &ItemStack) -> Components {
+pub(super) fn components(stack: &ItemStack, context: &Context) -> Components {
     use EquipmentSlotGroup::{Any, Armor, Hand, Mainhand};
-    let item = stack.kind();
-    let level = |wanted: Enchantment| {
-        let levels = component::<Enchantments>(stack);
-        levels.map_or(0, |all| all.levels.get(&wanted).copied().unwrap_or(0))
-    };
-    let sharpness = match level(Enchantment::Sharpness) {
-        0 => 0.0,
-        level => 0.5 + 0.5 * level as f32,
-    };
+    let (item, enchantments) = (stack.kind(), &context.enchantments);
     let attack_damage = attribute(stack, Attribute::AttackDamage, 1.0, [Any, Hand, Mainhand]);
-    let attack_damage = attack_damage + sharpness;
+    let attack_damage = enchantments.damage(stack, attack_damage);
     let is_piercing = component::<PiercingWeapon>(stack).is_some();
-    let worn = component::<Equippable>(stack);
-    let worn = worn.and_then(|worn| armor_slot(worn.slot));
+    let worn_in = component::<Equippable>(stack).map(|worn| worn.slot);
+    let worn = worn_in.and_then(armor_slot);
     let armor = |kind: Attribute| {
         worn.map_or(0.0, |(_, group)| {
             attribute(stack, kind, 0.0, [Any, Armor, group])
@@ -130,28 +134,34 @@ pub(super) fn components(stack: &ItemStack) -> Components {
     };
     let max_damage = component::<MaxDamage>(stack);
     let max_damage = max_damage.map_or(0, |damage| damage.amount.max(0) as u32);
-    let damage = component::<Damage>(stack);
-    let damage = damage.map_or(0, |damage| damage.amount.max(0) as u32);
-    let is_lasting = component::<Unbreakable>(stack).is_some();
-    let will_break = max_damage > 0 && damage + 1 >= max_damage && !is_lasting;
     let consumable = component::<Consumable>(stack);
     let food = component::<Food>(stack).filter(|_| consumable.is_some());
-    let harms = |effect: &ConsumeEffect| match effect {
-        ConsumeEffect::ApplyEffects { effects, .. } => {
-            effects.iter().any(|effect| is_harmful(effect.id))
-        }
-        ConsumeEffect::TeleportRandomly { .. } => true,
-        _ => false,
+    let consumed = consumable.iter().flat_map(|all| &all.on_consume_effects);
+    let consumed = |is_it: fn(MobEffect) -> bool, teleports: bool| {
+        consumed.clone().any(|effect| match effect {
+            ConsumeEffect::ApplyEffects { effects, .. } => {
+                effects.iter().any(|effect| is_it(effect.id))
+            }
+            ConsumeEffect::TeleportRandomly { .. } => teleports,
+            _ => false,
+        })
     };
     let stew = component::<SuspiciousStewEffects>(stack);
     let mut stewed = stew.iter().flat_map(|stew| &stew.effects);
-    let mut consumed = consumable.iter().flat_map(|all| &all.on_consume_effects);
+    let can_always_eat = food.is_some_and(|food| food.can_always_eat);
     let charged = component::<ChargedProjectiles>(stack);
     let charged = charged.filter(|charged| !charged.items.is_empty());
-    let blocking = component::<Weapon>(stack);
+    let weapon = component::<Weapon>(stack);
+    let blocking = component::<BlocksAttacks>(stack);
     let flight = component::<Fireworks>(stack);
     let fuel = component::<CookingFuel>(stack);
-    let fuel = fuel.and_then(|fuel| furnace_value(&fuel.burn_time));
+    let fuel = fuel.and_then(|fuel| {
+        let speed = match fuel.speed_multiplier {
+            ResolvableFloat::Constant(speed) if speed > 0.0 => speed,
+            _ => 1.0,
+        };
+        Some((furnace_value(&fuel.burn_time)? as f32 * speed) as u32)
+    });
     Components {
         max_stack: component::<MaxStackSize>(stack).map_or(1, |most| most.count.max(1) as u32),
         max_damage,
@@ -160,26 +170,30 @@ pub(super) fn components(stack: &ItemStack) -> Components {
         } else {
             0.0
         },
-        attack_speed: attribute(stack, Attribute::AttackSpeed, 4.0, [Any, Hand, Mainhand]),
+        attack_speed: attribute(
+            stack,
+            Attribute::AttackSpeed,
+            context.attack_speed,
+            [Any, Hand, Mainhand],
+        ),
         minimum_attack_charge: component::<MinimumAttackCharge>(stack)
             .map_or(0.0, |charge| charge.value),
         is_piercing,
-        disable_blocking_ticks: blocking
+        disable_blocking_ticks: weapon
             .map_or(0, |weapon| ticks(weapon.disable_blocking_for_seconds)),
-        blocks_attacks: component::<BlocksAttacks>(stack).is_some(),
+        blocks_attacks: blocking.is_some(),
+        disable_cooldown_scale: blocking.map_or(0.0, |blocking| blocking.disable_cooldown_scale),
         armor: armor(Attribute::Armor),
         armor_toughness: armor(Attribute::ArmorToughness),
         slot: worn.map(|(slot, _)| slot),
-        is_glider: component::<Glider>(stack).is_some()
-            && worn.is_some_and(|(slot, _)| slot == item::EquipmentSlot::Chest)
-            && !will_break,
+        is_glider: worn.is_some() && worn_in.is_some_and(|slot| can_glide_using(stack, slot)),
         protects_from_death: component::<DeathProtection>(stack).is_some(),
         nutrition: food.map_or(0, |food| food.nutrition.clamp(0, 255) as u8),
-        can_always_eat: food.is_some_and(|food| food.can_always_eat),
-        is_harmful: consumed.any(harms) || stewed.any(|stewed| is_harmful(stewed.effect)),
+        is_harmful: consumed(is_harmful, true) || stewed.any(|stewed| is_harmful(stewed.effect)),
+        is_healing: (food.is_none() || can_always_eat) && consumed(is_healing, false),
         consume_ticks: consumable.map_or(0, |all| (all.consume_seconds * 20.0) as u32),
         charge_ticks: match item {
-            ItemKind::Crossbow => (25 - 5 * level(Enchantment::QuickCharge)).max(0) as u32,
+            ItemKind::Crossbow => (enchantments.charge_seconds(stack) * 20.0) as u32,
             _ => 0,
         },
         charge: charged.map(|charged| {
@@ -189,8 +203,11 @@ pub(super) fn components(stack: &ItemStack) -> Components {
                 false => Charge::Arrow,
             }
         }),
-        can_throw: item == ItemKind::Trident && level(Enchantment::Riptide) == 0 && !will_break,
+        can_throw: item == ItemKind::Trident
+            && !enchantments.can_spin(stack)
+            && !next_damage_will_break(stack),
+        is_arrow: context.tags[tags::ARROWS].contains(&item),
         flight_duration: flight.map_or(0, |flight| flight.flight_duration.clamp(0, 255) as u8),
-        burn_ticks: fuel.map_or(0, |ticks| ticks.max(0) as u32),
+        burn_ticks: fuel.unwrap_or(0),
     }
 }

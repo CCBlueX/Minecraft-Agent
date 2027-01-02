@@ -24,13 +24,14 @@ mod modifier;
 mod storage;
 
 use crate::blocks::{Blocks, update_blocks};
-use crate::body::{RecipeBook, update_recipes};
+use crate::body::{Enchantments, RecipeBook, update_recipes};
 use azalea::app::{App, Plugin, PreUpdate, Update};
 use azalea::connection::read_packets;
+use azalea::core::tick::GameTick;
 use azalea::ecs::prelude::*;
 use azalea::local_player::WorldHolder;
 use azalea::world::{ChunkStorage, WorldName};
-use border::update_border;
+use border::{share_border, tick_border, update_border};
 use dimension::{Attributes, update_dimension};
 use minecraft_agent::world::World;
 use parking_lot::RwLock;
@@ -50,6 +51,7 @@ impl Plugin for WorldPlugin {
         app.register_required_components::<WorldHolder, Attributes>()
             .register_required_components::<WorldHolder, Blocks>()
             .register_required_components::<WorldHolder, Dimension>()
+            .register_required_components::<WorldHolder, Enchantments>()
             .register_required_components::<WorldHolder, RecipeBook>()
             .register_required_components::<WorldHolder, Sky>()
             .add_systems(
@@ -58,7 +60,8 @@ impl Plugin for WorldPlugin {
                     .chain()
                     .after(read_packets),
             )
-            .add_systems(Update, update_border);
+            .add_systems(Update, (update_border, share_border).chain())
+            .add_systems(GameTick, tick_border);
     }
 }
 

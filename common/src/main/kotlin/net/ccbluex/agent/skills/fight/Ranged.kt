@@ -21,12 +21,12 @@ package net.ccbluex.agent.skills.fight
 
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.skills.Throws
-import net.ccbluex.agent.skills.isGoldenApple
 import net.ccbluex.agent.skills.shoot.Archer
 import net.ccbluex.agent.skills.shoot.Clearance
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.entity.Player
+import net.ccbluex.agent.world.entity.positionAt
 import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.ItemTags
 import net.ccbluex.agent.world.item.Items
@@ -128,8 +128,9 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
         shot = true
     }
 
+    /** @agent claude-opus-5-6 */
     private fun lead(fight: BuiltInFight, target: LivingEntity, elapsed: Int): ViewRotation = Aiming.leadThrow(
-        eye = fight.player.eyePosition, point = target.position().add(0.0, AIM_HEIGHT, 0.0),
+        eye = fight.player.eyePosition, point = target.positionAt(2.0 / 3.0),
         motion = fight.targetMotion(), speed = bowSpeed(elapsed), gravity = GRAVITY,
     )
 
@@ -163,7 +164,6 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
         const val MIN_RANGE = 9.0
         const val MAX_RANGE = 45.0
         const val ABORT_RANGE = 5.0
-        const val AIM_HEIGHT = 1.2
 
         /**
          * How many ticks before the bow is drawn the [Archer] is asked where to aim, which takes it far longer than a
@@ -232,9 +232,10 @@ internal class Rod : Technique(Skill.ROD, 30, 24) {
         return if (!out) tickCast(fight, target, elapsed) else tickHook(fight, target, elapsed)
     }
 
+    /** @agent claude-opus-5-6 */
     private fun tickCast(fight: BuiltInFight, target: LivingEntity, elapsed: Long): Boolean {
         val rotation = Aiming.leadThrow(
-            eye = fight.player.eyePosition, point = target.position().add(0.0, 1.0, 0.0),
+            eye = fight.player.eyePosition, point = target.positionAt(1 / 1.8),
             motion = fight.targetMotion(), speed = SPEED, gravity = GRAVITY,
         )
         fight.lookAt(rotation, BuiltInFight.FLICK)
@@ -307,7 +308,10 @@ internal class Throw : Technique(Skill.THROW, 25, 15) {
         aim = fight.slow(2, 10)
     }
 
-    /** @agent gemini-4-neon */
+    /**
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
     override fun tick(fight: BuiltInFight): Boolean {
         fight.attackHeld = true
         val target = fight.target ?: return false
@@ -318,7 +322,7 @@ internal class Throw : Technique(Skill.THROW, 25, 15) {
         }
         val gravity = if (fight.hands.mainHand.isOf(Items.WIND_CHARGE)) WIND_GRAVITY else GRAVITY
         val rotation = Aiming.leadThrow(
-            eye = fight.player.eyePosition, point = target.position().add(0.0, 1.0, 0.0),
+            eye = fight.player.eyePosition, point = target.positionAt(1 / 1.8),
             motion = fight.targetMotion(), speed = SPEED, gravity = gravity,
         )
         fight.lookAt(rotation, BuiltInFight.FLICK)
@@ -406,7 +410,7 @@ internal class EscapePearl : Technique(Skill.PEARL, 85, 200) {
         val player = fight.player
         if (player.health + player.absorptionAmount <= MIN_HP) return false
         val pearl = fight.hands.has { it.isOf(Items.ENDER_PEARL) }
-        if (!wants(fight.health(), fight.distance(), pearl, fight.hands.has { it.isGoldenApple })) return false
+        if (!wants(fight.health(), fight.distance(), pearl, fight.hands.has { it.isHealing })) return false
         if (!player.onGround() || !fight.hands.hasReady { it.isOf(Items.ENDER_PEARL) }) return false
         if (fight.tick < searchAt) return false
         rotation = Throws.pearlAway(fight.body.level, player, target.position(), MIN_AWAY, fight.body.players())

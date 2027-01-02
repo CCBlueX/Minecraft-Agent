@@ -21,10 +21,18 @@ package net.ccbluex.agent.skills.loot
 
 import net.ccbluex.agent.skills.TestInventories
 import net.ccbluex.agent.skills.TestInventories.stack
+import net.ccbluex.agent.v26_4_1.toAgent
+import net.minecraft.core.component.DataComponents
+import net.minecraft.world.effect.MobEffectInstance
+import net.minecraft.world.effect.MobEffects
+import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
+import net.minecraft.world.item.component.Consumable
+import net.minecraft.world.item.consume_effects.ApplyStatusEffectsConsumeEffect
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import net.minecraft.util.Unit as MinecraftUnit
 
 /**
  * What a chest is looted for, up to the caps.
@@ -94,5 +102,20 @@ class WantedTest {
         assertTrue(wanted.wants(gappleOnly, stack(Items.TOTEM_OF_UNDYING)))
         assertTrue(wanted.wants(gappleOnly, stack(Items.SHIELD)))
         assertTrue(wanted.wants(gappleOnly, stack(Items.WATER_BUCKET)))
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun whatGlidesAndWhatHealsWhateverItIs() {
+        val head = ItemStack(Items.PLAYER_HEAD)
+        assertFalse(wanted.wants(TestInventories.of(), head.toAgent()))
+        head.set(DataComponents.GLIDER, MinecraftUnit.INSTANCE)
+        assertTrue(wanted.wants(TestInventories.of(), head.toAgent()))
+        assertFalse(wanted.wants(TestInventories.of(stack(Items.ELYTRA)), head.toAgent()))
+        val healing = ApplyStatusEffectsConsumeEffect(MobEffectInstance(MobEffects.REGENERATION, 100))
+        head.set(DataComponents.CONSUMABLE, Consumable.builder().onConsume(healing).build())
+        assertTrue(wanted.wants(TestInventories.of(stack(Items.ELYTRA)), head.toAgent()))
     }
 }

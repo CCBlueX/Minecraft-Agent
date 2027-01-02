@@ -51,7 +51,7 @@ pub use crate::item::{Effect, EffectKind};
 pub use agent::{Agent, Walk};
 pub use body::{Body, Hand};
 pub use build::{Blueprint, Built, Design, Palette, Spot, StateText, Way, find_spot, ways};
-pub use craft::is_fuel;
+pub use craft::fuel_ticks;
 pub use danger::{Hostile, Menace, sees, way_out};
 pub use eat::{Eat, choose_food};
 pub use entity::{AttackReach, Entity, Living, Vitals};

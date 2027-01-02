@@ -26,6 +26,7 @@ use crate::skills::farm::can_see_sky;
 use crate::skills::scan::surface;
 use crate::skills::{Agent, Menace};
 use crate::tick::{tick_within, wait_ticks};
+use crate::world::BlockKinds;
 
 const MAX_TICKS: f32 = 60.0;
 
@@ -57,7 +58,7 @@ impl Agent {
         steps.sort_by_key(|step| step.length_squared());
         let tops = steps.into_iter().filter_map(|step| {
             let pos = feet + step;
-            surface(terrain.region(), pos.x, pos.z, pos.y, |_| false)
+            surface(terrain.region(), pos.x, pos.z, pos.y, BlockKinds::default())
         });
         let mut tops = tops.filter(|top| (top.y - feet.y).abs() <= 6);
         tops.find(|top| self.can_dig_in(*top))
@@ -167,7 +168,8 @@ impl Agent {
     }
 
     pub async fn wait_for_morning(&self) {
-        tick_within(12_000, || {
+        let day = self.read(|body| body.environment().day_ticks);
+        tick_within(day, || {
             self.stand();
             !self.is_dark_outside() || !self.is_alive()
         })
@@ -189,7 +191,13 @@ impl Agent {
     async fn leave_shelter(&self) {
         let feet = self.feet();
         let terrain = self.terrain();
-        let Some(ground) = surface(terrain.region(), feet.x, feet.z, feet.y, |_| false) else {
+        let Some(ground) = surface(
+            terrain.region(),
+            feet.x,
+            feet.z,
+            feet.y,
+            BlockKinds::default(),
+        ) else {
             return;
         };
         let near = Near {

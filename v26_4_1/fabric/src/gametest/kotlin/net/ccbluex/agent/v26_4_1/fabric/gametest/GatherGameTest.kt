@@ -32,6 +32,7 @@ import net.ccbluex.agent.skills.gather.Resource
 import net.ccbluex.agent.skills.gather.explore
 import net.ccbluex.agent.skills.gather.gather
 import net.ccbluex.agent.v26_4_1.toAgent
+import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.gametest.harness.GameTestScope
 import net.ccbluex.gametest.harness.action.awaitServer
 import net.ccbluex.gametest.harness.action.fill
@@ -122,7 +123,7 @@ internal val obtaining: GameTestScope.() -> Unit = {
             val inventory = body.player.inventory
             val wanted = setOf(Items.IRON_PICKAXE.toAgent())
             fun next() = nextStep(
-                wanted, 1, body.recipes, (0 until inventory.containerSize).map(inventory::getItem),
+                wanted, 1, body.recipes, (0 until Inventory.INVENTORY_SIZE).map(inventory::getItem),
                 tableNear = true, furnaceNear = true,
             )
             var step = next()

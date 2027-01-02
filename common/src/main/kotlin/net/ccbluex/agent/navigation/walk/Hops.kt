@@ -76,33 +76,35 @@ internal class Hops(private val context: NavigationContext, private val stride: 
         if (!able || distance < Hop.LOW.distance) {
             return false
         }
+        val traits = player.motionTraits()
         val hop = if (player.isHeadClear(0.25)) Hop.OPEN else Hop.LOW
-        if (distance < hop.distance) {
+        val higher = if (hop == Hop.OPEN) traits.maxRise - hop.height else 0.0
+        val farther = higher.coerceAtLeast(0.0)
+        if (distance < hop.distance + farther) {
             return false
         }
         if (abs(Mth.wrapDegrees(aim.subtract(position).yRot - context.body.movementYRot)) > HOP_FACING) {
             return false
         }
 
-        val terrain = Terrain.live(context.body.level)
+        val terrain = Terrain.live(context.body.level, traits)
         val dx = (aim.x - position.x) / distance
         val dz = (aim.z - position.z) / distance
-        val length = minOf(distance, hop.length * maxOf(1.0, stride.factor))
+        val length = minOf(distance, (hop.length + farther) * maxOf(1.0, stride.factor))
         var travelled = 0.0
         while (travelled <= length) {
             val x = position.x + dx * travelled
             val z = position.z + dz * travelled
             val floor = terrain.state(Mth.floor(x), Mth.floor(position.y - FLOOR_PROBE), Mth.floor(z))
-            if (!terrain.isClear(terrain.box(x, position.y + hop.height, z)) || floor.block.`is`(BlockKind.FARMLAND)) {
-                return false
-            }
+            val box = terrain.box(x, position.y + hop.height + higher, z)
+            if (!terrain.isClear(box) || floor.block.`is`(BlockKind.FARMLAND)) return false
             travelled += HOP_SAMPLE
         }
         return true
     }
 
     /**
-     * How far away the aim of a hop is at least, and how far and high the hop goes.
+     * How far away the aim of a hop is at least, and how far and high the hop of a vanilla player goes.
      *
      * @agent gemini-4-neon
      * @agent claude-opus-5-6

@@ -84,23 +84,10 @@ pub fn choose_gear(inventory: &Inventory, catalog: &Catalog) -> Option<(usize, u
 /// @agent claude-opus-5-6
 fn tool_score(kind: &str, stack: &ItemStack, catalog: &Catalog) -> f64 {
     let name = catalog.name(stack.item);
-    let (material, tool) = name.split_once('_').unwrap_or(("", name));
-    if kind == "block" {
-        return if SPARES.contains(&name) { 1.0 } else { 0.0 };
-    }
-    let materials = [
-        "golden",
-        "wooden",
-        "copper",
-        "stone",
-        "iron",
-        "diamond",
-        "netherite",
-    ];
-    let rank = materials.iter().position(|name| *name == material);
-    match rank {
-        Some(rank) if tool == kind => rank as f64 + 1.0,
-        _ => 0.0,
+    match kind {
+        "block" => f64::from(u8::from(SPARES.contains(&name))),
+        _ if name.rsplit('_').next() != Some(kind) => 0.0,
+        _ => f64::from(catalog.components(stack).max_damage.max(1)),
     }
 }
 

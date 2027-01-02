@@ -30,8 +30,9 @@ import net.ccbluex.agent.world.item.SmeltingRecipe
 import kotlin.math.max
 
 /**
- * The next step to carry [count] of [items], counted together, from the stacks [carried] and whether a crafting table
- * and a furnace stand near; null when it carries them already. [recipes], as [net.ccbluex.agent.skills.AgentBody]
+ * The next step to carry [count] of [items], counted together, from the stacks [carried] in the 36 slots of the main
+ * inventory, as no menu reaches the others, and whether a crafting table and a furnace stand near; null when it
+ * carries them already. [recipes], as [net.ccbluex.agent.skills.AgentBody]
  * has them, break it down: an iron pickaxe needs ingots, ingots need raw iron, a furnace and fuel, raw iron a stone
  * pickaxe, and so on down to logs; the cheapest way wins and its cheapest step comes first. Asks nothing of the world,
  * so a plan made after a restart goes on from what the inventory holds.

@@ -240,6 +240,20 @@ open class ArcherTest {
         assertEquals(4 * SPRINT.x, late.x - soon.x, 0.2)
     }
 
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a slow server moves players less in the same time`() {
+        val range = Range()
+        range.watch(ticks = 40)
+        val soon = assertNotNull(range.archer.positionInTicks(range.target, 5.0))
+        range.handle.latencyMillis = 200
+        range.handle.millisPerTick = 100f
+        val late = assertNotNull(range.archer.positionInTicks(range.target, 5.0))
+        assertEquals(2 * SPRINT.x, late.x - soon.x, 0.2)
+    }
+
     @Test
     fun `a packet that comes late is no step back`() {
         val range = Range()

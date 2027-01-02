@@ -332,3 +332,23 @@ fn the_border_stops_the_player() {
     }
     assert!((player.pos.z - 3.7).abs() < 1.0E-6, "{}", player.pos.z);
 }
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case(true, false, 1.0)]
+#[case(false, false, 5.0)]
+#[case(true, true, 4.0)]
+#[case(false, true, 20.0)]
+fn digs_under_water_by_its_attribute(
+    #[case] on_ground: bool,
+    #[case] is_eye_in_water: bool,
+    #[case] slowdown: f32,
+) {
+    let traits = MotionTraits {
+        submerged_mining_speed: 0.25,
+        ..MotionTraits::default()
+    };
+    let mut player = Player::standing_at(DVec3::ZERO);
+    (player.on_ground, player.is_eye_in_water) = (on_ground, is_eye_in_water);
+    assert_eq!(player.destroy_slowdown(&traits), slowdown);
+}

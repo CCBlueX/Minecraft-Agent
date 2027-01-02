@@ -105,14 +105,15 @@ internal fun Step.pastEdge(position: Vec3): Double {
 /**
  * The keys bringing [position] back over the floor this step starts on once it leans past the far edge with
  * [velocity] still outwards, else none: the client stands on a block placed past that edge at once, and while the
- * server has yet to keep it, the player would fall with it. Stopped with the box still over the floor, the player
- * stays there without keys, rather than stepping back and having to start again.
+ * server has yet to keep it, the player would fall with it. Stopped with the box, [halfWidth] to each side, still over
+ * the floor, the player stays there without keys, rather than stepping back and having to start again.
  *
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
-internal fun Step.holdBack(position: Vec3, velocity: Vec3, frameYRot: Float): Input {
+internal fun Step.holdBack(position: Vec3, velocity: Vec3, halfWidth: Double, frameYRot: Float): Input {
     val past = pastEdge(position)
-    if (past <= 0.0 || outward(velocity) <= 0.0 && past < 0.3) {
+    if (past <= 0.0 || outward(velocity) <= 0.0 && past < halfWidth) {
         return Input.EMPTY
     }
     return getDirectionalInputTowards(Vec3.atLowerCornerOf(from.subtract(to)), frameYRot)
@@ -151,42 +152,45 @@ private fun Step.staysOverFloor(body: Body, input: Input, frameYRot: Float, snea
 
 /**
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 private fun Step.staysOverFloorExact(body: Body, input: Input, frameYRot: Float, sneaks: Boolean): Boolean {
     val simulated = body.simulateTick(input)
+    val halfWidth = body.player.bbWidth / 2.0
     repeat(4) {
-        if (pastEdge(simulated.player.position()) >= 0.3) {
+        if (pastEdge(simulated.player.position()) >= halfWidth) {
             return false
         }
         if (outward(simulated.player.deltaMovement) <= 0.0) {
             return true
         }
-        val brake = holdBack(simulated.player.position(), simulated.player.deltaMovement, frameYRot)
+        val brake = holdBack(simulated.player.position(), simulated.player.deltaMovement, halfWidth, frameYRot)
             .withKeys(jump = false, sneak = sneaks, sprint = false)
         simulated.input = SimulatedInput(brake, ignoresEdgeBackOff = true)
         simulated.tick()
     }
-    return pastEdge(simulated.player.position()) < 0.3
+    return pastEdge(simulated.player.position()) < halfWidth
 }
 
 /**
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 private fun Step.staysOverFloorMotion(body: Body, input: Input, frameYRot: Float, sneaks: Boolean): Boolean {
     val state = body.motionState()
     state.tickInput(body.inputYRot, input)
     repeat(4) {
-        if (!state.onGround || pastEdge(state.position) >= 0.3) {
+        if (!state.onGround || pastEdge(state.position) >= state.halfWidth) {
             return false
         }
         if (outward(state.deltaMovement) <= 0.0) {
             return true
         }
-        val brake = holdBack(state.position, state.deltaMovement, frameYRot)
+        val brake = holdBack(state.position, state.deltaMovement, state.halfWidth, frameYRot)
             .withKeys(jump = false, sneak = sneaks, sprint = false)
         state.tickInput(frameYRot, brake)
     }
-    return state.onGround && pastEdge(state.position) < 0.3
+    return state.onGround && pastEdge(state.position) < state.halfWidth
 }
 
 private fun Step.outward(velocity: Vec3) = velocity.x * (to.x - from.x) + velocity.z * (to.z - from.z)

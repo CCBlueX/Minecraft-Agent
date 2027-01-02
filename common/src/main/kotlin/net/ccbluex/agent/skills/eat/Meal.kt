@@ -21,7 +21,6 @@ package net.ccbluex.agent.skills.eat
 
 
 import net.ccbluex.agent.navigation.isPlainFood
-import net.ccbluex.agent.skills.isGoldenApple
 import net.ccbluex.agent.world.entity.MobEffects
 import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.item.ItemStack
@@ -62,10 +61,11 @@ internal enum class Meal(val priority: Int, val cooldown: Int, val use: Use) {
      */
     enum class Use { HOLD, CLICK, THROW_DOWN }
 
+    /** @agent claude-opus-5-6 */
     fun matches(stack: ItemStack): Boolean = when (this) {
         SPLASH_HEAL -> stack.`is`(Items.SPLASH_POTION) && heals(stack)
         SOUP -> stack.`is`(Items.MUSHROOM_STEW)
-        GOLDEN_APPLE -> stack.isGoldenApple
+        GOLDEN_APPLE -> stack.isHealing
         FOOD -> isPlainFood(stack)
     }
 

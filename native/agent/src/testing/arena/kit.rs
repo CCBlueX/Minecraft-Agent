@@ -118,6 +118,9 @@ pub fn catalog() -> &'static Arc<Catalog> {
                 attack_speed: 4.0 + attack_speed,
                 disable_blocking_ticks: if name.ends_with("_axe") { 100 } else { 0 },
                 blocks_attacks: name == "shield",
+                disable_cooldown_scale: 1.0,
+                is_arrow: name == "arrow",
+                is_healing: name == "golden_apple",
                 protects_from_death: name == "totem_of_undying",
                 nutrition: if name == "golden_apple" { 4 } else { 0 },
                 consume_ticks: match name {
@@ -168,6 +171,7 @@ pub(super) fn entity(
         on_ground: false,
         owner: None,
         bounds: Aabb::new(pos - half, pos + half + DVec3::Y * height),
+        eye_height: height as f32 * 0.85,
         has_custom_name: false,
         item: None,
         living: None,

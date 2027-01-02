@@ -61,14 +61,6 @@ impl Catalog {
         }
     }
 
-    pub fn len(&self) -> usize {
-        self.items.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.items.is_empty()
-    }
-
     pub fn item(&self, name: &str) -> Option<Item> {
         self.by_name.get(name).copied()
     }
@@ -113,6 +105,15 @@ impl Catalog {
 
     pub fn blocks(&self, matches: impl Fn(&str) -> bool) -> Vec<bool> {
         self.blocks.iter().map(|name| matches(name)).collect()
+    }
+
+    /// The items that place one of `blocks`.
+    ///
+    /// @agent claude-opus-5-6
+    pub fn placing(&self, blocks: &[bool]) -> Vec<Item> {
+        let blocks = self.blocks.iter().zip(blocks);
+        let named = blocks.filter(|(_, is_wanted)| **is_wanted);
+        named.filter_map(|(name, _)| self.item(name)).collect()
     }
 
     pub fn entity_name(&self, kind: u16) -> &str {

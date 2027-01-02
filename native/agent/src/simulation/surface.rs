@@ -72,7 +72,12 @@ impl Player {
             && tick.region.block_state(below).facing == state.facing
     }
 
-    pub(super) fn jump_factor(&self, tick: &Tick) -> f32 {
+    pub(super) fn jump_power(&self, tick: &Tick) -> f32 {
+        let traits = tick.motion.traits();
+        traits.jump_strength * 1.0 * self.jump_factor(tick) + traits.jump_boost
+    }
+
+    fn jump_factor(&self, tick: &Tick) -> f32 {
         let here = self.feet_block(tick).jump_factor;
         if here == 1.0 {
             self.movement_block(tick).jump_factor

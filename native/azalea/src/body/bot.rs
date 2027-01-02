@@ -18,6 +18,7 @@
  */
 
 use super::digging::DugBlocks;
+use super::enchantments::Enchantments;
 use super::hands::Hands;
 use super::packets::{Cooldowns, Looks, Offers};
 use super::recipes::RecipeBook;
@@ -65,6 +66,7 @@ pub(crate) struct Bot {
     pub(super) dimension: &'static Dimension,
     pub(super) blocks: &'static Blocks,
     pub(super) recipe_book: &'static RecipeBook,
+    pub(super) enchantments: &'static Enchantments,
     pub(super) sky: &'static Sky,
     pub(super) vitals: (
         &'static Health,

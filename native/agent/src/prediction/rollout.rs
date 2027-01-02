@@ -22,7 +22,7 @@ use super::floor::Size;
 use super::mode::Mode;
 use super::momentum::{drag, push};
 use crate::math::DVec3;
-use crate::simulation::Ascent;
+use crate::simulation::Gait;
 use crate::world::Region;
 
 /// @agent claude-opus-5-6
@@ -33,7 +33,7 @@ pub(super) struct Rollout {
     pub keys: DVec3,
     pub on_ground: bool,
     pub size: Size,
-    pub ascent: Ascent,
+    pub gait: Gait,
     look: DVec3,
     was_on_ground: bool,
 }
@@ -45,12 +45,14 @@ impl Rollout {
             pos: kinematics.sample.pos,
             motion: momentum.delta,
             keys: match kinematics.is_bridging() {
-                true => kinematics.average * (1.0 - drag(true)) / push(true),
+                true => {
+                    kinematics.average * (1.0 - drag(true)) / push(true, &kinematics.sample.gait)
+                }
                 false => momentum.keys,
             },
             on_ground: kinematics.sample.on_ground,
             size: kinematics.sample.size,
-            ascent: kinematics.sample.ascent,
+            gait: kinematics.sample.gait,
             look: kinematics.look(),
             was_on_ground: momentum.was_on_ground,
         };
@@ -106,10 +108,11 @@ impl Rollout {
 
     fn push(&mut self, kinematics: &Kinematics, mode: &Mode) {
         if !kinematics.is_bridging() {
-            let drive = (kinematics.speed() / 0.2).min(1.0);
+            let drive = (kinematics.speed() / (0.2 * self.gait.pace())).min(1.0);
             self.keys = mode.keys_after(self.keys, self.look * drive);
         }
-        let flat = self.motion * drag(self.was_on_ground) + self.keys * push(self.on_ground);
+        let flat =
+            self.motion * drag(self.was_on_ground) + self.keys * push(self.on_ground, &self.gait);
         self.motion = flat.with_y(self.motion.y);
         self.was_on_ground = self.on_ground;
     }
@@ -131,7 +134,7 @@ impl Rollout {
     }
 
     pub fn jump(&mut self) {
-        self.motion.y = self.ascent.jump_power;
+        self.motion.y = self.gait.jump_power;
         self.on_ground = false;
     }
 
@@ -143,7 +146,7 @@ impl Rollout {
 
     pub fn fall_to(&mut self, height: f64) {
         self.pos.y = height;
-        self.motion.y = self.ascent.after(self.motion.y);
+        self.motion.y = self.gait.after(self.motion.y);
     }
 
     pub fn speed(&self) -> f64 {

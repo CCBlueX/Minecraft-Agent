@@ -36,6 +36,7 @@ import net.ccbluex.agent.world.LiveLevel
 import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.BlockStateProperties
+import net.ccbluex.agent.world.block.BlockTags
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.block.DoubleBlockHalf
 import net.ccbluex.agent.world.block.Fluids
@@ -166,7 +167,8 @@ public class Terrain(
         }
     }
 
-    private fun isFloor(x: Int, y: Int, z: Int) = state(x, y - 1, z).block !in CLIMBABLE &&
+    /** @agent claude-opus-5-6 */
+    private fun isFloor(x: Int, y: Int, z: Int) = !isClimbable(x, y - 1, z) &&
         isEmpty(x, y + 1, z) && isEmpty(x, y + 2, z)
 
     private fun isEmpty(x: Int, y: Int, z: Int) =
@@ -178,7 +180,8 @@ public class Terrain(
 
     public fun isWater(x: Int, y: Int, z: Int): Boolean = state(x, y, z).fluidState.type.isSame(Fluids.WATER)
 
-    public fun isClimbable(x: Int, y: Int, z: Int): Boolean = state(x, y, z).block in CLIMBABLE
+    /** @agent claude-opus-5-6 */
+    public fun isClimbable(x: Int, y: Int, z: Int): Boolean = state(x, y, z).`is`(BlockTags.CLIMBABLE)
 
     /**
      * The side a player in the climbable block at [x] [y] [z] pushes against to climb: the wall of a ladder, else a

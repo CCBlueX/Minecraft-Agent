@@ -22,6 +22,7 @@ package net.ccbluex.agent.skills.shoot
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.navigation.latencyTicks
 import net.ccbluex.agent.prediction.Mixture
 import net.ccbluex.agent.prediction.Place
 import net.ccbluex.agent.prediction.PlayerPrediction
@@ -106,7 +107,7 @@ internal class BuiltInArcher(private val body: AgentBody, private val options: A
         if (prediction == null && mixture == null) {
             return null
         }
-        val lead = prediction?.let(::lead) ?: (latencyTicks + (mixture?.staleTicks ?: 0))
+        val lead = prediction?.let(::lead) ?: (body.latencyTicks + (mixture?.staleTicks ?: 0))
         return AimSearch(
             target = Target(
                 pos = target.serverPosition,
@@ -172,9 +173,7 @@ internal class BuiltInArcher(private val body: AgentBody, private val options: A
     /**
      * Ticks between the last known position of the player and what the server does with an arrow that leaves now.
      */
-    private fun lead(prediction: PlayerPrediction): Double = prediction.kinematics.age + latencyTicks
-
-    private val latencyTicks: Double get() = body.latencyMillis / 50.0
+    private fun lead(prediction: PlayerPrediction): Double = prediction.kinematics.age + body.latencyTicks
 
     private companion object {
         /**

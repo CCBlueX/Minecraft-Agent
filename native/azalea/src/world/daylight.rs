@@ -78,6 +78,11 @@ impl Sky {
         }
     }
 
+    fn rate(&self, clock: &WorldClock) -> f64 {
+        let clock = self.clocks.iter().find(|(other, _)| other == clock);
+        clock.map_or(0.0, |(_, clock)| f64::from(clock.rate))
+    }
+
     fn ticks(&self, clock: &WorldClock) -> f64 {
         let clock = self.clocks.iter().find(|(other, _)| other == clock);
         clock.map_or(0.0, |(_, clock)| {
@@ -123,6 +128,14 @@ impl Daylight {
                 .collect(),
             has_weather: dimension.has_skylight && !dimension.has_ceiling,
         }
+    }
+
+    pub fn day_ticks(&self, sky: &Sky) -> u32 {
+        let days = self.tracks.iter().filter_map(|track| {
+            let rate = sky.rate(&track.clock);
+            Some(track.period.filter(|_| rate > 0.0)? / rate)
+        });
+        days.fold(0.0, f64::max) as u32
     }
 
     pub fn is_dark(&self, sky: &Sky) -> bool {

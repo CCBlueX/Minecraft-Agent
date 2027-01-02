@@ -82,6 +82,12 @@ internal fun EntityLiving.motionTraits(): MotionTraits {
         jumpBoost = jumpBoost * 0.1f,
         stepHeight = if (player != null) MotionTraits.DEFAULT.stepHeight else S,
         safeFallDistance = 3.0 + jumpBoost,
+        submergedMiningSpeed = if (EnchantmentManager.j(this)) 1f else MotionTraits.DEFAULT.submergedMiningSpeed,
+        airPerTick = if (hasEffect(MobEffectList.WATER_BREATHING) || player?.abilities?.isInvulnerable == true) {
+            0f
+        } else {
+            1f / (EnchantmentManager.getOxygenEnchantmentLevel(this) + 1)
+        },
         waterEfficiency = depthStrider.coerceAtMost(MAX_DEPTH_STRIDER) / MAX_DEPTH_STRIDER.toFloat(),
         canSprint = player == null ||
             (player.foodData.foodLevel > 6 || player.abilities.canFly) && !hasEffect(MobEffectList.BLINDNESS),

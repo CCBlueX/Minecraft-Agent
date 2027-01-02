@@ -20,6 +20,7 @@
 package net.ccbluex.agent.skills.gather
 
 import net.ccbluex.agent.world.block.BlockKind
+import net.ccbluex.agent.world.block.BlockTags
 import net.ccbluex.agent.world.entity.Animal
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.world.BlockGetter
@@ -36,9 +37,10 @@ internal fun isLivestock(animal: Animal): Boolean =
  * Whether a fence, gate or wall stands within 5 blocks of [pos] around its height, as around a pen or a farm.
  *
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
 internal fun isPenned(level: BlockGetter, pos: BlockPos): Boolean =
     BlockPos.betweenClosed(pos.offset(-5, -1, -5), pos.offset(5, 1, 5)).any {
         val block = level.getBlockState(it).block
-        block.`is`(BlockKind.FENCE) || block.`is`(BlockKind.FENCE_GATE) || block.`is`(BlockKind.WALL)
+        block.`is`(BlockTags.FENCES) || block.`is`(BlockKind.FENCE_GATE) || block.`is`(BlockTags.WALLS)
     }

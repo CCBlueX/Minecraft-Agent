@@ -36,13 +36,23 @@ use std::sync::{Arc, LazyLock};
 
 const KEPT: usize = 16;
 
-pub(super) static CHECKED: LazyLock<[(BlockKind, &TagKey<builtin::BlockKind>); 4]> =
+pub(super) static CHECKED: LazyLock<[(BlockKind, &TagKey<builtin::BlockKind>); 14]> =
     LazyLock::new(|| {
         [
             (BlockKind::Climbable, tags::CLIMBABLE),
             (BlockKind::SuppressesBounce, tags::SUPPRESSES_BOUNCE),
             (BlockKind::BlocksFluidFlow, tags::BLOCKS_FLUID_FLOW),
             (BlockKind::ResetsFallDistance, tags::FALL_DAMAGE_RESETTING),
+            (BlockKind::TurnsIntoFarmland, tags::TURNS_INTO_FARMLAND),
+            (BlockKind::SupportsCrops, tags::SUPPORTS_CROPS),
+            (BlockKind::SupportsNetherWart, tags::SUPPORTS_NETHER_WART),
+            (BlockKind::Fence, tags::FENCES),
+            (BlockKind::Wall, tags::WALLS),
+            (BlockKind::NaturalLog, tags::OVERWORLD_NATURAL_LOGS),
+            (BlockKind::NaturalLog, tags::CRIMSON_STEMS),
+            (BlockKind::NaturalLog, tags::WARPED_STEMS),
+            (BlockKind::Leaves, tags::LEAVES),
+            (BlockKind::Leaves, tags::WART_BLOCKS),
         ]
     });
 

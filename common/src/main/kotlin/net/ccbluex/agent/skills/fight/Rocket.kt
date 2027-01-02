@@ -23,9 +23,10 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.skills.gear.GearScore
 import net.ccbluex.agent.world.InteractionHand
-import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.LivingEntity
+import net.ccbluex.agent.world.entity.gliderSlot
+import net.ccbluex.agent.world.entity.positionAt
 import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.Items
 import kotlin.math.abs
@@ -54,10 +55,10 @@ internal class Rocket : Technique(Skill.ROCKET, 50, 80) {
      */
     private var stowed: Int? = null
 
+    /** @agent claude-opus-5-6 */
     override fun can(fight: BuiltInFight): Boolean {
         if (!fight.player.onGround() || fight.horizontalDistance() !in MIN_RANGE..MAX_RANGE) return false
-        val worn = fight.player.getItemBySlot(EquipmentSlot.CHEST)
-        return worn.canGlideUsing(EquipmentSlot.CHEST) && hasFirework(fight) &&
+        return fight.player.gliderSlot() != null && hasFirework(fight) &&
             (canDive(fight) || fight.hands.has { it.isSpear })
     }
 
@@ -134,6 +135,7 @@ internal class Rocket : Technique(Skill.ROCKET, 50, 80) {
         return true
     }
 
+    /** @agent claude-opus-5-6 */
     private fun tickFlight(
         fight: BuiltInFight,
         target: LivingEntity,
@@ -150,7 +152,7 @@ internal class Rocket : Technique(Skill.ROCKET, 50, 80) {
             if (switched != null) return switched
         }
         val eye = player.eyePosition
-        val chest = target.position().add(0.0, 1.0, 0.0)
+        val chest = target.positionAt(1 / 1.8)
         val xRot = if (phase == Phase.CRUISE && spear) {
             Aiming.rotation(eye, chest).xRot.coerceIn(-PASS_X_ROT, PASS_X_ROT)
         } else if (phase == Phase.BOOST || height < CLIMB_HEIGHT) {
@@ -187,12 +189,13 @@ internal class Rocket : Technique(Skill.ROCKET, 50, 80) {
         if (hasFirework(fight)) fire(fight)
     }
 
+    /** @agent claude-opus-5-6 */
     private fun tickPass(fight: BuiltInFight, target: LivingEntity, flying: Boolean, elapsed: Long): Boolean {
         if (!flying) return elapsed <= 5
         if (!fight.hands.hold { it.isSpear }) return false
         if (!fight.body.isUsingItem) fight.body.startUsingItem(InteractionHand.MAIN_HAND)
         val player = fight.player
-        fight.lookAt(Aiming.rotation(player.eyePosition, target.position().add(0.0, 1.0, 0.0)), 4.0)
+        fight.lookAt(Aiming.rotation(player.eyePosition, target.positionAt(1 / 1.8)), 4.0)
         if (!boosting(fight) && fight.hands.offHand.isOf(Items.FIREWORK_ROCKET)) fire(fight)
         val ahead = target.position().subtract(player.position()).multiply(1.0, 0.0, 1.0)
         val past = ahead.dot(player.deltaMovement.multiply(1.0, 0.0, 1.0)) <= 0 && ahead.length() < PAST_RANGE
@@ -218,22 +221,24 @@ internal class Rocket : Technique(Skill.ROCKET, 50, 80) {
         return true
     }
 
+    /** @agent claude-opus-5-6 */
     private fun dive(fight: BuiltInFight) {
         val (slot, spare) = diveSlot(fight.hands::stack) ?: return
+        val worn = fight.player.gliderSlot() ?: return
         spare?.let { fight.body.swapWithHotbar(it, slot) }
-        fight.body.swapWithHotbar(CHEST_INDEX, slot)
+        fight.body.swapWithHotbar(GearScore.wornIndex(worn), slot)
         stowed = slot
         fight.hands.hold { it.isOf(Items.MACE) }
         phase(fight, Phase.DIVE)
     }
 
+    /** @agent claude-opus-5-6 */
     override fun end(fight: BuiltInFight) {
         fight.releaseItem()
         stowed?.let { slot ->
-            if (fight.hands.stack(slot).canGlideUsing(EquipmentSlot.CHEST) &&
-                fight.player.getItemBySlot(EquipmentSlot.CHEST).isEmpty
-            ) {
-                fight.body.swapWithHotbar(CHEST_INDEX, slot)
+            val glider = fight.hands.stack(slot).takeIf { it.isGlider }?.equipmentSlot ?: return@let
+            if (fight.player.getItemBySlot(glider).isEmpty) {
+                fight.body.swapWithHotbar(GearScore.wornIndex(glider), slot)
             }
         }
         stowed = null
@@ -241,7 +246,6 @@ internal class Rocket : Technique(Skill.ROCKET, 50, 80) {
     }
 
     private companion object {
-        val CHEST_INDEX = GearScore.wornIndex(EquipmentSlot.CHEST)
         const val MIN_RANGE = 4.0
         const val MAX_RANGE = 40.0
         const val MAX_TICKS = 240

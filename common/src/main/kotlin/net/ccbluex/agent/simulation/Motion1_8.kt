@@ -28,6 +28,7 @@ import net.ccbluex.agent.simulation.PlayerMotion.Companion.INPUT_FRICTION
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.JUMP_DELAY
 import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockKind
+import net.ccbluex.agent.world.block.BlockTags
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.entity.Entity.Companion.DELTA_AFFECTED_BY_BLOCKS_BELOW_0_2
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_HORIZONTAL_AIR_DRAG
@@ -335,6 +336,7 @@ private fun PlayerMotion.touchBlocks(box: AABB): Boolean {
  * that air.
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 private fun PlayerMotion.landedOn(): Block {
     val bx = Mth.floor(x)
@@ -343,7 +345,7 @@ private fun PlayerMotion.landedOn(): Block {
     val state = terrain.state(bx, by, bz)
     if (!state.isAir) return state.block
     val below = terrain.state(bx, by - 1, bz).block
-    return if (below.`is`(BlockKind.FENCE) || below.`is`(BlockKind.WALL) || below.`is`(BlockKind.FENCE_GATE)) {
+    return if (below.`is`(BlockTags.FENCES) || below.`is`(BlockTags.WALLS) || below.`is`(BlockKind.FENCE_GATE)) {
         below
     } else {
         state.block

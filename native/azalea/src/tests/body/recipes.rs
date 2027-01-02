@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use crate::blocks::Blocks;
+use crate::blocks::{Blocks, registry};
 use crate::body::{DestroySpeed, RecipeBook, catalog};
 use crate::tests::body::play::Play;
 use azalea::Identifier;
@@ -47,7 +47,7 @@ use azalea::test_utils::simulation::make_basic_login_packet;
 use azalea::{block, registry::Registry};
 use minecraft_agent::item::{self, Inventory, Item, MAIN, Offer, Recipe, Recipes};
 use minecraft_agent::math::BlockPos;
-use minecraft_agent::skills::{Obstacle, Resource, Sources, Step, Stock, is_fuel};
+use minecraft_agent::skills::{Obstacle, Resource, Sources, Step, Stock, fuel_ticks};
 use rstest::rstest;
 use std::collections::BTreeMap;
 use std::sync::{Arc, LazyLock};
@@ -333,6 +333,7 @@ impl Trial {
         sources.see_offers(0, self.offers.clone());
         let stock = Stock {
             catalog: catalog(),
+            registry: registry(),
             recipes: &RECIPES,
             drops_for: &drops_for,
             inventory: &inventory,
@@ -362,11 +363,7 @@ impl Trial {
     fn burn(&mut self, ticks: u32) {
         let mut left = ticks;
         for (item, count) in &mut self.items {
-            let stack = item::ItemStack::new(*item, 1);
-            let burns = match is_fuel(catalog().name(*item)) {
-                true => catalog().components(&stack).burn_ticks,
-                false => 0,
-            };
+            let burns = fuel_ticks(catalog(), &item::ItemStack::new(*item, 1));
             while left > 0 && burns > 0 && *count > 0 {
                 *count -= 1;
                 left = left.saturating_sub(burns);
@@ -378,7 +375,7 @@ impl Trial {
     fn take(&mut self, step: Step) {
         let (made, count) = match step {
             Step::Gather(Resource::Logs, count) => (self.wood, count),
-            Step::Gather(resource, count) => (resource.drops(catalog())[0], count),
+            Step::Gather(resource, count) => (resource.drops(catalog(), registry())[0], count),
             Step::Hunt(_, item, count) => (item, count),
             Step::Grow(crop, count) => {
                 let seed = crop.seed(catalog()).expect("an item");
@@ -539,4 +536,14 @@ fn the_next_step(#[case] wanted: &str, #[case] items: &[(&str, u32)], #[case] st
         Err(obstacle) => obstacle.to_string(),
     };
     assert_eq!(next, step);
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn nothing_stripped_is_felled() {
+    let logs = Resource::Logs.drops(catalog(), registry());
+    let names: Vec<&str> = logs.iter().map(|log| catalog().name(*log)).collect();
+    assert!(names.contains(&"oak_log") && names.contains(&"crimson_stem"));
+    let is_grown = |name: &&str| !name.contains("stripped") && !name.ends_with("_hyphae");
+    assert!(names.iter().all(is_grown), "{names:?}");
 }

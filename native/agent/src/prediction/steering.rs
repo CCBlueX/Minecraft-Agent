@@ -153,7 +153,7 @@ impl Rollout {
         if !self.size.collides(region, ahead) {
             return;
         }
-        let (least, most) = (self.ascent.step_height + 0.02, self.ascent.max_rise());
+        let (least, most) = (self.gait.step_height + 0.02, self.gait.max_rise());
         let from = ahead + DVec3::Y * 0.55;
         let top = self.size.floor_below(region, from, 0.6, most - 0.5);
         let is_step = |top: &f64| {
@@ -166,7 +166,7 @@ impl Rollout {
     }
 
     fn walk(&mut self, region: &Region, kinematics: &Kinematics, next: DVec3) {
-        let step = self.ascent.step_height + 0.02;
+        let step = self.gait.step_height + 0.02;
         let Some(floor) = self.size.floor_below(region, next, 2.5, step + 0.03) else {
             return self.leap_or_turn(region, kinematics, next);
         };
@@ -179,7 +179,7 @@ impl Rollout {
     }
 
     fn climb_or_slide(&mut self, region: &Region, next: DVec3, alignment: f64) {
-        let (step, most) = (self.ascent.step_height + 0.02, self.ascent.max_rise());
+        let (step, most) = (self.gait.step_height + 0.02, self.gait.max_rise());
         let from = next + DVec3::Y * 0.55;
         let highest = (most - 0.6).max(step - 0.55);
         let top = self.size.floor_below(region, from, 0.6, highest);

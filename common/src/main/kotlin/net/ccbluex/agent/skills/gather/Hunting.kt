@@ -35,6 +35,7 @@ import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.entity.Animal
 import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.entity.Sheep
+import net.ccbluex.agent.world.entity.baseAttackSpeed
 import net.ccbluex.agent.world.item.DyeColor
 import net.ccbluex.agent.world.item.Items
 import kotlin.math.pow
@@ -80,12 +81,14 @@ public suspend fun Agent.huntFor(prey: Prey): Boolean {
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
 @JvmOverloads
 public suspend fun Agent.hunt(animal: LivingEntity, limitTicks: Int = 600): Boolean {
     skills.fight?.disengage()
-    val weapon = body.player.inventory.bestSlot(GearScore::weaponScore)
+    val attackSpeed = body.player.baseAttackSpeed
+    val weapon = body.player.inventory.bestSlot { GearScore.weaponScore(it, attackSpeed) }
     try {
         val hotbar = if (weapon >= 0) hold(weapon) else -1
         tickUntil { ticks ->

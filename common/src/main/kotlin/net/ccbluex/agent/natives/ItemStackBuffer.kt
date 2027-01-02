@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.natives
 
+import net.ccbluex.agent.world.entity.Attributes
 import net.ccbluex.agent.world.entity.MobEffect
 import net.ccbluex.agent.world.entity.MobEffectInstance
 import net.ccbluex.agent.world.item.Enchantment
@@ -68,6 +69,11 @@ internal class ItemStackBuffer(private val catalog: Catalog) {
     val enchantments = RecordBuffer(2)
     val effects = RecordBuffer(8)
 
+    /**
+     * Attacks a second with a bare hand of who holds the stacks added from now on.
+     */
+    var attackSpeed: Double = Attributes.DEFAULT_ATTACK_SPEED
+
     fun clear() {
         stacks.clear()
         components.clear()
@@ -90,8 +96,9 @@ internal class ItemStackBuffer(private val catalog: Catalog) {
         to.set(JAVA_INT, offset + 8, firstEnchantment)
         to.set(JAVA_INT, offset + 12, enchantments.count - firstEnchantment)
         add(if (isEmpty) emptyList() else stack.potionEffects.orEmpty(), to, offset + 16)
-        val isPlain = isEmpty || ItemStack.isSameItemSameComponents(stack, stack.item.getDefaultInstance())
-        if (!isPlain) ComponentsBuffer.write(stack, components)
+        val isPlain = attackSpeed == Attributes.DEFAULT_ATTACK_SPEED &&
+            (isEmpty || ItemStack.isSameItemSameComponents(stack, stack.item.getDefaultInstance()))
+        if (!isPlain) ComponentsBuffer.write(stack, attackSpeed, components)
         to.set(JAVA_INT, offset + 24, if (isPlain) 0 else components.count)
         to.set(JAVA_SHORT, offset + 28, (if (isEmpty) 0 else catalog.idOf(stack.item)).toShort())
         return index

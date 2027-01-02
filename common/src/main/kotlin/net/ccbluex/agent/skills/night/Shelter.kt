@@ -145,6 +145,7 @@ internal fun wallCells(level: BlockGetter, room: List<BlockPos>): List<BlockPos>
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
 public suspend fun Agent.waitForMorning() {
@@ -152,9 +153,9 @@ public suspend fun Agent.waitForMorning() {
     val level = body.level
     val room = arrayListOf(player.blockPosition())
     val night = ticks
-    while (player.isAlive && level.isDarkOutside && ticks - night < Level.TICKS_PER_DAY / 2) passTime(room)
+    while (player.isAlive && level.isDarkOutside && ticks - night < level.dayTicks) passTime(room)
     val dawn = ticks
-    while (player.isAlive && ticks - dawn < Level.TICKS_PER_DAY / 10 && hasDawnThreat(player, level)) {
+    while (player.isAlive && ticks - dawn < 2400 && hasDawnThreat(player, level)) {
         passTime(room)
     }
 }

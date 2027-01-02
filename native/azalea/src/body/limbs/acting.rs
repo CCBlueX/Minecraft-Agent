@@ -228,7 +228,13 @@ impl Body for Limbs {
         let item = item_in(hand, &self.inventory);
         let is_hungry = self.vitals.food_level < 20;
         if self.cooldown(slot) == 0
-            && can_start_using(item, &self.inventory, is_hungry, self.is_creative)
+            && can_start_using(
+                item,
+                &self.inventory,
+                &self.context.tags,
+                is_hungry,
+                self.is_creative,
+            )
         {
             self.hands.start_using(hand, &self.inventory);
         }

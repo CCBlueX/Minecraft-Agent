@@ -19,9 +19,14 @@
 
 use crate::item::Inventory;
 use crate::math::BlockPos;
-use crate::skills::{Chests, Prey, Wanted};
-use crate::tests::item::{altered, catalog, stack};
+use crate::skills::{Chests, Prey, Scan, Wanted};
+use crate::tests::item::{altered, catalog, catalog_with, stack};
+use crate::world::{
+    Block, BlockFlag, BlockFlags, BlockKind, BlockKinds, BlockState, CELLS, Mechanics, Palette,
+    Registry, VoxelShape, World,
+};
 use rstest::rstest;
+use std::sync::Arc;
 
 /// @agent claude-opus-5-6
 #[rstest]
@@ -66,6 +71,53 @@ fn what_saves_from_death_or_blocks_is_wanted() {
     assert!(wanted.wants(&inventory, catalog(), &board));
     inventory.slots[2] = board;
     assert!(!wanted.wants(&inventory, catalog(), &stack("shield", 1)));
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn a_chest_is_what_the_game_calls_one() {
+    let names = ["air", "ender_chest", "crate", "barrel", "red_shulker_box"];
+    let blocks = names.map(|name| Block {
+        kinds: match name {
+            "crate" => BlockKinds::of(&[BlockKind::Chest]),
+            _ => BlockKinds::default(),
+        },
+        ..Block::default()
+    });
+    let states = (0..names.len() as u16).map(|block| BlockState {
+        block,
+        flags: BlockFlags::of(if block == 0 { &[BlockFlag::Air] } else { &[] }),
+        ..BlockState::default()
+    });
+    let registry = Registry::new(
+        Mechanics::V26_4_1,
+        blocks.into(),
+        states.collect(),
+        vec![VoxelShape::empty()],
+    );
+    let mut world = World::new(Arc::new(registry.expect("a registry")), 0, 16);
+    let empty = Palette::Cells(Box::new([0; CELLS]));
+    let put = world.put_section(BlockPos::ZERO, &empty, Vec::new());
+    put.expect("the section is inside the world");
+    for state in 1..names.len() as u16 {
+        let set = world.set_block(BlockPos::new(i32::from(state), 1, 1), state, None);
+        set.expect("the block is inside the world");
+    }
+    let mut chests = Chests::default();
+    let scan = Scan {
+        center: BlockPos::splat(4),
+        radius: 8,
+        depth: 8,
+    };
+    let region = world.region(BlockPos::ZERO, BlockPos::splat(15));
+    chests.scan(
+        &region,
+        &catalog_with(names.map(Into::into).into(), &[]),
+        scan,
+    );
+    let mut found: Vec<i32> = chests.all().map(|(pos, _)| pos.x).collect();
+    found.sort_unstable();
+    assert_eq!(found, [2, 3, 4]);
 }
 
 /// @agent claude-opus-5-6

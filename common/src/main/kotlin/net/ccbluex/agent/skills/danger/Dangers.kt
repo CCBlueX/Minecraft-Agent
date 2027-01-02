@@ -26,6 +26,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.copy
 import net.ccbluex.agent.math.getDirectionalInputTowards
 import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.isWeapon
 import net.ccbluex.agent.world.Heightmap
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.Blocks
@@ -37,7 +38,6 @@ import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.entity.Raider
 import net.ccbluex.agent.world.entity.Spider
 import net.ccbluex.agent.world.entity.healthShare
-import net.ccbluex.agent.world.item.ItemTags
 import kotlin.math.abs
 
 /**
@@ -204,10 +204,9 @@ public class Dangers {
         return unit.scale(FLEE_DISTANCE)
     }
 
-    private fun isArmed(player: Player): Boolean = (0 until Inventory.INVENTORY_SIZE).any {
-        val stack = player.inventory.getItem(it)
-        stack.`is`(ItemTags.SWORDS) || stack.`is`(ItemTags.AXES)
-    }
+    /** @agent claude-opus-5-6 */
+    private fun isArmed(player: Player): Boolean =
+        (0 until Inventory.INVENTORY_SIZE).any { player.inventory.getItem(it).isWeapon }
 
     private fun airNear(player: Player): Vec3? {
         val level = player.level()

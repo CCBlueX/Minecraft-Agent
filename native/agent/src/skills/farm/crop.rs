@@ -19,7 +19,7 @@
 
 use crate::item::{Catalog, Item};
 use crate::math::{BlockPos, Direction, IVec3};
-use crate::world::{BlockFlag, Fluid, Region};
+use crate::world::{BlockFlag, BlockKind, Fluid, Region};
 use strum::IntoEnumIterator;
 
 /// @agent claude-opus-5-6
@@ -59,10 +59,10 @@ impl Crop {
         catalog.item(self.names().1)
     }
 
-    pub fn soil(self) -> &'static str {
+    pub fn soil(self) -> BlockKind {
         match self {
-            Self::NetherWart => "soul_sand",
-            _ => "farmland",
+            Self::NetherWart => BlockKind::SupportsNetherWart,
+            _ => BlockKind::SupportsCrops,
         }
     }
 }
@@ -101,9 +101,8 @@ fn is_shore(region: &Region, soil: BlockPos) -> bool {
 }
 
 /// @agent claude-opus-5-6
-pub(super) fn is_tillable(region: &Region, catalog: &Catalog, soil: BlockPos) -> bool {
-    let name = catalog.block_name(region.block_state(soil));
-    let is_dirt = matches!(name, "dirt" | "grass_block" | "dirt_path");
+pub(super) fn is_tillable(region: &Region, soil: BlockPos) -> bool {
+    let is_dirt = region.block(soil).is(BlockKind::TurnsIntoFarmland);
     let is_free = region.block_state(soil + IVec3::Y).is(BlockFlag::Air);
     let is_wet = is_watered(region, soil) && !is_shore(region, soil);
     is_dirt && is_free && is_wet && can_see_sky(region, soil + IVec3::Y)

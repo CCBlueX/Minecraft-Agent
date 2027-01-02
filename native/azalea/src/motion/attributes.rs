@@ -28,11 +28,19 @@ use azalea::registry::builtin::Attribute;
 use azalea::registry::item::components::AttributeModifier;
 use minecraft_agent::simulation::MotionTraits;
 use rustc_hash::FxHashMap;
+use std::iter;
+
+/// @agent claude-opus-5-6
+#[derive(Clone, Copy, Debug)]
+struct Value {
+    base: f64,
+    lasting: f64,
+}
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Component, Debug, Default)]
 pub(crate) struct AttributeValues {
-    values: FxHashMap<Attribute, f64>,
+    values: FxHashMap<Attribute, Value>,
     pub(crate) own_efficiency: f64,
     has_sprint_boost: bool,
     pub(crate) is_attacking: bool,
@@ -40,7 +48,18 @@ pub(crate) struct AttributeValues {
 
 impl AttributeValues {
     pub(crate) fn get(&self, attribute: Attribute) -> Option<f64> {
-        self.values.get(&attribute).copied()
+        self.values.get(&attribute).map(|value| value.lasting)
+    }
+
+    pub(crate) fn base(&self, attribute: Attribute) -> Option<f64> {
+        self.values.get(&attribute).map(|value| value.base)
+    }
+
+    fn drop_modifiers(&mut self) {
+        for (attribute, sent) in &mut self.values {
+            sent.lasting = value(*attribute, sent.base, iter::empty());
+        }
+        self.own_efficiency = self.get(Attribute::MiningEfficiency).unwrap_or(0.0);
     }
 
     fn extend(&mut self, snapshots: &[AttributeSnapshot]) {
@@ -50,7 +69,9 @@ impl AttributeValues {
                 .clone()
                 .filter(|modifier| !is_sprint_boost(modifier));
             let lasting = value(snapshot.attribute, snapshot.base, lasting);
-            self.values.insert(snapshot.attribute, lasting);
+            let base = snapshot.base;
+            self.values
+                .insert(snapshot.attribute, Value { base, lasting });
             if snapshot.attribute == Attribute::MovementSpeed {
                 self.has_sprint_boost = modifiers.clone().any(is_sprint_boost);
                 let mut ids = modifiers.clone().map(|modifier| modifier.id.path());
@@ -104,7 +125,8 @@ fn range(attribute: Attribute) -> (f64, f64) {
         Attribute::AttackSpeed
         | Attribute::BlockBreakSpeed
         | Attribute::MiningEfficiency
-        | Attribute::MovementSpeed => (0.0, 1024.0),
+        | Attribute::MovementSpeed
+        | Attribute::OxygenBonus => (0.0, 1024.0),
         _ => (f64::NEG_INFINITY, f64::INFINITY),
     }
 }
@@ -152,15 +174,23 @@ pub(super) fn update_attributes(
                 if let Ok(mut attributes) = attributes.get_mut(entity) {
                     attributes.extend(&packet.values);
                 } else if let Ok(mut entity) = commands.get_entity(entity) {
-                    let mut attributes = AttributeValues::default();
-                    attributes.extend(&packet.values);
-                    entity.insert(attributes);
+                    let values = packet.values.clone();
+                    let follow = move |mut all: Mut<AttributeValues>| all.extend(&values);
+                    entity
+                        .entry::<AttributeValues>()
+                        .or_default()
+                        .and_modify(follow);
                 }
             }
-            ClientboundGamePacket::Login(_) | ClientboundGamePacket::Respawn(_) => {
+            ClientboundGamePacket::Login(_) => {
                 if let Ok(mut attributes) = attributes.get_mut(event.entity) {
                     attributes.values.clear();
                     attributes.own_efficiency = 0.0;
+                }
+            }
+            ClientboundGamePacket::Respawn(packet) if packet.data_to_keep & 1 == 0 => {
+                if let Ok(mut attributes) = attributes.get_mut(event.entity) {
+                    attributes.drop_modifiers();
                 }
             }
             _ => {}

@@ -38,8 +38,10 @@ class MomentumTest {
         val ASIDE = Vec3(0.0, 0.0, -0.8)
     }
 
-    private fun sample(tick: Int, pos: Vec3) =
-        Sample(tick = tick, pos = pos, yRot = -90f, xRot = 0f, flags = if (pos.y > 0.0) 0 else Sample.ON_GROUND)
+    private fun sample(tick: Int, pos: Vec3, traits: MotionTraits = MotionTraits.DEFAULT) = Sample(
+        tick = tick, pos = pos, yRot = -90f, xRot = 0f, flags = if (pos.y > 0.0) 0 else Sample.ON_GROUND,
+        traits = traits,
+    )
 
     private fun momentum(vararg samples: Sample): Momentum =
         samples.asList().zipWithNext().fold(Momentum()) { momentum, (from, to) -> momentum.after(from, to) }
@@ -47,14 +49,19 @@ class MomentumTest {
     /**
      * Where a player is who holds [keysAt] on the ground, as the server sends it every [every] ticks.
      */
-    private fun walk(ticks: Int, every: Int = 1, keysAt: (Int) -> Vec3): Array<Sample> {
+    private fun walk(
+        ticks: Int,
+        every: Int = 1,
+        traits: MotionTraits = MotionTraits.DEFAULT,
+        keysAt: (Int) -> Vec3,
+    ): Array<Sample> {
         var pos = Vec3.ZERO
         var delta = Vec3.ZERO
-        val samples = arrayListOf(sample(0, pos))
+        val samples = arrayListOf(sample(0, pos, traits))
         for (tick in 1..ticks) {
-            delta = delta.scale(Momentum.drag(true)).add(keysAt(tick).scale(Momentum.push(true)))
+            delta = delta.scale(Momentum.drag(true)).add(keysAt(tick).scale(Momentum.push(true, traits)))
             pos = pos.add(delta)
-            if (tick % every == 0) samples += sample(tick, pos)
+            if (tick % every == 0) samples += sample(tick, pos, traits)
         }
         return samples.toTypedArray()
     }
@@ -122,5 +129,16 @@ class MomentumTest {
         fun down(from: Double, to: Double) = momentum(sample(8, Vec3(2.2, from, 0.0)), sample(9, Vec3(2.5, to, 0.0)))
         assertEquals(0.0, down(from = 0.03, to = 0.0).delta.y)
         assertTrue(down(from = 0.53, to = 0.5).delta.y < -0.05)
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `the keys of a player twice as fast push it twice as much`() {
+        val fast = MotionTraits.DEFAULT.copy(walkingSpeed = 0.2f)
+        val momentum = momentum(*walk(ticks = 30, traits = fast) { FORWARD })
+        assertEquals(0.0, momentum.keys.distanceTo(FORWARD), 1.0E-3)
+        assertEquals(0.5612, momentum.delta.x, 1.0E-3)
     }
 }

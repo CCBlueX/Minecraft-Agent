@@ -21,7 +21,7 @@ use super::body::Hand;
 use crate::item::{Effect, EffectKind, ItemStack};
 use crate::math::{Aabb, DVec3};
 use crate::navigation::Rotation;
-use crate::simulation::Ascent;
+use crate::simulation::Gait;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -77,9 +77,10 @@ pub struct Living {
     pub max_health: f32,
     pub absorption: f32,
     pub attack_reach: AttackReach,
-    pub ascent: Ascent,
+    pub gait: Gait,
     pub hurt_time: u8,
     pub used_hand: Option<Hand>,
+    pub is_blocking: bool,
     pub is_sneaking: bool,
     pub is_sprinting: bool,
     pub swing_time: u8,
@@ -105,6 +106,7 @@ pub struct Entity {
     pub on_ground: bool,
     pub owner: Option<i32>,
     pub bounds: Aabb,
+    pub eye_height: f32,
     pub has_custom_name: bool,
     pub item: Option<ItemStack>,
     pub living: Option<Box<Living>>,
@@ -113,5 +115,10 @@ pub struct Entity {
 impl Entity {
     pub fn distance_to(&self, pos: DVec3) -> f64 {
         self.pos.distance(pos)
+    }
+
+    /// @agent claude-opus-5-6
+    pub fn eye(&self) -> DVec3 {
+        self.pos + DVec3::Y * f64::from(self.eye_height)
     }
 }

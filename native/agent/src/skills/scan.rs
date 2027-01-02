@@ -18,7 +18,7 @@
  */
 
 use crate::math::{BlockPos, Direction, IVec3};
-use crate::world::{BlockState, Cell, Region};
+use crate::world::{BlockKinds, Cell, Region};
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,18 +100,12 @@ pub fn is_dry(region: &Region, pos: BlockPos, radius: i32) -> bool {
 }
 
 /// @agent claude-opus-5-6
-pub fn surface(
-    region: &Region,
-    x: i32,
-    z: i32,
-    from: i32,
-    is_passed: impl Fn(&BlockState) -> bool,
-) -> Option<BlockPos> {
+pub fn surface(region: &Region, x: i32, z: i32, from: i32, passed: BlockKinds) -> Option<BlockPos> {
     let cells = (from - 48..from + 48).rev();
     let mut cells = cells.map(|y| BlockPos::new(x, y, z));
     let ground = cells.find(|pos| {
         let has_shape = !region.collision_shape(*pos).is_empty();
-        let is_ground = has_shape && !is_passed(region.block_state(*pos));
+        let is_ground = has_shape && !region.block(*pos).kinds.contains_any(passed);
         region.is_known(*pos) && (is_ground || !region.fluid_state(*pos).is_empty())
     })?;
     let is_land = region.fluid_state(ground).is_empty();

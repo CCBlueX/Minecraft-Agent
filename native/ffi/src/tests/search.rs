@@ -51,6 +51,8 @@ pub const TRAITS: MotionTraits = MotionTraits {
     movement_efficiency: 0.0,
     scale: 1.0,
     item_speed: 1.0,
+    submerged_mining_speed: 0.2,
+    air_per_tick: 1.0,
     levitation: 0,
     has_levitation: 0,
     has_slow_falling: 0,

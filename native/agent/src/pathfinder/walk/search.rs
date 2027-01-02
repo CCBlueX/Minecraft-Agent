@@ -68,7 +68,7 @@ impl Search {
         let mut search = Self {
             jumps: jumps.then(|| Jumps::new(&terrain, &abilities)),
             line: Line::new(terrain.rules(), &abilities, &*goal),
-            max_rise: abilities.traits.ascent().max_rise(),
+            max_rise: abilities.traits.gait().max_rise(),
             terrain,
             abilities,
             goal,
@@ -103,7 +103,8 @@ impl Search {
             true => self.abilities.max_dive.max(300),
             false => self.abilities.max_dive.max(0),
         };
-        self.max_dive = moves_underwater(max_dive).min(i32::from(u16::MAX)) as u16;
+        let abilities = &self.abilities;
+        self.max_dive = moves_underwater(max_dive, abilities).min(u16::MAX.into()) as u16;
         self.nodes.clear(&self.terrain);
         if !self.nodes.contains(pos) {
             self.outcome = Some(Outcome::Failed(Failure::NoPath));
@@ -111,8 +112,9 @@ impl Search {
         }
         if let Some(index) = self.nodes.offer(pos, START, 0.0) {
             if is_under {
-                let left = moves_underwater(300) - moves_underwater(self.abilities.air);
-                self.nodes.get_mut(index).dive = left.clamp(0, 300) as u16;
+                let left = moves_underwater(300, &self.abilities)
+                    .saturating_sub(moves_underwater(self.abilities.air, &self.abilities));
+                self.nodes.get_mut(index).dive = left.clamp(0, u16::MAX.into()) as u16;
             }
             self.open.push(Open {
                 estimate: self.line.estimate(pos, &*self.goal),
@@ -275,7 +277,11 @@ impl Search {
             if let Some(reached) = nodes.offer(to, index, cost) {
                 let next: &mut Node = nodes.get_mut(reached);
                 next.placed = placed;
-                next.dive = if is_under { node.dive + 1 } else { 0 };
+                next.dive = if is_under {
+                    node.dive.saturating_add(1)
+                } else {
+                    0
+                };
                 open.push(Open {
                     estimate: cost + estimate(to),
                     cost: cost as f32,
@@ -408,8 +414,12 @@ impl Search {
 }
 
 /// @agent claude-opus-5-6
-fn moves_underwater(air: i32) -> i32 {
-    (f64::from(air / 2) / costs::SWIM) as i32
+fn moves_underwater(air: i32, abilities: &Abilities) -> i32 {
+    let per_tick = f64::from(abilities.traits.air_per_tick);
+    if per_tick <= 0.0 {
+        return i32::MAX;
+    }
+    (f64::from(air / 2) / per_tick / costs::SWIM) as i32
 }
 
 /// @agent claude-opus-5-6

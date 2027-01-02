@@ -111,7 +111,7 @@ impl Technique for Bow {
         let (region, target) = (scene.region(), scene.target.id);
         let (archer, body) = (&mut *scene.archer, &*scene.body);
         let aim = archer.aim_at(body, region, target, shot, Clearance::Any);
-        let aim = aim.map_or_else(|| scene.lead(shot, 1.2), |aim| aim.rotation);
+        let aim = aim.map_or_else(|| scene.lead(shot, 2.0 / 3.0), |aim| aim.rotation);
         self.view = Some(aim);
         scene.look(aim, Pace::Flick);
         let back = -Rotation { x_rot: 0.0, ..aim }.view();

@@ -17,7 +17,6 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::components::mining_efficiency;
 use super::digging::DestroySpeed;
 use super::stacks::component;
 use crate::blocks::registry;
@@ -50,7 +49,7 @@ struct Table {
 impl Table {
     fn is_for(&self, hotbar: &[ItemStack], speed: &DestroySpeed) -> bool {
         let is_same = |((tool, efficiency), item): (&(Option<Tool>, f32), &ItemStack)| {
-            tool.as_ref() == component(item) && *efficiency == mining_efficiency(item)
+            tool.as_ref() == component(item) && *efficiency == speed.mining_efficiency(item)
         };
         self.speed.is_same(speed)
             && self.hotbar.len() == hotbar.len()
@@ -120,6 +119,11 @@ pub(crate) fn tool_speed(item: &ItemStack, state: u16, tags: &TagContents) -> f3
 }
 
 /// @agent claude-opus-5-6
+pub(crate) fn can_destroy_in_creative(item: &ItemStack) -> bool {
+    component::<Tool>(item).is_none_or(|tool| tool.can_destroy_blocks_in_creative)
+}
+
+/// @agent claude-opus-5-6
 pub(crate) fn best_slot(
     hotbar: &[ItemStack],
     held: usize,
@@ -163,7 +167,7 @@ pub(crate) fn break_ticks(hotbar: &[ItemStack], speed: &DestroySpeed) -> Arc<[f3
     }
     let hotbar = hotbar
         .iter()
-        .map(|item| (component(item).cloned(), mining_efficiency(item)));
+        .map(|item| (component(item).cloned(), speed.mining_efficiency(item)));
     tables.push(Table {
         speed: speed.clone(),
         hotbar: hotbar.collect(),

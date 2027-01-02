@@ -198,9 +198,12 @@ public class Outnumbered(private val targets: Targets) {
 
     /**
      * Ground within [GROUND_DEPTH] blocks below, so the way does not lead over a void edge.
+     *
+     * @agent claude-opus-5-6
      */
     private fun hasGround(self: Player, x: Double, y: Double, z: Double): Boolean {
-        val box = AABB(x - HALF_WIDTH, y - GROUND_DEPTH, z - HALF_WIDTH, x + HALF_WIDTH, y, z + HALF_WIDTH)
+        val half = self.bbWidth / 2.0
+        val box = AABB(x - half, y - GROUND_DEPTH, z - half, x + half, y, z + half)
         return self.level().getBlockCollisions(self, box).iterator().hasNext()
     }
 
@@ -208,9 +211,11 @@ public class Outnumbered(private val targets: Targets) {
      * Open space above step-up height so retreats do not steer straight into solid walls.
      *
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     private fun hasHeadroom(self: Player, x: Double, y: Double, z: Double): Boolean {
-        val box = AABB(x - HALF_WIDTH, y + HEAD_MIN, z - HALF_WIDTH, x + HALF_WIDTH, y + HEAD_MAX, z + HALF_WIDTH)
+        val half = self.bbWidth / 2.0
+        val box = AABB(x - half, y + HEAD_MIN, z - half, x + half, y + self.bbHeight + 0.1, z + half)
         return !self.level().getBlockCollisions(self, box).iterator().hasNext()
     }
 
@@ -227,7 +232,5 @@ public class Outnumbered(private val targets: Targets) {
         val RETREAT_OFFSETS = doubleArrayOf(0.0, 45.0, -45.0, 90.0, -90.0, 135.0, -135.0)
         const val GROUND_DEPTH = 3.0
         const val HEAD_MIN = 1.05
-        const val HEAD_MAX = 1.9
-        const val HALF_WIDTH = 0.3
     }
 }

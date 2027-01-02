@@ -88,6 +88,7 @@ internal fun NavigationContext.isFallingFarForGlide(): Boolean {
 /**
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 internal fun NavigationContext.hasGlideGround(goal: Vec3): Boolean =
-    Terrain.live(body.level).isStandable(BlockPos.containing(goal))
+    Terrain.live(body.level, body.player.motionTraits()).isStandable(BlockPos.containing(goal))

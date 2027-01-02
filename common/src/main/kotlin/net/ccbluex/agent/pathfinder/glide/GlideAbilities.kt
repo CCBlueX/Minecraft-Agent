@@ -20,7 +20,6 @@
 package net.ccbluex.agent.pathfinder.glide
 
 import net.ccbluex.agent.simulation.MotionTraits
-import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.Items
 import kotlin.math.min
@@ -54,11 +53,13 @@ public class GlideAbilities @JvmOverloads constructor(
         private const val ROCKET_TICKS_PER_FLIGHT = 10
 
         /**
-         * Gliding with [elytra] worn on the chest and, when [useRockets], the rockets among [stacks] (offhand and
+         * Gliding with [elytra] worn and, when [useRockets], the rockets among [stacks] (offhand and
          * hotbar); null when [elytra] cannot glide.
+         *
+         * @agent claude-opus-5-6
          */
         public fun of(elytra: ItemStack, stacks: Iterable<ItemStack>, useRockets: Boolean): GlideAbilities? {
-            if (!elytra.canGlideUsing(EquipmentSlot.CHEST)) {
+            if (!elytra.isGlider) {
                 return null
             }
 

@@ -22,4 +22,4 @@ mod moving;
 mod smelting;
 mod station;
 
-pub use smelting::is_fuel;
+pub use smelting::fuel_ticks;

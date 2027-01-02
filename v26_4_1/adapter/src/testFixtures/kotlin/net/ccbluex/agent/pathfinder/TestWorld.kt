@@ -30,6 +30,7 @@ import net.ccbluex.agent.pathfinder.route.Search
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.pathfinder.walk.Route
 import net.ccbluex.agent.pathfinder.walk.WalkAbilities
+import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.v26_4_1.GameBlocks
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.v26_4_1.toMinecraft
@@ -210,6 +211,7 @@ public fun walkAbilities(
     jumpClimbs: Boolean = true,
     unbreakable: LongSet = LongOpenHashSet(),
     health: Float = 0f,
+    motion: MotionTraits = MotionTraits.DEFAULT,
 ): WalkAbilities = WalkAbilities(
     canBreak = canBreak,
     canPlace = canPlace,
@@ -224,4 +226,5 @@ public fun walkAbilities(
     jumpClimbs = jumpClimbs,
     unbreakable = unbreakable,
     health = health,
+    motion = motion,
 )

@@ -20,6 +20,7 @@
 package net.ccbluex.agent.navigation
 
 import net.ccbluex.agent.InternalAgentApi
+import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.block.BlockState
 
@@ -41,3 +42,12 @@ public fun isToolFor(stack: ItemStack, state: BlockState): Boolean =
  */
 @InternalAgentApi
 public fun isWearFree(stack: ItemStack): Boolean = !stack.isTool
+
+/**
+ * The first of [slots] a player in creative mode destroys blocks with, which takes no time there, the selected one
+ * before all.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun Inventory.creativeSlot(slots: IntRange): Int? =
+    (sequenceOf(selectedSlot) + slots).firstOrNull { getItem(it).canDestroyInCreative }

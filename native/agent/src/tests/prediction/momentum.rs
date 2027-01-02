@@ -20,7 +20,7 @@
 use crate::math::DVec3;
 use crate::prediction::Sample;
 use crate::prediction::momentum::{Momentum, drag, push};
-use crate::simulation::MotionTraits;
+use crate::simulation::{Gait, MotionTraits};
 use rstest::rstest;
 
 const FORWARD: DVec3 = DVec3::X;
@@ -46,10 +46,19 @@ fn momentum(samples: &[Sample]) -> Momentum {
 
 /// @agent claude-opus-5-6
 fn walk(ticks: u64, every: u64, keys_at: impl Fn(u64) -> DVec3) -> Vec<Sample> {
+    walk_with(Gait::default(), ticks, every, keys_at)
+}
+
+/// @agent claude-opus-5-6
+fn walk_with(gait: Gait, ticks: u64, every: u64, keys_at: impl Fn(u64) -> DVec3) -> Vec<Sample> {
     let (mut pos, mut delta) = (DVec3::ZERO, DVec3::ZERO);
+    let sample = |tick, pos| Sample {
+        gait,
+        ..sample(tick, pos)
+    };
     let mut samples = vec![sample(0, pos)];
     for tick in 1..=ticks {
-        delta = delta * drag(true) + keys_at(tick) * push(true);
+        delta = delta * drag(true) + keys_at(tick) * push(true, &gait);
         pos += delta;
         if tick.is_multiple_of(every) {
             samples.push(sample(tick, pos));
@@ -63,10 +72,18 @@ fn walk(ticks: u64, every: u64, keys_at: impl Fn(u64) -> DVec3) -> Vec<Sample> {
 #[case(1)]
 #[case(2)]
 #[case(3)]
-fn the_held_keys_are_known_however_late_a_step_comes(#[case] every: u64) {
-    let momentum = momentum(&walk(30, every, |_| FORWARD));
+fn the_held_keys_are_known_however_late_a_step_comes(
+    #[case] every: u64,
+    #[values(0.1, 0.16)] walking_speed: f32,
+) {
+    let traits = MotionTraits {
+        walking_speed,
+        ..MotionTraits::default()
+    };
+    let momentum = momentum(&walk_with(traits.gait(), 30, every, |_| FORWARD));
     assert!(momentum.keys.distance(FORWARD) < 1.0e-3, "{momentum:?}");
-    assert!((momentum.delta.x - 0.2806).abs() < 1.0e-3, "{momentum:?}");
+    let expected = 2.806 * f64::from(walking_speed);
+    assert!((momentum.delta.x - expected).abs() < 1.0e-3, "{momentum:?}");
 }
 
 /// @agent claude-opus-5-6
@@ -93,22 +110,23 @@ fn no_key_throws_a_player_back() {
 #[case::vanilla(MotionTraits::default())]
 #[case::half_gravity(MotionTraits { gravity: 0.04, ..MotionTraits::default() })]
 #[case::jump_boost(MotionTraits { jump_boost: 0.2, ..MotionTraits::default() })]
+#[case::drag(MotionTraits { air_drag_modifier: 3.0, ..MotionTraits::default() })]
 #[case::slow_falling(MotionTraits { has_slow_falling: true, ..MotionTraits::default() })]
 #[case::levitation(MotionTraits { levitation: Some(1), ..MotionTraits::default() })]
 fn a_jump_and_a_fall_are_known_however_late_they_come(
     #[case] traits: MotionTraits,
     #[values(1, 2, 3)] gap: u64,
 ) {
-    let ascent = traits.ascent();
-    let (mut heights, mut speeds) = (vec![0.0], vec![ascent.jump_power]);
+    let gait = traits.gait();
+    let (mut heights, mut speeds) = (vec![0.0], vec![gait.jump_power]);
     for tick in 0..12 {
         heights.push(heights[tick] + speeds[tick]);
-        speeds.push(ascent.after(speeds[tick]));
+        speeds.push(gait.after(speeds[tick]));
     }
     let at = |tick: u64, height: u64| {
         let pos = DVec3::new(0.28 * tick as f64, heights[height as usize], 0.0);
         Sample {
-            ascent,
+            gait,
             ..sample(tick, pos)
         }
     };

@@ -40,6 +40,7 @@ import net.ccbluex.agent.pathfinder.walk.Step
  * @agent claude-opus-5-5
  * @agent claude-fable-5-2
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 @Suppress("LongParameterList")
 internal fun NavigationContext.leap(
@@ -51,8 +52,8 @@ internal fun NavigationContext.leap(
     leap: Leap,
     stride: Stride,
 ): Movement {
-    val terrain = Terrain.live(body.level)
     val player = body.player
+    val terrain = Terrain.live(body.level, player.motionTraits())
     if (leap.target == null) {
         val yaw = step.feet.subtract(player.position()).yRot
         body.look(ViewRotation(yaw, player.xRot), LookPurpose.MOVEMENT)

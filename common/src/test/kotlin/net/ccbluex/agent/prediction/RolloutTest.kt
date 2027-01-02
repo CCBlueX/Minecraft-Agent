@@ -235,4 +235,25 @@ class RolloutTest {
         assertEquals(1.1, later.x, 0.1)
         assertEquals(3.8, later.y, 0.2)
     }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `who walks twice as fast keeps its speed too`() {
+        val fast = MotionTraits.DEFAULT.copy(walkingSpeed = 0.2f)
+        val starting = roll {
+            traits = fast
+            delta = Vec3(0.26, 0.0, 0.0)
+            keys = Vec3(1.0, 0.0, 0.0)
+        }
+        assertTrue(starting.positionAt(10.0).x > 0.5 + 10 * 0.48, "gets to ${starting.positionAt(10.0)}")
+        val bridging = roll {
+            traits = fast
+            delta = Vec3(0.2, 0.0, 0.0)
+            yRot = 90f
+            isBuilding = true
+        }
+        assertEquals(0.5 + 10 * 0.2, bridging.positionAt(10.0).x, 0.1)
+    }
 }

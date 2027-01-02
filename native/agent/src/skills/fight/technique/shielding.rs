@@ -49,7 +49,7 @@ impl Technique for Totem {
     }
 
     fn can_use(&mut self, scene: &mut Scene) -> bool {
-        scene.body.inventory().get(OFFHAND).is_empty() && scene.has(ItemKind::Totem)
+        scene.body.inventory().get(OFFHAND).is_empty() && scene.totem().is_some()
     }
 
     fn start(&mut self, scene: &mut Scene) {
@@ -60,7 +60,7 @@ impl Technique for Totem {
         if scene.tick < self.equip_at {
             return true;
         }
-        if let Some(slot) = scene.find(|kind, _| kind == ItemKind::Totem) {
+        if let Some(slot) = scene.totem() {
             scene.swap(slot, OFFHAND);
         }
         false
@@ -185,7 +185,7 @@ impl Technique for ShieldBreak {
 
     fn can_use(&mut self, scene: &mut Scene) -> bool {
         let target = scene.target;
-        target.is_blocking && scene.shield_breaker().is_some() && scene.can_strike(&target)
+        target.can_be_stunned && scene.shield_breaker().is_some() && scene.can_strike(&target)
     }
 
     fn start(&mut self, _: &mut Scene) {

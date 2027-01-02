@@ -20,7 +20,10 @@
 package net.ccbluex.agent.skills.fight
 
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.world.entity.LivingEntity
+import net.ccbluex.agent.world.entity.Player
+import net.ccbluex.agent.world.entity.walkingSpeed
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -52,7 +55,7 @@ internal class Chasers(private val fight: BuiltInFight, private val opponents: L
     fun danger(way: Vec3, isSprinting: Boolean): Double {
         if (opponents.size < 2 || room == 0.0) return 0.0
         val chasers = opponents.map(::Chaser)
-        val push = if (!player.onGround()) 0.026 else if (isSprinting) 0.127 else 0.098
+        val push = if (!player.onGround()) 0.026 else (if (isSprinting) 0.127 else 0.098) * player.motionTraits().pace
         val drag = if (player.onGround()) 0.546 else 0.91
         var position = player.position()
         var movement = player.deltaMovement.horizontal()
@@ -88,6 +91,7 @@ internal class Chasers(private val fight: BuiltInFight, private val opponents: L
         private var position = opponent.position()
         private var movement = opponent.deltaMovement.horizontal()
         private var hurtTime = opponent.hurtTime
+        private val push = (if (opponent is Player) 0.127 else 0.098) * MotionTraits.pace(opponent.walkingSpeed())
 
         /**
          * Runs a tick towards [target]; the hit it may land from there, null out of reach.
@@ -97,7 +101,7 @@ internal class Chasers(private val fight: BuiltInFight, private val opponents: L
             val distance = away.length()
             val way = if (distance < 1e-6) Vec3.ZERO else away.scale(1 / distance)
             val isKnocked = hurtTime > 4
-            movement = movement.scale(if (isKnocked) 0.91 else 0.546).add(way.scale(if (isKnocked) 0.026 else 0.127))
+            movement = movement.scale(if (isKnocked) 0.91 else 0.546).add(way.scale(if (isKnocked) 0.026 else push))
             if (hurtTime > 0) hurtTime--
             if (distance > 0.9) position = position.add(movement)
             val chance = 0.25 * ((opponent.maxAttackReach + 0.1 - distance) / 0.4).coerceAtMost(1.0)

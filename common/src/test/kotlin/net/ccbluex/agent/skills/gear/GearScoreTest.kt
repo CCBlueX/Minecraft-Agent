@@ -191,4 +191,17 @@ class GearScoreTest {
         wardrobe.tick(agent)
         assertEquals(0, swapped)
     }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun aFasterHandMakesMoreOfAnAxe() {
+        val (sword, axe) = listOf(Items.IRON_SWORD, Items.DIAMOND_AXE).map(::stack)
+        assertEquals(5.625, GearScore.weaponScore(axe), 1e-5)
+        assertEquals(9.0, GearScore.weaponScore(axe, attackSpeed = 8.0), 1e-5)
+        inventory.setItem(0, sword)
+        assertFalse(GearScore.isUpgrade(inventory, axe))
+        assertTrue(GearScore.isUpgrade(inventory, axe, attackSpeed = 8.0))
+    }
 }

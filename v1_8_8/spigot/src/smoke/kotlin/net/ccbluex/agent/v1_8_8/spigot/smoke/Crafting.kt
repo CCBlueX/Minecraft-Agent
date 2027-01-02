@@ -59,8 +59,13 @@ internal fun wrongSteps(body: BotBody): List<String> {
         next("iron_ingot", ore, *stations, ItemStack(Material.WOOD)) to
             "smelt 1 minecraft:iron_ore with [minecraft:oak_planks]",
         next("sponge", ItemStack(Material.DIRT)) to "${Step.Stuck("no way to get sponge")}",
+        next("oak_fence", *stations, ItemStack(Material.WOOD, 8, 2)) to "${Step.Stuck("no way to get oak_fence")}",
+        next("oak_door", *stations, ItemStack(Material.WOOD, 8, 1)) to "${Step.Stuck("no way to get oak_door")}",
+        next("coal_block", *stations, ItemStack(Material.COAL, 9, 1)) to "${Step.Stuck("no way to get coal_block")}",
+        next("torch", ItemStack(Material.STICK), ItemStack(Material.COAL, 1, 1)) to "craft 1 minecraft:torch",
+        next("chest", *stations, ItemStack(Material.WOOD, 8, 2)) to "craft 1 minecraft:chest",
     )
-    Bukkit.addRecipe(ShapelessRecipe(ItemStack(Material.SPONGE)).addIngredient(Material.DIRT))
+    Bukkit.addRecipe(ShapelessRecipe(ItemStack(Material.SPONGE)).addIngredient(Material.DIRT, -1))
     steps += next("sponge", ItemStack(Material.DIRT)) to "craft 1 minecraft:sponge"
     inventory.clear()
     return steps.filter { (planned, right) -> planned != right }.map { (planned, right) -> "$planned, not $right" }

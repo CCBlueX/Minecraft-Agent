@@ -18,6 +18,7 @@
  */
 
 use crate::item::{Catalog, Item};
+use crate::world::{BlockKind, Registry};
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, strum::Display, strum::EnumIter)]
@@ -35,14 +36,18 @@ pub enum Resource {
 }
 
 impl Resource {
-    pub fn depth(self) -> Option<i32> {
-        match self {
-            Self::Coal => Some(44),
-            Self::Iron => Some(16),
-            Self::Gold => Some(-16),
-            Self::Diamond => Some(-54),
-            _ => None,
-        }
+    /// The height it is mined at in a level that starts at `min_y`, none for what lies on the surface.
+    ///
+    /// @agent claude-opus-5-6
+    pub fn depth(self, min_y: i32) -> Option<i32> {
+        let depth = match self {
+            Self::Coal => 44,
+            Self::Iron => 16,
+            Self::Gold => -16,
+            Self::Diamond => -54,
+            _ => return None,
+        };
+        Some(depth.max(min_y + 10))
     }
 
     pub fn is_on_surface(self) -> bool {
@@ -73,25 +78,34 @@ impl Resource {
         }
     }
 
-    pub fn is_block(self, name: &str) -> bool {
-        match self {
+    /// Which blocks of `registry` it is mined from.
+    ///
+    /// @agent claude-opus-5-6
+    pub fn blocks(self, catalog: &Catalog, registry: &Registry) -> Vec<bool> {
+        let ore = format!("{self}_ore");
+        let names: [&str; 2] = match self {
             Self::Logs => {
-                let is_wood = name.ends_with("_log") || name.ends_with("_stem");
-                is_wood && !name.starts_with("stripped_") && !name.contains("mushroom")
+                let mut grown = catalog
+                    .blocks(|name| !name.starts_with("stripped_") && !name.ends_with("_hyphae"));
+                for (is_grown, block) in grown.iter_mut().zip(registry.blocks()) {
+                    *is_grown &= block.kinds.contains(BlockKind::NaturalLog);
+                }
+                return grown;
             }
-            Self::Grass => matches!(name, "short_grass" | "fern"),
-            Self::Gravel => name == "gravel",
-            Self::Sand => name == "sand",
-            Self::Stone => matches!(name, "stone" | "deepslate"),
+            Self::Grass => ["short_grass", "fern"],
+            Self::Gravel => ["gravel"; 2],
+            Self::Sand => ["sand"; 2],
+            Self::Stone => ["stone", "deepslate"],
             Self::Coal | Self::Iron | Self::Gold | Self::Diamond => {
-                name.trim_start_matches("deepslate_") == format!("{self}_ore")
+                return catalog.blocks(|name| name.trim_start_matches("deepslate_") == ore);
             }
-        }
+        };
+        catalog.blocks(|name| names.contains(&name))
     }
 
-    pub fn drops(self, catalog: &Catalog) -> Vec<Item> {
+    pub fn drops(self, catalog: &Catalog, registry: &Registry) -> Vec<Item> {
         let names: &[&str] = match self {
-            Self::Logs => return catalog.items(|name| self.is_block(name)),
+            Self::Logs => return catalog.placing(&self.blocks(catalog, registry)),
             Self::Grass => &["wheat_seeds"],
             Self::Gravel => &["flint"],
             Self::Sand => &["sand"],

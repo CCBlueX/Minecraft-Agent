@@ -30,15 +30,14 @@ import net.ccbluex.agent.natives.MovementKind
 import net.ccbluex.agent.natives.MovementRules
 import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockStateProperties
+import net.ccbluex.agent.world.block.BlockTags
 import net.ccbluex.agent.world.block.VoxelShape
 import net.minecraft.server.v1_8_R3.AxisAlignedBB
 import net.minecraft.server.v1_8_R3.BlockFluids
 import net.minecraft.server.v1_8_R3.BlockIce
-import net.minecraft.server.v1_8_R3.BlockLadder
 import net.minecraft.server.v1_8_R3.BlockPackedIce
 import net.minecraft.server.v1_8_R3.BlockPosition
 import net.minecraft.server.v1_8_R3.BlockSlowSand
-import net.minecraft.server.v1_8_R3.BlockVine
 import net.minecraft.server.v1_8_R3.BlockWeb
 import net.minecraft.server.v1_8_R3.Entity
 import net.minecraft.server.v1_8_R3.IBlockAccess
@@ -78,8 +77,8 @@ private fun blockEntry(block: McBlock, agent: Block) = BlockEntry(
             is BlockIce, is BlockPackedIce -> add(MovementKind.ICE)
             is BlockWeb -> add(MovementKind.COBWEB)
             is BlockSlowSand -> add(MovementKind.SOUL_SAND)
-            is BlockLadder, is BlockVine -> add(MovementKind.CLIMBABLE)
         }
+        addAll(TAGGED.filterKeys(agent::`is`).values)
     },
     friction = block.frictionFactor,
     speedFactor = agent.speedFactor,
@@ -115,6 +114,15 @@ private fun blockStateEntry(state: StateView, block: Int): BlockStateEntry {
         destroySpeed = state.destroySpeed,
     )
 }
+
+private val TAGGED = mapOf(
+    BlockTags.CLIMBABLE to MovementKind.CLIMBABLE,
+    BlockTags.LEAVES to MovementKind.LEAVES,
+    BlockTags.OVERWORLD_NATURAL_LOGS to MovementKind.NATURAL_LOG,
+    BlockTags.SUPPORTS_CROPS to MovementKind.SUPPORTS_CROPS,
+    BlockTags.SUPPORTS_NETHER_WART to MovementKind.SUPPORTS_NETHER_WART,
+    BlockTags.TURNS_INTO_FARMLAND to MovementKind.TURNS_INTO_FARMLAND,
+)
 
 private val BLOCK = BlockShape(doubleArrayOf(0.0, 0.0, 0.0, 1.0, 1.0, 1.0))
 

@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-/// What the game does to beds, respawn anchors and water at a place.
+/// What the game does to beds, respawn anchors and water at a place, and how long its day takes, 0 where time stands still.
 ///
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -26,4 +26,5 @@ pub struct Environment {
     pub can_sleep: bool,
     pub respawn_anchor_works: bool,
     pub water_evaporates: bool,
+    pub day_ticks: u32,
 }

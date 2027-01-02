@@ -26,6 +26,7 @@ import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.item.Items
 import kotlin.math.PI
 import kotlin.math.acos
+import kotlin.math.roundToInt
 
 /**
  * Shield, axe and totem: raising the own shield, breaking the target's, and a new totem after a pop.
@@ -41,9 +42,25 @@ internal object Shielding {
      *
      * @agent claude-opus-5-6
      */
-    fun stun(fight: BuiltInFight) {
-        fight.stunUntil = fight.tick + fight.hands.mainHand.disableBlockingTicks - 5
+    fun stun(fight: BuiltInFight, ticks: Int) {
+        fight.stunUntil = fight.tick + ticks - 5
     }
+
+    /**
+     * How many ticks a hit with the held item disables what [target] blocks with; 0 when it does not.
+     *
+     * @agent claude-opus-5-6
+     */
+    fun stunTicks(fight: BuiltInFight, target: LivingEntity): Int =
+        (fight.hands.mainHand.disableBlockingTicks * target.useItem.disableCooldownScale).roundToInt()
+
+    /**
+     * Whether the target blocks with what a hit can disable.
+     *
+     * @agent claude-opus-5-6
+     */
+    fun canStun(fight: BuiltInFight): Boolean =
+        targetBlocking(fight) && (fight.target?.useItem?.disableCooldownScale ?: 0f) > 0f
 
     /** @agent claude-opus-5-6 */
     fun shieldReady(fight: BuiltInFight): Boolean {
@@ -253,12 +270,13 @@ internal class Guard(private val always: Boolean) : Technique(Skill.GUARD, 40, i
 internal class ShieldBreak : Technique(Skill.SHIELD_BREAK, 80, 6) {
 
     private var struck = false
+    private var stunTicks = 0
     private var confirmTicks = 0
 
     /** @agent claude-opus-5-6 */
     override fun can(fight: BuiltInFight): Boolean {
         val target = fight.target ?: return false
-        return Shielding.targetBlocking(fight) && fight.hands.has { it.disableBlockingTicks > 0 } &&
+        return Shielding.canStun(fight) && fight.hands.has { it.disableBlockingTicks > 0 } &&
             fight.inReach(target) && fight.aimedAt(target) && fight.hasLineOfSight(target)
     }
 
@@ -270,21 +288,26 @@ internal class ShieldBreak : Technique(Skill.SHIELD_BREAK, 80, 6) {
         fight.attackHeld = true
     }
 
-    /** @agent gemini-4-neon */
+    /**
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
     override fun tick(fight: BuiltInFight): Boolean {
         fight.attackHeld = true
         val target = fight.target ?: return false
         if (!struck) return breakShield(fight, target)
         if (!Shielding.targetBlocking(fight)) {
-            Shielding.stun(fight)
+            Shielding.stun(fight, stunTicks)
             return false
         }
         return ++confirmTicks < CONFIRM_TICKS
     }
 
+    /** @agent claude-opus-5-6 */
     private fun breakShield(fight: BuiltInFight, target: LivingEntity): Boolean {
         Shielding.holdShieldBreaker(fight)
         if (!fight.inReach(target)) return false
+        stunTicks = Shielding.stunTicks(fight, target)
         fight.strike(target)
         struck = true
         confirmTicks = 0

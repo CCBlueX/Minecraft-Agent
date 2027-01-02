@@ -41,6 +41,7 @@ import net.minecraft.util.random.WeightedList
 import net.minecraft.world.Difficulty
 import net.minecraft.world.TickRateManager
 import net.minecraft.world.attribute.EnvironmentAttributeSystem
+import net.minecraft.world.clock.ClockInstance
 import net.minecraft.world.clock.ClockManager
 import net.minecraft.world.damagesource.DamageSource
 import net.minecraft.world.entity.Entity
@@ -49,6 +50,9 @@ import net.minecraft.world.entity.player.Player
 import net.minecraft.world.flag.FeatureFlagSet
 import net.minecraft.world.flag.FeatureFlags
 import net.minecraft.world.item.crafting.RecipeAccess
+import net.minecraft.world.item.crafting.RecipePropertySet
+import net.minecraft.world.item.crafting.SelectableRecipe
+import net.minecraft.world.item.crafting.StonecutterRecipe
 import net.minecraft.world.level.BlockGetter
 import net.minecraft.world.level.ChunkPos
 import net.minecraft.world.level.ExplosionDamageCalculator
@@ -114,6 +118,19 @@ public class TestLevel @JvmOverloads constructor(
     private val members = ArrayList<Entity>()
 
     /**
+     * What the clock of the day shows, and how much it goes on a tick.
+     */
+    public var clockTicks: Long = 0
+    public var clockRate: Float = 1f
+
+    private val clock = object : ClockInstance {
+        override fun totalTicks(): Long = clockTicks
+        override fun partialTick(): Float = 0f
+        override fun rate(): Float = clockRate
+        override fun isPaused(): Boolean = false
+    }
+
+    /**
      * The ticks a test lets pass.
      *
      * @agent claude-opus-5-6
@@ -156,9 +173,9 @@ public class TestLevel @JvmOverloads constructor(
      * A survival player standing still at [feet], facing [yRot], added to this level.
      */
     @JvmOverloads
-    public fun player(feet: AgentVec3, yRot: Float = 0f): Player {
+    public fun player(feet: AgentVec3, yRot: Float = 0f, mode: GameType = GameType.SURVIVAL): Player {
         val player = object : Player(this, GameProfile(UUID.randomUUID(), "Tester")) {
-            override fun gameMode(): GameType = GameType.SURVIVAL
+            override fun gameMode(): GameType = mode
         }
         player.snapTo(feet.toMinecraft(), yRot, 0f)
         player.yHeadRot = yRot
@@ -299,11 +316,22 @@ public class TestLevel @JvmOverloads constructor(
 
     override fun getScoreboard(): Scoreboard = unsupported()
 
-    override fun recipeAccess(): RecipeAccess = unsupported()
+    /**
+     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
+     */
+    override fun recipeAccess(): RecipeAccess = object : RecipeAccess {
+        override fun propertySet(id: ResourceKey<RecipePropertySet>): RecipePropertySet = RecipePropertySet.EMPTY
+        override fun stonecutterRecipes(): SelectableRecipe.SingleInputSet<StonecutterRecipe> = unsupported()
+    }
 
     override fun getEntities(): LevelEntityGetter<Entity> = unsupported()
 
-    override fun clockManager(): ClockManager = unsupported()
+    /**
+     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
+     */
+    override fun clockManager(): ClockManager = ClockManager { clock }
 
     override fun environmentAttributes(): EnvironmentAttributeSystem = attributes
 

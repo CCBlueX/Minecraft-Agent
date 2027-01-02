@@ -123,8 +123,8 @@ impl Agent {
         }
         let digging = Digging(self);
         let mut hidden = 0;
-        let ticks = ticks * self.player().destroy_slowdown();
-        let is_broken = within((ticks * 3.0) as u32 + 40, async {
+        let in_air = if self.player().on_ground { 1.0 } else { 5.0 };
+        let is_broken = within((ticks * in_air * 3.0) as u32 + 40, async {
             loop {
                 if self.terrain().region().state_id(pos) != state {
                     return true;

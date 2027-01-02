@@ -72,11 +72,13 @@ class MotionTraitsTest {
             Attributes.GRAVITY to 0.04, Attributes.STEP_HEIGHT to 1.5, Attributes.SCALE to 0.5,
             Attributes.JUMP_STRENGTH to 0.5, Attributes.SAFE_FALL_DISTANCE to 10.0,
             Attributes.FALL_DAMAGE_MULTIPLIER to 0.25, Attributes.MOVEMENT_SPEED to 0.2,
+            Attributes.SUBMERGED_MINING_SPEED to 1.0, Attributes.OXYGEN_BONUS to 3.0,
         )
         for ((attribute, value) in changes) player.getAttribute(attribute)?.baseValue = value
         val changed = plain.copy(
             walkingSpeed = 0.2f, sprintingSpeed = (0.2 * (1 + 0.3f.toDouble())).toFloat(), jumpStrength = 0.5f,
             stepHeight = 1.5f, gravity = 0.04, safeFallDistance = 10.0, fallDamageMultiplier = 0.25, scale = 0.5f,
+            submergedMiningSpeed = 1f, airPerTick = 0.25f,
         )
         assertEquals(changed, player.motionTraits())
         player.isSprinting = true
@@ -89,10 +91,18 @@ class MotionTraitsTest {
         infinite(MobEffects.SLOW_FALLING)
         infinite(MobEffects.JUMP_BOOST, 1)
         infinite(MobEffects.LEVITATION, 2)
+        infinite(MobEffects.WATER_BREATHING)
         val changed = plain.copy(
             canSprint = false, hasSlowFalling = true, jumpBoost = 0.2f, safeFallDistance = 5.0, levitation = 2,
+            airPerTick = 0f,
         )
         assertEquals(changed, player.motionTraits())
+    }
+
+    @Test
+    fun `a player nothing hurts needs no air`() {
+        player.abilities.invulnerable = true
+        assertEquals(plain.copy(airPerTick = 0f), player.motionTraits())
     }
 
     @Test
@@ -120,5 +130,6 @@ class MotionTraitsTest {
         val traits = zombie.motionTraits()
         assertEquals(0.02, traits.gravity)
         assertEquals(0.23f, traits.walkingSpeed)
+        assertEquals(0f, traits.airPerTick, "the undead breathe under water")
     }
 }

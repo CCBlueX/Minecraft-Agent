@@ -74,4 +74,30 @@ class LevelViewTest {
         val nether = Environment(canSleep = false, respawnAnchorWorks = true, waterEvaporates = true)
         assertEquals(nether, environment(level))
     }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a day takes as long as its clock`() {
+        val level = TestLevel(TestWorld.flat())
+        val ticks = listOf(1f, 0.5f, 3f, 0f).map { rate ->
+            level.clockRate = rate
+            level.toAgent().dayTicks
+        }
+        assertEquals(listOf(24_000, 48_000, 8_000, 0), ticks)
+        val nether = TestLevel(TestWorld.flat(), dimension = BuiltinDimensionTypes.NETHER).toAgent()
+        assertEquals(0 to false, nether.dayTicks to nether.isEvening)
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `evening is a while before the dark`() {
+        val level = TestLevel(TestWorld.flat())
+        val hours = listOf(0L, 6_000L, 10_900L, 11_100L, 12_400L, 24_000L + 11_100L)
+        val evenings = hours.filter { level.clockTicks = it; level.toAgent().isEvening }
+        assertEquals(listOf(11_100L, 12_400L, 35_100L), evenings)
+    }
 }

@@ -126,6 +126,7 @@ private open class EnemyView(handle: McMob) : MobView(handle), Enemy {
      */
     override val isNeutral: Boolean
         get() = (handle is NeutralMob || handle is McPiglin) && !handle.isAggressive &&
+            (handle as? NeutralMob)?.isAngry != true &&
             (handle as? McEnderman)?.isCreepy != true &&
             handle.getAttribute(Attributes.MOVEMENT_SPEED)?.hasModifier(ATTACKING) != true
 

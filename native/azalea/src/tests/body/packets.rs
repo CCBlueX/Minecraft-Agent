@@ -22,15 +22,21 @@ use crate::motion::PlayerState;
 use azalea::core::entity_id::MinecraftEntityId;
 use azalea::entity::{HasClientLoaded, LookDirection};
 use azalea::protocol::packets::game::c_entity_position_sync::PositionPath;
+use azalea::protocol::packets::game::c_merchant_offers::{
+    DataComponentExactPredicate, ItemCost, MerchantOffer,
+};
+use azalea::protocol::packets::game::c_player_abilities::PlayerAbilitiesFlags;
 use azalea::protocol::packets::game::c_update_attributes::AttributeSnapshot;
 use azalea::protocol::packets::game::s_player_action::Action;
 use azalea::protocol::packets::game::{
     ClientboundBlockChangedAck, ClientboundContainerSetSlot, ClientboundEntityPositionSync,
+    ClientboundGamePacket, ClientboundMerchantOffers, ClientboundPlayerAbilities,
     ClientboundUpdateAttributes, ServerboundGamePacket,
 };
 use azalea::registry::builtin::{Attribute, BlockKind, EntityKind, ItemKind};
 use azalea::registry::data::DimensionKind;
 use azalea::registry::item::ItemStack;
+use azalea::registry::item::components::{DataComponent, MaxStackSize};
 use azalea::test_utils::simulation::{make_basic_add_entity, make_basic_respawn_packet};
 use azalea::{BlockPos, Vec3};
 use minecraft_agent::math;
@@ -38,6 +44,25 @@ use minecraft_agent::math::Direction;
 use minecraft_agent::simulation::{Input, ItemUse};
 use minecraft_agent::skills::Hand;
 use minecraft_agent::tick::{next_tick, wait_ticks};
+use rstest::rstest;
+use std::sync::Arc;
+
+impl Play {
+    fn tick_dig(&mut self, last: Action) -> Vec<ServerboundGamePacket> {
+        let sent = self.ticks(1).remove(0);
+        for packet in &sent {
+            if let ServerboundGamePacket::PlayerAction(dig) = packet {
+                if dig.action == last {
+                    self.set_block(dig.pos, BlockKind::Air);
+                }
+                let seq = dig.seq;
+                self.simulation
+                    .receive_packet(ClientboundBlockChangedAck { seq });
+            }
+        }
+        sent
+    }
+}
 
 /// @agent claude-opus-5-6
 #[test]
@@ -55,18 +80,7 @@ fn digs_one_block_after_the_other() {
     });
     let mut ticks = Vec::new();
     while !run.is_done() && ticks.len() < 80 {
-        let sent = play.ticks(1).remove(0);
-        for packet in &sent {
-            if let ServerboundGamePacket::PlayerAction(dig) = packet {
-                if dig.action == Action::StopDestroyBlock {
-                    play.set_block(dig.pos, BlockKind::Air);
-                }
-                let seq = dig.seq;
-                play.simulation
-                    .receive_packet(ClientboundBlockChangedAck { seq });
-            }
-        }
-        ticks.push(sent);
+        ticks.push(play.tick_dig(Action::StopDestroyBlock));
     }
     let names = names(&ticks);
     let digs: Vec<(usize, &str)> = names
@@ -364,4 +378,80 @@ fn opens_a_door_before_the_server_says_so() {
     assert_eq!(sent, ["UseItemOn"]);
     let state = play.simulation.get_block_state(door).expect("a door");
     assert_eq!(state.to_trait().get_property("open"), Some("true"));
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case(ItemKind::DiamondSword, 1)]
+#[case(ItemKind::Stick, 0)]
+fn a_creative_bot_digs_with_what_can(#[case] item: ItemKind, #[case] slot: usize) {
+    let mut play = Play::new();
+    let pos = BlockPos::new(8, FLOOR + 2, 10);
+    play.set_block(pos, BlockKind::Dirt);
+    play.hold(0, item);
+    play.simulation.receive_packet(ClientboundPlayerAbilities {
+        flags: PlayerAbilitiesFlags {
+            invulnerable: true,
+            flying: false,
+            can_fly: true,
+            instant_break: true,
+        },
+        flying_speed: 0.05,
+        walking_speed: 0.1,
+    });
+    play.ticks(1);
+    let run = play.agent().start(|agent| async move {
+        agent
+            .break_block(math::BlockPos::new(8, FLOOR + 2, 10))
+            .await;
+    });
+    let sent = (0..8).map(|_| play.tick_dig(Action::StartDestroyBlock));
+    let digs = names(&sent.collect::<Vec<_>>()).concat();
+    assert!(run.is_done(), "{digs:?}");
+    let held = play.agent().read(|body| body.inventory().selected);
+    assert_eq!(held, slot);
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn an_offer_for_a_special_stack_is_passed_over() {
+    let mut play = Play::new();
+    let offer = |expected: Vec<DataComponent>| MerchantOffer {
+        base_cost_a: ItemCost {
+            item: ItemKind::Emerald,
+            count: 3,
+            components: DataComponentExactPredicate { expected },
+        },
+        result: ItemStack::from(ItemKind::Bread),
+        cost_b: None,
+        out_of_stock: false,
+        uses: 2,
+        max_uses: 12,
+        xp: 1,
+        special_price_diff: 0,
+        price_multiplier: 0.05,
+        demand: 0,
+    };
+    let special = vec![DataComponent::MaxStackSize(Arc::new(MaxStackSize {
+        count: 16,
+    }))];
+    play.simulation
+        .receive_packet(ClientboundGamePacket::MerchantOffers(
+            ClientboundMerchantOffers {
+                container_id: 1,
+                offers: vec![offer(Vec::new()), offer(special)],
+                villager_level: 1,
+                villager_xp: 0,
+                show_progress: true,
+                can_restock: true,
+            },
+        ));
+    let run = play.agent().start(|_| wait_ticks(20));
+    play.ticks(3);
+    drop(run);
+    let left = play.agent().read(|body| {
+        let offers = body.offers().iter();
+        offers.map(|offer| offer.left).collect::<Vec<u32>>()
+    });
+    assert_eq!(left, [10, 0]);
 }

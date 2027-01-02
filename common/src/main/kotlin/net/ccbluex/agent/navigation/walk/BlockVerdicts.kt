@@ -22,6 +22,7 @@ package net.ccbluex.agent.navigation.walk
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.navigation.NavigationContext
+import net.ccbluex.agent.navigation.latencyTicks
 import net.ccbluex.agent.world.block.BlockState
 
 /**
@@ -157,7 +158,8 @@ internal class BlockVerdicts(private val context: NavigationContext) {
         }
     }
 
-    private fun verdictTicks() = VERDICT_TICKS + body.latencyMillis / MILLIS_PER_TICK * 2
+    /** @agent claude-opus-5-6 */
+    private fun verdictTicks() = 10 + body.latencyTicks.toInt() * 2
 
     fun clear() {
         digging = null
@@ -169,10 +171,5 @@ internal class BlockVerdicts(private val context: NavigationContext) {
         unbreakable.clear()
         placement = null
         rejectedInRow = 0
-    }
-
-    private companion object {
-        const val VERDICT_TICKS = 10
-        const val MILLIS_PER_TICK = 50
     }
 }

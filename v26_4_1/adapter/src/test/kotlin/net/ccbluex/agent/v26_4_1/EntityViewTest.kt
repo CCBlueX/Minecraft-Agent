@@ -155,6 +155,10 @@ class EntityViewTest {
         piglin.isAggressive = true
         assertTrue(isEnemy(piglin))
         piglin.isAggressive = false
+        piglin.persistentAngerEndTime = level.gameTime + 100
+        assertTrue(isEnemy(piglin))
+        piglin.stopBeingAngry()
+        assertFalse(isEnemy(piglin))
         val attacking = Identifier.withDefaultNamespace("attacking")
         val speed = checkNotNull(piglin.getAttribute(Attributes.MOVEMENT_SPEED))
         speed.addTransientModifier(AttributeModifier(attacking, 0.05, AttributeModifier.Operation.ADD_VALUE))

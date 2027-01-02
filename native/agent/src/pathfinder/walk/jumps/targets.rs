@@ -70,14 +70,14 @@ pub(crate) struct Targets {
 impl Targets {
     pub fn new(abilities: &Abilities) -> Self {
         let (traits, plain) = (&abilities.traits, MotionTraits::default());
-        let extra_height = traits.ascent().jump_height() - plain.ascent().jump_height();
+        let extra_height = traits.gait().jump_height() - plain.gait().jump_height();
         let (extra_drop, penalty) = if abilities.risky_jumps {
-            (3, 0.0)
+            ((3.0 / traits.fall_damage_multiplier) as i32, 0.0)
         } else {
             (1, costs::JUMP_PENALTY)
         };
         let max_drop = abilities.safe_fall.saturating_add(extra_drop).clamp(0, 48);
-        let max_rise = traits.ascent().max_rise();
+        let max_rise = traits.gait().max_rise();
         let speed = f64::from(traits.walking_speed) / f64::from(plain.walking_speed);
         Self {
             bounds: Bounds::new(abilities, max_rise, -f64::from(max_drop) - 1.0),

@@ -27,8 +27,10 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.navigation.LookPurpose
+import net.ccbluex.agent.navigation.creativeSlot
 import net.ccbluex.agent.navigation.isToolFor
 import net.ccbluex.agent.navigation.isWearFree
+import net.ccbluex.agent.navigation.latencyTicks
 import net.ccbluex.agent.navigation.seenPoint
 import net.ccbluex.agent.pathfinder.walk.BreakTimes
 import net.ccbluex.agent.tick.tickConditional
@@ -245,6 +247,7 @@ private suspend fun Agent.findSupport(pos: BlockPos): Direction? {
     return seenSupport() ?: supports.firstOrNull { reach(pos.relative(it), it.opposite) }?.let { seenSupport() }
 }
 
+/** @agent claude-opus-5-6 */
 private suspend fun Agent.placeAgainst(slot: Int, pos: BlockPos, against: BlockPos, face: Direction): Boolean {
     val level = body.level
     try {
@@ -254,7 +257,7 @@ private suspend fun Agent.placeAgainst(slot: Int, pos: BlockPos, against: BlockP
         navigator.useItemOn(InteractionHand.MAIN_HAND, hit)
         body.swing(InteractionHand.MAIN_HAND)
         if (tickConditional(20) { takeMovement(); !level.getBlockState(pos).canBeReplaced() }) return false
-        repeat(4 + body.latencyMillis / 25) {
+        repeat(4 + (2 * body.latencyTicks).toInt()) {
             takeMovement()
             waitTicks(1)
         }
@@ -368,10 +371,12 @@ internal fun Agent.canHarvest(state: BlockState): Boolean {
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 internal fun Agent.diggingSlot(state: BlockState): Int {
     val inventory = body.player.inventory
     val slots = 0 until Inventory.INVENTORY_SIZE
+    if (body.player.isCreative) return inventory.creativeSlot(slots) ?: -1
     slots.filter { isToolFor(inventory.getItem(it), state) }
         .maxByOrNull { inventory.getItem(it).miningSpeed(state) }
         ?.let { return it }

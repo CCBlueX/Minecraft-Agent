@@ -93,10 +93,13 @@ class PositionExtrapolationTest {
 
         // Yaw 0 faces south (+z): a sprint's 0.28 a tick that way is forwards.
         player.setPos(feet.add(0.0, 0.0, 0.28))
+        assertFalse(SimulatedInput.guess(player.toAgent()).keys.sprint, "a fast walk")
+        player.isSprinting = true
         val sprinting = SimulatedInput.guess(player.toAgent()).keys
         assertTrue(sprinting.forward && sprinting.sprint)
         assertFalse(sprinting.backward || sprinting.left || sprinting.right || sprinting.jump)
 
+        player.isSprinting = false
         player.setOnGround(false)
         player.setPos(feet.add(0.0, 0.0, -0.1))
         val walkingBack = SimulatedInput.guess(player.toAgent()).keys

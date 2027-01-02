@@ -22,14 +22,13 @@ mod theater;
 pub use theater::Theater;
 
 use crate::item::{
-    Catalog, Click, EquipmentSlot, Inventory, Item, ItemStack, MAIN, Menu, MenuKind, OFFHAND,
-    Recipes,
+    Catalog, Click, Inventory, Item, ItemStack, MAIN, Menu, MenuKind, OFFHAND, Recipes,
 };
 use crate::math::{Aabb, BlockPos, DVec3, block_pos};
 use crate::navigation::{self, Hit, Rotation};
 use crate::simulation::{Input, Motion, Player};
 use crate::skills::{AttackReach, Body, Entity, Hand, Living, Screen, Vitals};
-use crate::testing::{AIR, BED, BLUE_ICE, COBWEB, HONEY, ICE, SLIME, STONE, WOOL, world};
+use crate::testing::{AIR, BED, BLUE_ICE, COBWEB, HONEY, LOG, SLIME, STONE, WOOL, world};
 use crate::tests::item::{catalog_with, item, recipes, stack};
 use crate::world::{Environment, Mechanics, World};
 use std::sync::{Arc, LazyLock};
@@ -37,7 +36,6 @@ use std::sync::{Arc, LazyLock};
 pub const ZOMBIE: u16 = 3;
 pub const CREEPER: u16 = 4;
 pub const GHAST: u16 = 5;
-pub const LOG: u16 = ICE;
 pub const IRON_ORE: u16 = BLUE_ICE;
 pub const TABLE: u16 = SLIME;
 pub const FURNACE: u16 = HONEY;
@@ -147,6 +145,7 @@ impl Puppet {
                 pos - DVec3::new(0.3, 0.0, 0.3),
                 pos + DVec3::new(0.3, 1.9, 0.3),
             ),
+            eye_height: 1.62,
             has_custom_name: false,
             item: None,
             living: Some(Box::new(Living {
@@ -278,8 +277,11 @@ impl Puppet {
         self.cook();
         let region = self.world.region(MIN, MAX);
         self.player.tick(&region, &self.motion, &self.input);
-        let chest = self.inventory.get(EquipmentSlot::Chest.index()).item;
-        self.player.is_fall_flying &= !self.player.on_ground && chest == item("elytra");
+        let can_glide = (MAIN.end..OFFHAND).any(|slot| {
+            let worn = self.inventory.get(slot);
+            catalog().components(worn).is_glider
+        });
+        self.player.is_fall_flying &= !self.player.on_ground && can_glide;
         self.day_time += 1;
         let air = &mut self.vitals.air_supply;
         *air = match self.player.is_eye_in_water {
@@ -290,13 +292,17 @@ impl Puppet {
             *ticks += 1;
             if *ticks == catalog().components(self.inventory.held()).consume_ticks {
                 self.using = None;
-                self.vitals.food_level += 5;
-                let held = self.inventory.selected;
-                let mut eaten = self.inventory.get(held).clone();
-                eaten.count -= 1;
-                self.set_slot(held, eaten);
+                self.eat();
             }
         }
+    }
+
+    fn eat(&mut self) {
+        self.vitals.food_level += 5;
+        let held = self.inventory.selected;
+        let mut eaten = self.inventory.get(held).clone();
+        eaten.count -= 1;
+        self.set_slot(held, eaten);
     }
 }
 
@@ -499,7 +505,12 @@ impl Body for Puppet {
     }
 
     fn use_item(&mut self, _: Hand) -> bool {
-        self.using = Some(0);
+        let components = catalog().components(self.inventory.held());
+        if components.nutrition > 0 && components.consume_ticks == 0 {
+            self.eat();
+        } else {
+            self.using = Some(0);
+        }
         true
     }
 

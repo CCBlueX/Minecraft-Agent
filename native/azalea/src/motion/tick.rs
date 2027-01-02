@@ -20,6 +20,7 @@
 use super::AttributeValues;
 use super::chunks::has_chunk;
 use super::traits::traits;
+use crate::blocks::Blocks;
 use crate::body::{DugBlocks, Hands};
 use crate::vec::{dvec3, vec3};
 use crate::world::SharedWorld;
@@ -97,6 +98,7 @@ pub(crate) struct Bot {
         &'static Inventory,
         &'static Hunger,
         &'static Hands,
+        &'static Blocks,
     ),
     abilities: &'static mut PlayerAbilities,
     fall_flying: &'static mut FallFlying,
@@ -166,9 +168,12 @@ impl BotItem<'_, '_> {
     }
 
     fn adopt(&mut self) {
-        let (attributes, effects, inventory, hunger, hands) = &self.traits;
+        let (attributes, effects, inventory, hunger, hands, blocks) = &self.traits;
         let abilities = &self.abilities;
-        let mut traits = traits(attributes, effects, inventory, hunger, abilities, hands);
+        let sent = &blocks.tags;
+        let mut traits = traits(
+            attributes, effects, inventory, hunger, abilities, hands, sent,
+        );
         attributes.boost(&mut traits, **self.sprinting);
         if *self.state.motion.traits() != traits {
             self.state.motion = Motion::new(Mechanics::V26_4_1, traits);

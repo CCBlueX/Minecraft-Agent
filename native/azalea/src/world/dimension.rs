@@ -20,6 +20,7 @@
 use super::daylight::{Daylight, Sky};
 use super::modifier::Entry;
 use crate::blocks::Blocks;
+use crate::body::Enchantments;
 use azalea::core::identifier::Identifier;
 use azalea::ecs::prelude::*;
 use azalea::local_player::WorldHolder;
@@ -106,6 +107,7 @@ impl Dimension {
                 can_sleep,
                 respawn_anchor_works: is_nether,
                 water_evaporates: is_on(WATER_EVAPORATES),
+                day_ticks: 0,
             },
             daylight: element.map(|element| Daylight::new(element, level, registries, tags)),
             evaporating: match evaporating.clone().any(|entry| entry.is_some()) {
@@ -122,6 +124,7 @@ impl Dimension {
         let below = self.environment.water_evaporates;
         Environment {
             is_dark_outside: daylight.is_some_and(|daylight| daylight.is_dark(sky)),
+            day_ticks: daylight.map_or(0, |daylight| daylight.day_ticks(sky)),
             water_evaporates: entry.map_or(below, |entry| entry.apply(f32::from(below)) != 0.0),
             ..self.environment
         }
@@ -138,6 +141,7 @@ pub(super) fn update_dimension(
         &mut Attributes,
         &mut Dimension,
         &mut Sky,
+        &mut Enchantments,
     )>,
 ) {
     for event in configs.read() {
@@ -151,7 +155,8 @@ pub(super) fn update_dimension(
         }
     }
     for event in packets.read() {
-        let Ok((holder, blocks, attributes, mut dimension, mut sky)) = bots.get_mut(event.entity)
+        let Ok((holder, blocks, attributes, mut dimension, mut sky, mut enchantments)) =
+            bots.get_mut(event.entity)
         else {
             continue;
         };
@@ -172,5 +177,6 @@ pub(super) fn update_dimension(
         let sent = attributes.0.get(&kind.into_ident());
         let registries = &holder.shared.read().registries;
         *dimension = Dimension::new(kind, sent, registries, &blocks.tags);
+        *enchantments = Enchantments::new(registries);
     }
 }

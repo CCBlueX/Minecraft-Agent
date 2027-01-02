@@ -582,6 +582,7 @@ public abstract interface class net/ccbluex/agent/navigation/Body {
 	public fun getInputYRot ()F
 	public abstract fun getLatencyMillis ()I
 	public fun getLevel ()Lnet/ccbluex/agent/world/Level;
+	public fun getMillisPerTick ()F
 	public fun getMovementYRot ()F
 	public abstract fun getPlayer ()Lnet/ccbluex/agent/world/entity/Player;
 	public fun getRecastsElytra ()Z
@@ -1819,8 +1820,8 @@ public final class net/ccbluex/agent/simulation/MotionTraits {
 	public static final field Companion Lnet/ccbluex/agent/simulation/MotionTraits$Companion;
 	public static final field DEFAULT Lnet/ccbluex/agent/simulation/MotionTraits;
 	public fun <init> ()V
-	public fun <init> (FFFFFFDDDFFFFDFLjava/lang/Integer;ZZZZZILnet/ccbluex/agent/simulation/MotionTraits$ItemUse;Lnet/ccbluex/agent/world/Mechanics;)V
-	public synthetic fun <init> (FFFFFFDDDFFFFDFLjava/lang/Integer;ZZZZZILnet/ccbluex/agent/simulation/MotionTraits$ItemUse;Lnet/ccbluex/agent/world/Mechanics;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (FFFFFFDDDFFFFDFFFLjava/lang/Integer;ZZZZZILnet/ccbluex/agent/simulation/MotionTraits$ItemUse;Lnet/ccbluex/agent/world/Mechanics;)V
+	public synthetic fun <init> (FFFFFFDDDFFFFDFFFLjava/lang/Integer;ZZZZZILnet/ccbluex/agent/simulation/MotionTraits$ItemUse;Lnet/ccbluex/agent/world/Mechanics;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()F
 	public final fun component10 ()F
 	public final fun component11 ()F
@@ -1828,16 +1829,18 @@ public final class net/ccbluex/agent/simulation/MotionTraits {
 	public final fun component13 ()F
 	public final fun component14 ()D
 	public final fun component15 ()F
-	public final fun component16 ()Ljava/lang/Integer;
-	public final fun component17 ()Z
-	public final fun component18 ()Z
+	public final fun component16 ()F
+	public final fun component17 ()F
+	public final fun component18 ()Ljava/lang/Integer;
 	public final fun component19 ()Z
 	public final fun component2 ()F
 	public final fun component20 ()Z
 	public final fun component21 ()Z
-	public final fun component22 ()I
-	public final fun component23 ()Lnet/ccbluex/agent/simulation/MotionTraits$ItemUse;
-	public final fun component24 ()Lnet/ccbluex/agent/world/Mechanics;
+	public final fun component22 ()Z
+	public final fun component23 ()Z
+	public final fun component24 ()I
+	public final fun component25 ()Lnet/ccbluex/agent/simulation/MotionTraits$ItemUse;
+	public final fun component26 ()Lnet/ccbluex/agent/world/Mechanics;
 	public final fun component3 ()F
 	public final fun component4 ()F
 	public final fun component5 ()F
@@ -1845,11 +1848,12 @@ public final class net/ccbluex/agent/simulation/MotionTraits {
 	public final fun component7 ()D
 	public final fun component8 ()D
 	public final fun component9 ()D
-	public final fun copy (FFFFFFDDDFFFFDFLjava/lang/Integer;ZZZZZILnet/ccbluex/agent/simulation/MotionTraits$ItemUse;Lnet/ccbluex/agent/world/Mechanics;)Lnet/ccbluex/agent/simulation/MotionTraits;
-	public static synthetic fun copy$default (Lnet/ccbluex/agent/simulation/MotionTraits;FFFFFFDDDFFFFDFLjava/lang/Integer;ZZZZZILnet/ccbluex/agent/simulation/MotionTraits$ItemUse;Lnet/ccbluex/agent/world/Mechanics;ILjava/lang/Object;)Lnet/ccbluex/agent/simulation/MotionTraits;
+	public final fun copy (FFFFFFDDDFFFFDFFFLjava/lang/Integer;ZZZZZILnet/ccbluex/agent/simulation/MotionTraits$ItemUse;Lnet/ccbluex/agent/world/Mechanics;)Lnet/ccbluex/agent/simulation/MotionTraits;
+	public static synthetic fun copy$default (Lnet/ccbluex/agent/simulation/MotionTraits;FFFFFFDDDFFFFDFFFLjava/lang/Integer;ZZZZZILnet/ccbluex/agent/simulation/MotionTraits$ItemUse;Lnet/ccbluex/agent/world/Mechanics;ILjava/lang/Object;)Lnet/ccbluex/agent/simulation/MotionTraits;
 	public final fun effectiveGravity (D)D
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAirDragModifier ()F
+	public final fun getAirPerTick ()F
 	public final fun getBounciness ()D
 	public final fun getCanSprint ()Z
 	public final fun getFallDamageMultiplier ()D
@@ -1872,6 +1876,7 @@ public final class net/ccbluex/agent/simulation/MotionTraits {
 	public final fun getSprintWindow ()I
 	public final fun getSprintingSpeed ()F
 	public final fun getStepHeight ()F
+	public final fun getSubmergedMiningSpeed ()F
 	public final fun getWalkingSpeed ()F
 	public final fun getWalksOnPowderSnow ()Z
 	public final fun getWaterEfficiency ()F
@@ -3894,12 +3899,12 @@ public abstract interface class net/ccbluex/agent/world/Level : net/ccbluex/agen
 	public static final field END Ljava/lang/String;
 	public static final field NETHER Ljava/lang/String;
 	public static final field OVERWORLD Ljava/lang/String;
-	public static final field TICKS_PER_DAY J
 	public abstract fun blockEntities (IILnet/ccbluex/agent/world/block/BlockEntityType;)Ljava/util/List;
 	public abstract fun dimension ()Ljava/lang/String;
 	public abstract fun environment (Lnet/ccbluex/agent/math/BlockPos;)Lnet/ccbluex/agent/world/Environment;
 	public abstract fun findBlocks (IIIILkotlin/jvm/functions/Function1;)Ljava/util/List;
 	public abstract fun getBlockCollisions (Lnet/ccbluex/agent/world/entity/Entity;Lnet/ccbluex/agent/math/AABB;)Ljava/lang/Iterable;
+	public abstract fun getDayTicks ()I
 	public abstract fun getDayTime ()J
 	public abstract fun getEntities (Lnet/ccbluex/agent/world/entity/Entity;Lnet/ccbluex/agent/math/AABB;Lkotlin/jvm/functions/Function1;)Ljava/util/List;
 	public abstract fun getEntitiesOfClass (Ljava/lang/Class;Lnet/ccbluex/agent/math/AABB;Lkotlin/jvm/functions/Function1;)Ljava/util/List;
@@ -3916,7 +3921,7 @@ public abstract interface class net/ccbluex/agent/world/Level : net/ccbluex/agen
 	public fun hasChunkAt (Lnet/ccbluex/agent/math/BlockPos;)Z
 	public abstract fun isBrightOutside ()Z
 	public abstract fun isDarkOutside ()Z
-	public fun isEvening ()Z
+	public abstract fun isEvening ()Z
 	public fun isLoaded (Lnet/ccbluex/agent/math/BlockPos;)Z
 	public fun noBlockCollision (Lnet/ccbluex/agent/world/entity/Entity;Lnet/ccbluex/agent/math/AABB;)Z
 	public fun placedState (Lnet/ccbluex/agent/world/item/ItemStack;Lnet/ccbluex/agent/world/BlockHitResult;Lnet/ccbluex/agent/math/ViewRotation;)Lnet/ccbluex/agent/world/block/BlockState;
@@ -3929,7 +3934,6 @@ public final class net/ccbluex/agent/world/Level$Companion {
 	public static final field END Ljava/lang/String;
 	public static final field NETHER Ljava/lang/String;
 	public static final field OVERWORLD Ljava/lang/String;
-	public static final field TICKS_PER_DAY J
 }
 
 public abstract interface class net/ccbluex/agent/world/LevelBlocks : net/ccbluex/agent/world/BlockGetter {
@@ -4121,6 +4125,7 @@ public final class net/ccbluex/agent/world/block/BlockTags {
 	public static final field BASE_STONE_NETHER Lnet/ccbluex/agent/world/TagKey;
 	public static final field BASE_STONE_OVERWORLD Lnet/ccbluex/agent/world/TagKey;
 	public static final field CLIMBABLE Lnet/ccbluex/agent/world/TagKey;
+	public static final field FENCES Lnet/ccbluex/agent/world/TagKey;
 	public static final field IMPERMEABLE Lnet/ccbluex/agent/world/TagKey;
 	public static final field INSTANCE Lnet/ccbluex/agent/world/block/BlockTags;
 	public static final field LEAVES Lnet/ccbluex/agent/world/TagKey;
@@ -4135,6 +4140,7 @@ public final class net/ccbluex/agent/world/block/BlockTags {
 	public static final field SUPPORTS_CROPS Lnet/ccbluex/agent/world/TagKey;
 	public static final field SUPPORTS_NETHER_WART Lnet/ccbluex/agent/world/TagKey;
 	public static final field TURNS_INTO_FARMLAND Lnet/ccbluex/agent/world/TagKey;
+	public static final field WALLS Lnet/ccbluex/agent/world/TagKey;
 	public static final field WOOL Lnet/ccbluex/agent/world/TagKey;
 }
 
@@ -4519,6 +4525,7 @@ public abstract interface class net/ccbluex/agent/world/entity/LivingEntity : ne
 	public static final field MIN_MOVEMENT_DISTANCE D
 	public abstract fun getAbsorptionAmount ()F
 	public abstract fun getActiveEffects ()Ljava/util/Collection;
+	public abstract fun getAttributeBaseValue (Lnet/ccbluex/agent/world/entity/Attribute;)D
 	public abstract fun getAttributeValue (Lnet/ccbluex/agent/world/entity/Attribute;)D
 	public abstract fun getEffect (Lnet/ccbluex/agent/world/entity/MobEffect;)Lnet/ccbluex/agent/world/entity/MobEffectInstance;
 	public abstract fun getHealth ()F
@@ -4821,6 +4828,7 @@ public abstract class net/ccbluex/agent/world/item/ItemStack {
 	public fun getAttackDamage ()F
 	public fun getBlocksAttacks ()Z
 	public fun getBurnTicks ()I
+	public fun getCanDestroyInCreative ()Z
 	public fun getCanThrow ()Z
 	public fun getChargeTicks ()I
 	public fun getChargedProjectiles ()Ljava/util/List;
@@ -4829,6 +4837,7 @@ public abstract class net/ccbluex/agent/world/item/ItemStack {
 	public abstract fun getDamageValue ()I
 	public abstract fun getDestroySpeed (Lnet/ccbluex/agent/world/block/BlockState;)F
 	public fun getDisableBlockingTicks ()I
+	public fun getDisableCooldownScale ()F
 	public fun getDyedColor ()Ljava/lang/Integer;
 	public abstract fun getEnchantmentLevel (Lnet/ccbluex/agent/world/item/Enchantment;)I
 	public abstract fun getEnchantments ()Ljava/util/Map;
@@ -4848,6 +4857,8 @@ public abstract class net/ccbluex/agent/world/item/ItemStack {
 	public abstract fun isDamageableItem ()Z
 	public fun isEmpty ()Z
 	public fun isHarmful ()Z
+	public fun isHealing ()Z
+	public fun isKinetic ()Z
 	public fun isPiercing ()Z
 	public static final fun isSameItemSameComponents (Lnet/ccbluex/agent/world/item/ItemStack;Lnet/ccbluex/agent/world/item/ItemStack;)Z
 	public fun isTool ()Z
@@ -4873,7 +4884,6 @@ public final class net/ccbluex/agent/world/item/ItemTags {
 	public static final field PICKAXES Lnet/ccbluex/agent/world/TagKey;
 	public static final field PLANKS Lnet/ccbluex/agent/world/TagKey;
 	public static final field SHOVELS Lnet/ccbluex/agent/world/TagKey;
-	public static final field SPEARS Lnet/ccbluex/agent/world/TagKey;
 	public static final field SWORDS Lnet/ccbluex/agent/world/TagKey;
 }
 

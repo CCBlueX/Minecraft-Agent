@@ -190,6 +190,10 @@ internal open class LivingEntityView(override val handle: McLivingEntity) : Enti
 
     override fun getAttributeValue(attribute: Attribute): Double = handle.getAttributeValue(attribute.toMinecraft())
 
+    /** @agent claude-opus-5-6 */
+    override fun getAttributeBaseValue(attribute: Attribute): Double =
+        handle.getAttributeBaseValue(attribute.toMinecraft())
+
     override fun motionTraits(): MotionTraits = handle.motionTraits()
 
     override val isFallFlying: Boolean get() = handle.isFallFlying

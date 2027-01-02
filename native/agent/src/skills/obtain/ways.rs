@@ -112,7 +112,7 @@ impl<'a> Ways<'a> {
         let named = |matches: fn(&str) -> bool| stock.catalog.items(matches).into();
         let gathered = Resource::iter().map(|resource| Gathered {
             resource,
-            drops: resource.drops(stock.catalog),
+            drops: resource.drops(stock.catalog, stock.registry),
             tools: tools(stock, resource),
         });
         let mut ways = Self {

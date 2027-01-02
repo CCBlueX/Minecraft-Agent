@@ -27,10 +27,6 @@ use crate::world::{BlockKind, Mechanics};
 use std::f64::consts::PI;
 
 impl Player {
-    pub(super) fn vertical_drag(&self, tick: &Tick) -> f32 {
-        modified(0.98, tick.motion.traits().air_drag_modifier)
-    }
-
     pub(super) fn fluid_jump_threshold(&self, tick: &Tick) -> f64 {
         if f64::from(tick.motion.eye_height(self.pose)) < 0.4 {
             0.0
@@ -120,9 +116,9 @@ impl Player {
         } else {
             dy -= traits.effective_gravity(self.delta_movement.y);
         }
-        let drag = f64::from(friction * modified(0.91, traits.air_drag_modifier));
+        let drag = f64::from(friction * traits.air_drag());
         self.delta_movement.x *= drag;
-        self.delta_movement.y = dy * f64::from(self.vertical_drag(tick));
+        self.delta_movement.y = dy * f64::from(traits.fall_drag());
         self.delta_movement.z *= drag;
         moved
     }

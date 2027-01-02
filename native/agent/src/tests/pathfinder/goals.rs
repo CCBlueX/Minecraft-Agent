@@ -21,6 +21,7 @@ use crate::math::{BlockPos, DVec3, IVec3};
 use crate::pathfinder::route::{Any, Away, Blocks, Cuboid, Failure, Goal, Limits, Near, Outcome};
 use crate::pathfinder::terrain::{Area, BlockRule, Host, Link, Rules, Terrain};
 use crate::pathfinder::walk::{Abilities, Field, Move, Route, Search};
+use crate::simulation::MotionTraits;
 use crate::testing::*;
 use crate::world::{Mechanics, Registry, World};
 use rstest::rstest;
@@ -350,4 +351,40 @@ fn jumps_in_every_world() {
         let route = route(&terrain, abilities.clone(), block(30, 16));
         assert!(route.steps.iter().any(|step| step.jump.is_some()));
     }
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case::vanilla(1.0, 300, false)]
+#[case::respiration(0.25, 300, true)]
+#[case::out_of_breath(0.25, 30, false)]
+#[case::water_breathing(0.0, 0, true)]
+fn dives_as_long_as_the_breath_lasts(
+    #[case] air_per_tick: f32,
+    #[case] air: i32,
+    #[case] arrives: bool,
+) {
+    let hall = hall(|pos| match (pos.x, pos.y, pos.z) {
+        (10..36, 4 | 5, 16) => WATER,
+        (10..36, ..) => STONE,
+        (..10, 4 | 5, _) => WATER,
+        _ => AIR,
+    });
+    let traits = MotionTraits {
+        air_per_tick,
+        ..MotionTraits::default()
+    };
+    let abilities = Abilities {
+        traits,
+        air,
+        ..Abilities::default()
+    };
+    let outcome = search(
+        &terrain(&hall, &Server::default()),
+        abilities,
+        block(40, 16),
+    )
+    .run();
+    let has_arrived = matches!(outcome, Outcome::Found(route) if route.can_reach);
+    assert_eq!(has_arrived, arrives);
 }

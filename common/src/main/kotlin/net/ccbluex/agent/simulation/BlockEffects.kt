@@ -19,13 +19,12 @@
 
 package net.ccbluex.agent.simulation
 
-import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet
 import net.ccbluex.agent.math.Mth
-import net.ccbluex.agent.world.TagKey
 import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.BlockStateProperties
+import net.ccbluex.agent.world.block.BlockTags
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.entity.Entity.Companion.DELTA_AFFECTED_BY_BLOCKS_BELOW_0_2
 import net.ccbluex.agent.world.entity.Entity.Companion.DELTA_AFFECTED_BY_BLOCKS_BELOW_0_5
@@ -39,40 +38,20 @@ internal const val CLIMB_MAX_SPEED: Double = 0.15f.toDouble()
 internal const val CLIMB_UP_SPEED: Double = 0.2
 
 private val SCAFFOLDING: Block = Block.of("scaffolding")
-private val CLIMBABLE_TAG: TagKey<Block> = TagKey.of("climbable")
-private val CLIMBABLE_BLOCKS = ReferenceOpenHashSet<Block>(
-    listOf(
-        Blocks.LADDER,
-        Blocks.VINE,
-        Blocks.WEEPING_VINES,
-        Blocks.WEEPING_VINES_PLANT,
-        Blocks.TWISTING_VINES,
-        Blocks.TWISTING_VINES_PLANT,
-        Blocks.CAVE_VINES,
-        Blocks.CAVE_VINES_PLANT,
-        SCAFFOLDING,
-    ),
-)
-
-/**
- * Whether [block] is directly climbable, either by vanilla block id or the climbable tag.
- *
- * @agent gemini-4-neon
- */
-internal fun isClimbableBlock(block: Block): Boolean = block in CLIMBABLE_BLOCKS || block.`is`(CLIMBABLE_TAG)
 
 /**
  * LivingEntity.onClimbable: whether the player's block position is climbable or an open trapdoor above a matching
  * ladder.
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 internal fun PlayerMotion.onClimbable(): Boolean {
     val bx = Mth.floor(x)
     val by = Mth.floor(y)
     val bz = Mth.floor(z)
     val state = terrain.state(bx, by, bz)
-    if (isClimbableBlock(state.block)) return true
+    if (state.block.`is`(BlockTags.CLIMBABLE)) return true
     return state.`is`(BlockKind.TRAPDOOR) && isTrapdoorLadder(bx, by, bz, state)
 }
 
@@ -110,6 +89,7 @@ internal fun PlayerMotion.handleOnClimbable(around: Surroundings = surroundings(
  * Entity.move's FALLDAMAGE_RESETTING ray check.
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 internal fun PlayerMotion.passedClimbable(dx: Double, dy: Double, dz: Double): Boolean {
     val distSqr = dx * dx + dy * dy + dz * dz
@@ -128,7 +108,7 @@ internal fun PlayerMotion.passedClimbable(dx: Double, dy: Double, dz: Double): B
         val by = Mth.floor(py)
         val bz = Mth.floor(pz)
         val state = terrain.state(bx, by, bz)
-        if (isClimbableBlock(state.block)) return true
+        if (state.block.`is`(BlockTags.CLIMBABLE)) return true
         px += stepX
         py += stepY
         pz += stepZ
@@ -224,6 +204,7 @@ internal fun PlayerMotion.stepOn(around: Surroundings = surroundings()) {
  * From LiquidBounce: [PlayerMotion.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/main/kotlin/net/ccbluex/liquidbounce/utils/entity/PlayerMotion.kt#L401-L412)
  *
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
 internal fun PlayerMotion.onPosLegacy(): Block {
     val below = Mth.floor(y - DELTA_AFFECTED_BY_BLOCKS_BELOW_0_2)
@@ -232,7 +213,7 @@ internal fun PlayerMotion.onPosLegacy(): Block {
     }
 
     val support = terrain.state(supportX, supportY, supportZ).block
-    if (support.`is`(BlockKind.FENCE) || support.`is`(BlockKind.WALL) || support.`is`(BlockKind.FENCE_GATE)) {
+    if (support.`is`(BlockTags.FENCES) || support.`is`(BlockTags.WALLS) || support.`is`(BlockKind.FENCE_GATE)) {
         return support
     }
     return terrain.state(supportX, below, supportZ).block
@@ -244,6 +225,7 @@ internal fun PlayerMotion.onPosLegacy(): Block {
  * From LiquidBounce: [PlayerMotion.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/main/kotlin/net/ccbluex/liquidbounce/utils/entity/PlayerMotion.kt#L415-L426)
  *
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
 internal fun PlayerMotion.movementBlock(): Block {
     val below = Mth.floor(y - DELTA_AFFECTED_BY_BLOCKS_BELOW_0_5)
@@ -252,7 +234,7 @@ internal fun PlayerMotion.movementBlock(): Block {
     }
 
     val support = terrain.state(supportX, supportY, supportZ).block
-    if (support.`is`(BlockKind.WALL) || support.`is`(BlockKind.FENCE_GATE)) {
+    if (support.`is`(BlockTags.WALLS) || support.`is`(BlockKind.FENCE_GATE)) {
         return support
     }
     return terrain.state(supportX, below, supportZ).block

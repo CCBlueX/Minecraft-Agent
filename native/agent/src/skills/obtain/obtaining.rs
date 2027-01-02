@@ -64,12 +64,14 @@ impl Agent {
             let is_below = !self.is_under_sky();
             self.look_around().await;
             let sources = self.sources(|sources| sources.clone());
+            let terrain = self.terrain();
             let step = self.read(|body| {
                 let drops_for = |resource, stack: &ItemStack| {
                     let state = states[&resource];
                     state.is_some_and(|state| body.drops_for(stack, state))
                 };
                 let stock = Stock {
+                    registry: terrain.region().registry(),
                     recipes: &recipes,
                     drops_for: &drops_for,
                     sources: &sources,
@@ -81,6 +83,7 @@ impl Agent {
                 };
                 stock.next_step(items, count)
             });
+            drop(terrain);
             let Some(step) = step? else {
                 return Ok(());
             };

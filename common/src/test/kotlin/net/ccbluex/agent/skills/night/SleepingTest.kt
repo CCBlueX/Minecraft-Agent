@@ -55,7 +55,7 @@ class SleepingTest {
 
     private val bed = BlockPos(0, 1, 1)
 
-    private fun sleepIn(wakesAfter: Int, clearsAfter: Int): Pair<Boolean?, Int> {
+    private fun sleepIn(wakesAfter: Int, clearsAfter: Int, wakesAt: Long? = null): Pair<Boolean?, Int> {
         val world = TestWorld.flat().set(bed.x, bed.y, bed.z, McBlocks.BED.red().defaultBlockState())
         val level = TestLevel(world)
         val player = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5))
@@ -64,6 +64,7 @@ class SleepingTest {
         val body = FakeAgentBody(player).apply {
             levelOverride = object : Level by level.toAgent() {
                 override val isDarkOutside get() = ticks < clearsAfter
+                override val dayTime get() = wakesAt?.takeIf { ticks >= wakesAfter } ?: (14_000L + ticks)
             }
         }
         val agent = testAgent(body)
@@ -89,6 +90,44 @@ class SleepingTest {
         assertEquals(true, ticks in 200..202)
     }
 
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a night skipped while a storm goes on was slept through`() {
+        val (slept, ticks) = sleepIn(wakesAfter = 100, clearsAfter = Int.MAX_VALUE, wakesAt = 24_000)
+        assertEquals(true, slept)
+        assertEquals(true, ticks in 100..102)
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a night is waited out for a day of the level at most`() {
+        for (dayTicks in listOf(0, 300)) {
+            val level = TestLevel(TestWorld.flat())
+            val body = FakeAgentBody(level.playerNamed("Me", Vec3(0.5, 1.0, 0.5))).apply {
+                instantLook = true
+                levelOverride = object : Level by level.toAgent() {
+                    override val isDarkOutside get() = true
+                    override val dayTicks get() = dayTicks
+                }
+            }
+            val agent = testAgent(body, Skills())
+            val scope = TickScope(NOPLogger.NOP_LOGGER)
+            val run = scope.launch { agent.waitForMorning() }
+            while (!run.isCompleted && agent.ticks < 2_000) {
+                agent.tick()
+                scope.tick()
+            }
+            assertEquals(true, run.isCompleted && agent.ticks in dayTicks..dayTicks + 200, "after ${agent.ticks} ticks")
+        }
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
     @Test
     fun `an evening that never ends is given up after a day`() {
         val world = TestWorld.flat().set(bed.x, bed.y, bed.z, McBlocks.BED.red().defaultBlockState())
@@ -98,16 +137,17 @@ class SleepingTest {
             levelOverride = object : Level by level.toAgent() {
                 override val isDarkOutside get() = false
                 override val isEvening get() = true
+                override val dayTicks get() = 6_000
             }
         }
         val agent = testAgent(body, Skills())
         val scope = TickScope(NOPLogger.NOP_LOGGER)
         val run = scope.launch { assertNull(agent.sleepThroughNight(bed, takeBack = false)) }
-        while (!run.isCompleted && agent.ticks < 30_000) {
+        while (!run.isCompleted && agent.ticks < 10_000) {
             agent.tick()
             scope.tick()
         }
-        assertEquals(true, run.isCompleted && agent.ticks in 24_000L..24_500L, "gave up after ${agent.ticks} ticks")
+        assertEquals(true, run.isCompleted && agent.ticks in 6_000L..6_500L, "gave up after ${agent.ticks} ticks")
     }
 
     @Test

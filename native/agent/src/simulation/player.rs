@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::{Input, Motion, Pose, Stuck};
+use super::{Input, Motion, MotionTraits, Pose, Stuck};
 use crate::math::{Aabb, BlockPos, DVec3};
 use crate::world::{CollisionContext, Mechanics, Region};
 
@@ -109,12 +109,15 @@ impl Player {
         !seen.fits(&tick, seen.pose)
     }
 
-    pub fn destroy_slowdown(&self) -> f32 {
-        let causes = [self.is_eye_in_water, !self.on_ground];
-        causes
-            .iter()
-            .filter(|applies| **applies)
-            .fold(1.0, |slow, _| slow * 5.0)
+    /// How many times longer digging takes in the air and under water.
+    ///
+    /// @agent claude-opus-5-6
+    pub fn destroy_slowdown(&self, traits: &MotionTraits) -> f32 {
+        let in_air = if self.on_ground { 1.0 } else { 5.0 };
+        match self.is_eye_in_water {
+            true => in_air / traits.submerged_mining_speed.max(0.01),
+            false => in_air,
+        }
     }
 
     pub fn eye(&self, motion: &Motion) -> DVec3 {

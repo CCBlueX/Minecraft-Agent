@@ -21,7 +21,7 @@ use super::{Landing, Rockets, SAFE_SINK, across};
 use crate::math::{BlockPos, DVec3, floor};
 use crate::pathfinder::route::{Failure, Outcome};
 use crate::pathfinder::terrain::Terrain;
-use crate::simulation::{Ascent, MotionTraits, Pitch};
+use crate::simulation::{Gait, MotionTraits, Pitch};
 use std::sync::Arc;
 
 const TAKE_OFF_TICKS: u32 = 2;
@@ -32,7 +32,7 @@ pub struct Abilities {
     pub rockets: u32,
     pub rocket_ticks: u32,
     pub glide_ticks: u32,
-    pub ascent: Ascent,
+    pub gait: Gait,
 }
 
 impl Abilities {
@@ -41,7 +41,7 @@ impl Abilities {
             rockets: 0,
             rocket_ticks: 0,
             glide_ticks: 0,
-            ascent: traits.ascent(),
+            gait: traits.gait(),
         }
     }
 }
@@ -89,7 +89,7 @@ impl Attempt {
                     boost_ticks: 0,
                 },
                 approach,
-                gravity: abilities.ascent.gravity,
+                gravity: abilities.gait.gravity,
             },
             position: start,
             delta: DVec3::ZERO,
@@ -189,7 +189,7 @@ impl Search {
         let is_taking_off = attempt.tick < TAKE_OFF_TICKS;
         let size = self.terrain.dimensions();
         let (next, height) = if is_taking_off {
-            (attempt.jump(self.abilities.ascent.jump_power), size.height)
+            (attempt.jump(self.abilities.gait.jump_power), size.height)
         } else {
             (attempt.glide(), size.swim_height)
         };

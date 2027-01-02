@@ -17,33 +17,50 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use crate::body::stacks::stack;
-use crate::body::{Cooldowns, catalog};
+use crate::blocks::Blocks;
+use crate::body::hands::can_start_using;
+use crate::body::stacks::Context;
+use crate::body::{self, Cooldowns, can_glide_using, catalog, stacks};
 use azalea::Identifier;
 use azalea::core::attribute_modifier_operation::AttributeModifierOperation;
+use azalea::entity::inventory::Inventory;
+use azalea::inventory::{Menu, Player};
 use azalea::protocol::packets::game::ClientboundCooldown;
+use azalea::registry::Registry;
 use azalea::registry::builtin::{Attribute, ItemKind, MobEffect, Potion};
 use azalea::registry::data::Enchantment;
+use azalea::registry::holder::Registries;
+use azalea::registry::holder::default::{VANILLA_SYNCHRONIZED_REGISTRY_CONTENTS, VANILLA_TAGS};
+use azalea::registry::holder::tags::untyped::elements::UntypedTagElements;
+use azalea::registry::holder::tags::{TagContents, Tags};
 use azalea::registry::item::components::{
-    AttributeModifier, AttributeModifierDisplay, AttributeModifiers, AttributeModifiersEntry,
-    BlocksAttacks, ChargedProjectiles, Damage, DataComponentTrait, Enchantments,
-    EquipmentSlotGroup, Food, Glider, MobEffectDetails, MobEffectInstance, PotionContents,
-    UseCooldown, Weapon,
+    self, AttributeModifier, AttributeModifierDisplay, AttributeModifiers, AttributeModifiersEntry,
+    BlocksAttacks, ChargedProjectiles, Consumable, CookingFuel, Damage, DataComponentTrait,
+    Enchantments, EquipmentSlotGroup, Food, Glider, MobEffectDetails, MobEffectInstance,
+    PotionContents, ResolvableFloat, ResolvableInt, UseCooldown, Weapon,
 };
 use azalea::registry::item::template::ItemStackTemplate;
-use azalea::registry::item::{ItemStack, components::patch::DataComponentPatch};
-use minecraft_agent::item::{Charge, Components, EffectKind, EquipmentSlot};
+use azalea::registry::item::{ItemComponentsExt, ItemStack, components::patch::DataComponentPatch};
+use azalea::registry::tags::items;
+use minecraft_agent::item::{self, Charge, Components, EffectKind, EquipmentSlot};
 use rstest::rstest;
+use std::mem;
+use std::sync::Arc;
+
+/// @agent claude-opus-5-6
+fn shown(stack: &ItemStack) -> item::ItemStack {
+    stacks::stack(stack, &Context::default())
+}
 
 /// @agent claude-opus-5-6
 fn with(item: ItemKind, component: impl DataComponentTrait) -> Components {
-    let stack = stack(&ItemStack::from(item).with_component(component));
+    let stack = shown(&ItemStack::from(item).with_component(component));
     catalog().components(&stack).clone()
 }
 
 /// @agent claude-opus-5-6
 fn vanilla(item: ItemKind) -> Components {
-    let stack = stack(&ItemStack::from(item));
+    let stack = shown(&ItemStack::from(item));
     assert_eq!(stack.components, None);
     catalog().components(&stack).clone()
 }
@@ -133,6 +150,28 @@ fn vanilla_food(
 }
 
 /// @agent claude-opus-5-6
+#[rstest]
+#[case(400, ResolvableFloat::Constant(2.0), 800)]
+#[case(400, ResolvableFloat::Constant(0.0), 400)]
+#[case(
+    400,
+    ResolvableFloat::Reference(Identifier::new("cooking/speed_default")),
+    400
+)]
+fn a_fuel_burns_as_its_stack_says(
+    #[case] ticks: i32,
+    #[case] speed_multiplier: ResolvableFloat,
+    #[case] expected: u32,
+) {
+    let fuel = CookingFuel {
+        burn_time: ResolvableInt::Constant(ticks),
+        speed_multiplier,
+    };
+    assert_eq!(vanilla(ItemKind::Cobblestone).burn_ticks, 0);
+    assert_eq!(with(ItemKind::Cobblestone, fuel).burn_ticks, expected);
+}
+
+/// @agent claude-opus-5-6
 #[test]
 fn vanilla_tools_of_war() {
     assert!(vanilla(ItemKind::Shield).blocks_attacks);
@@ -168,7 +207,7 @@ fn a_stack_says_what_it_is_worth() {
         can_always_eat: true,
     };
     let bread = with(ItemKind::Bread, food);
-    assert_eq!((bread.nutrition, bread.can_always_eat), (11, true));
+    assert_eq!(bread.nutrition, 11);
 }
 
 /// @agent claude-opus-5-6
@@ -176,7 +215,7 @@ fn a_stack_says_what_it_is_worth() {
 fn a_stack_can_lack_what_its_item_comes_with() {
     let shield = ItemStack::from(ItemKind::Shield).with_component::<BlocksAttacks>(None);
     let sword = ItemStack::from(ItemKind::IronSword).with_component::<AttributeModifiers>(None);
-    let [shield, sword] = [shield, sword].map(|own| catalog().components(&stack(&own)).clone());
+    let [shield, sword] = [shield, sword].map(|own| catalog().components(&shown(&own)).clone());
     assert!(!shield.blocks_attacks);
     assert_eq!((sword.attack_damage, sword.attack_speed), (0.0, 4.0));
 }
@@ -218,12 +257,53 @@ fn a_potion_shows_what_it_was_brewed_to(
         custom_effects: Vec::new(),
         custom_name: None,
     };
-    let potion = stack(&ItemStack::from(ItemKind::Potion).with_component(contents));
+    let potion = shown(&ItemStack::from(ItemKind::Potion).with_component(contents));
     let shown = potion.effects.iter().flat_map(|all| all.iter());
     let shown: Vec<_> = shown
         .map(|effect| (effect.kind, effect.amplifier, effect.duration))
         .collect();
     assert_eq!(shown, effects);
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn a_server_has_its_own_enchantments() {
+    let mut registries = Registries {
+        contents: VANILLA_SYNCHRONIZED_REGISTRY_CONTENTS.clone(),
+        ..Registries::default()
+    };
+    let known = &mut registries.contents.enchantment.map;
+    let mut swap = |one: Enchantment, other: Enchantment| {
+        let [one, other] = [one, other].map(|kind| known.get_index_of(&kind.into_ident()));
+        let (one, other) = (one.expect("it is known"), other.expect("it is known"));
+        let data = known[one].clone();
+        known[one] = mem::replace(&mut known[other], data);
+    };
+    swap(Enchantment::Sharpness, Enchantment::Efficiency);
+    swap(Enchantment::QuickCharge, Enchantment::Riptide);
+    let enchantments = body::Enchantments::new(&registries);
+    let context = Context::new(&enchantments, &Blocks::default(), None);
+    let enchanted = |item: ItemKind, enchantment: Enchantment| {
+        let levels = [(enchantment, 2)].into_iter().collect();
+        ItemStack::from(item).with_component(Enchantments { levels })
+    };
+    let of = |item: ItemKind, enchantment: Enchantment| {
+        let stack = stacks::stack(&enchanted(item, enchantment), &context);
+        catalog().components(&stack).clone()
+    };
+    let axe = ItemKind::DiamondAxe;
+    assert_eq!(of(axe, Enchantment::Sharpness).attack_damage, 9.0);
+    assert_eq!(of(axe, Enchantment::Efficiency).attack_damage, 10.5);
+    let sharp = enchanted(axe, Enchantment::Sharpness);
+    assert_eq!(
+        enchantments.attribute(&sharp, Attribute::MiningEfficiency),
+        5.0
+    );
+    let crossbow = ItemKind::Crossbow;
+    assert_eq!(of(crossbow, Enchantment::QuickCharge).charge_ticks, 25);
+    assert_eq!(of(crossbow, Enchantment::Riptide).charge_ticks, 15);
+    assert!(of(ItemKind::Trident, Enchantment::Riptide).can_throw);
+    assert!(!of(ItemKind::Trident, Enchantment::QuickCharge).can_throw);
 }
 
 /// @agent claude-opus-5-6
@@ -247,11 +327,159 @@ fn a_worn_out_stack_stops_working() {
 
 /// @agent claude-opus-5-6
 #[test]
-fn only_what_the_chest_wears_glides() {
+fn a_glider_glides_in_its_own_slot() {
     let boots = ItemStack::from(ItemKind::IronBoots).with_component(Glider);
-    let shirt = ItemStack::from(ItemKind::IronChestplate).with_component(Glider);
-    let glides = [boots, shirt].map(|own| catalog().components(&stack(&own)).is_glider);
-    assert_eq!(glides, [false, true]);
+    let stick = ItemStack::from(ItemKind::Stick).with_component(Glider);
+    let glides = [&boots, &stick].map(|own| catalog().components(&shown(own)).is_glider);
+    assert_eq!(glides, [true, false]);
+    let slots = [
+        components::EquipmentSlot::Feet,
+        components::EquipmentSlot::Chest,
+    ];
+    assert_eq!(
+        slots.map(|slot| can_glide_using(&boots, slot)),
+        [true, false]
+    );
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn a_shield_says_how_long_it_stays_down() {
+    assert_eq!(vanilla(ItemKind::Shield).disable_cooldown_scale, 1.0);
+    let tower = BlocksAttacks {
+        disable_cooldown_scale: 0.0,
+        ..ItemStack::from(ItemKind::Shield)
+            .get_component::<BlocksAttacks>()
+            .expect("it blocks")
+            .clone()
+    };
+    let tower = with(ItemKind::Shield, tower);
+    assert_eq!(
+        (tower.blocks_attacks, tower.disable_cooldown_scale),
+        (true, 0.0)
+    );
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn what_heals_is_known_by_its_effects() {
+    let healing = [
+        ItemKind::GoldenApple,
+        ItemKind::EnchantedGoldenApple,
+        ItemKind::Bread,
+    ];
+    assert_eq!(
+        healing.map(|food| vanilla(food).is_healing),
+        [true, true, false]
+    );
+    let apple = ItemStack::from(ItemKind::GoldenApple);
+    let apple: &Consumable = apple.get_component().expect("it is eaten");
+    assert!(!with(ItemKind::Bread, apple.clone()).is_healing);
+    let meal = Food {
+        nutrition: 4,
+        saturation: 1.0,
+        can_always_eat: true,
+    };
+    let bread = ItemStack::from(ItemKind::Bread).with_component(apple.clone());
+    let bread = shown(&bread.with_component(meal));
+    assert!(catalog().components(&bread).is_healing);
+    assert!(with(ItemKind::Stick, apple.clone()).is_healing);
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn a_server_says_what_an_arrow_is_and_how_fast_a_hand_strikes() {
+    assert!(vanilla(ItemKind::SpectralArrow).is_arrow && !vanilla(ItemKind::Stick).is_arrow);
+    let mut tags = VANILLA_TAGS.clone();
+    let arrows = UntypedTagElements::new::<ItemKind>(vec![ItemKind::Stick.into()]);
+    let arrows = (items::ARROWS.erase_type().clone(), arrows.expect("an item"));
+    tags.extend(TagContents::new(vec![(
+        ItemKind::NAME,
+        Tags::new(vec![arrows]),
+    )]));
+    let context = Context {
+        tags: Arc::new(tags),
+        attack_speed: 5.0,
+        ..Context::default()
+    };
+    let of = |item: ItemKind| {
+        let stack = stacks::stack(&ItemStack::from(item), &context);
+        catalog().components(&stack).clone()
+    };
+    assert!(of(ItemKind::Stick).is_arrow);
+    assert!((of(ItemKind::DiamondSword).attack_speed - 2.6).abs() < 1.0e-6);
+    let hand = stacks::stack(&ItemStack::Empty, &context);
+    assert!((catalog().components(&hand).attack_speed - 5.0).abs() < 1.0e-6);
+    let quiver = Inventory {
+        carried: ItemStack::Empty,
+        inventory_menu: Box::new(Menu::Player(Player {
+            offhand: ItemStack::from(ItemKind::Stick),
+            ..Player::default()
+        })),
+        ..Inventory::default()
+    };
+    let bow = ItemStack::from(ItemKind::Bow);
+    let can_draw = |tags| can_start_using(&bow, &quiver, tags, false, false);
+    assert!(can_draw(&context.tags) && !can_draw(&VANILLA_TAGS));
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn an_instant_meal_is_never_held_in_use() {
+    let bread = ItemStack::from(ItemKind::Bread);
+    let usual: &Consumable = bread.get_component().expect("it is eaten");
+    let instant = Consumable {
+        consume_seconds: 0.0,
+        ..usual.clone()
+    };
+    let instant = bread.clone().with_component(instant);
+    let inventory = Inventory::default();
+    let eats = |food| can_start_using(food, &inventory, &VANILLA_TAGS, true, false);
+    assert_eq!([&bread, &instant].map(eats), [true, false]);
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn enchantments_count_by_what_they_do() {
+    let mut registries = Registries {
+        contents: VANILLA_SYNCHRONIZED_REGISTRY_CONTENTS.clone(),
+        ..Registries::default()
+    };
+    let known = &mut registries.contents.enchantment.map;
+    let of = |kind: Enchantment| kind.into_ident();
+    for (own, like) in [
+        (Enchantment::Lure, Enchantment::Loyalty),
+        (Enchantment::Smite, Enchantment::Density),
+    ] {
+        let data = known[&of(like)].clone();
+        known.insert(of(own), data);
+    }
+    let sent = body::Enchantments::new(&registries);
+    let context = Context::new(&sent, &Blocks::default(), None);
+    let levels = |context: &Context, kind: Enchantment| {
+        let levels = [(kind, 3)].into_iter().collect();
+        let stack = ItemStack::from(ItemKind::Stick).with_component(Enchantments { levels });
+        let known = stacks::stack(&stack, context).enchantments;
+        known.map_or_else(Vec::new, |known| known.to_vec())
+    };
+    let vanilla = Context::default();
+    assert_eq!(levels(&vanilla, Enchantment::Lure), []);
+    assert_eq!(
+        levels(&context, Enchantment::Lure),
+        [(item::Enchantment::Loyalty, 3)]
+    );
+    assert_eq!(
+        levels(&context, Enchantment::Smite),
+        [(item::Enchantment::Density, 3)]
+    );
+    for (kind, expected) in [
+        (Enchantment::Protection, item::Enchantment::Protection),
+        (Enchantment::Breach, item::Enchantment::Breach),
+        (Enchantment::WindBurst, item::Enchantment::WindBurst),
+    ] {
+        assert_eq!(levels(&vanilla, kind), [(expected, 3)]);
+    }
+    assert_eq!(levels(&vanilla, Enchantment::FireProtection), []);
 }
 
 /// @agent claude-opus-5-6
@@ -289,7 +517,7 @@ fn a_potion_has_effects_of_its_own() {
         }],
         custom_name: None,
     };
-    let potion = stack(&ItemStack::from(ItemKind::SplashPotion).with_component(contents));
+    let potion = shown(&ItemStack::from(ItemKind::SplashPotion).with_component(contents));
     let effects = potion.effects.expect("it has effects");
     let effects: Vec<_> = effects
         .iter()

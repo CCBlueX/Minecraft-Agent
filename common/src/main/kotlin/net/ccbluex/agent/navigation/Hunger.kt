@@ -22,7 +22,6 @@ package net.ccbluex.agent.navigation
 import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.item.ItemStack
-import net.ccbluex.agent.world.item.Items
 
 /**
  * Hunger at or below which a player eats; a player with nothing to eat goes for food then.
@@ -37,7 +36,7 @@ public const val HUNGRY: Int = 14
 public const val FED: Int = 18
 
 /**
- * Whether [stack] is food to eat when hungry: no golden apple, which is kept for healing, and nothing that hurts,
+ * Whether [stack] is food to eat when hungry: nothing that heals, which is kept for that, and nothing that hurts,
  * poisons or teleports.
  *
  * @agent claude-opus-5-5
@@ -45,8 +44,7 @@ public const val FED: Int = 18
  */
 @InternalAgentApi
 public fun isPlainFood(stack: ItemStack): Boolean =
-    stack.food != null && !stack.`is`(Items.GOLDEN_APPLE) &&
-        !stack.`is`(Items.ENCHANTED_GOLDEN_APPLE) && !stack.isHarmful
+    stack.food != null && !stack.isHealing && !stack.isHarmful
 
 /**
  * The main inventory or offhand slot with the plain food that fills the most hunger; -1 without any.

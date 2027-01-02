@@ -110,7 +110,7 @@ internal suspend fun Agent.search(resource: Resource, allows: Predicate<BlockPos
     val facing = Direction.fromYRot(player.yRot.toDouble())
     val directions = listOf(facing) + Direction.Plane.HORIZONTAL.filter { it != facing }.shuffled()
     val name = resource.name.lowercase(Locale.ROOT)
-    val depth = resource.depth
+    val depth = resource.depth?.coerceAtLeast(body.level.minY + 10)
     return when {
         resource == Resource.LOGS -> explore()
         resource == Resource.STONE -> directions.any { direction ->

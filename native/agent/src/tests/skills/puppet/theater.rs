@@ -55,6 +55,7 @@ impl Theater {
             entities: Vec::new(),
             day_time: 1000,
             environment: Environment {
+                day_ticks: 24_000,
                 can_sleep: true,
                 ..Environment::default()
             },

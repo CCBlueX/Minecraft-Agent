@@ -137,7 +137,7 @@ impl<'a> Scene<'a> {
         slot.inspect(|slot| self.hold_slot(*slot)).is_some()
     }
 
-    fn find_with(&self, matches: impl Fn(&Components) -> bool) -> Option<usize> {
+    pub fn find_with(&self, matches: impl Fn(&Components) -> bool) -> Option<usize> {
         let catalog = self.body.catalog();
         self.find(|_, stack| matches(catalog.components(stack)))
     }
@@ -195,7 +195,15 @@ impl<'a> Scene<'a> {
     }
 
     pub fn carries_totems(&self) -> bool {
-        self.off_hand() == ItemKind::Totem || self.has(ItemKind::Totem)
+        self.holds_totem() || self.totem().is_some()
+    }
+
+    pub fn holds_totem(&self) -> bool {
+        self.components(OFFHAND).protects_from_death
+    }
+
+    pub fn totem(&self) -> Option<usize> {
+        self.find_with(|components| components.protects_from_death)
     }
 
     pub fn min_reach(&self) -> f64 {
@@ -211,7 +219,7 @@ impl<'a> Scene<'a> {
     }
 
     pub fn sees(&self, opponent: &Opponent) -> bool {
-        has_line_of_sight(self.region(), self.eye, opponent.eye())
+        has_line_of_sight(self.region(), self.eye, opponent.eye)
     }
 
     pub fn is_aimed(&self, aim: Rotation, degrees: f64) -> bool {

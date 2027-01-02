@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use crate::item::{Item, ItemStack, MenuKind, Smelting};
+use crate::item::{Catalog, Item, ItemStack, MenuKind, Smelting};
 use crate::skills::Agent;
 use crate::skills::obstacle::Obstacle;
 use crate::tick::{next_tick, tick_within};
@@ -26,12 +26,16 @@ const INPUT: usize = 0;
 const FUEL: usize = 1;
 const RESULT: usize = 2;
 
-/// What a player would rather burn than keep.
+/// How long a stack burns that a player would rather burn than keep, 0 for any other.
 ///
 /// @agent claude-opus-5-6
-pub fn is_fuel(name: &str) -> bool {
+pub fn fuel_ticks(catalog: &Catalog, stack: &ItemStack) -> u32 {
+    let name = catalog.name(stack.item);
     let is_coal = matches!(name, "coal" | "charcoal");
-    is_coal || name.ends_with("_planks") || name.ends_with("_log")
+    match is_coal || name.ends_with("_planks") || name.ends_with("_log") {
+        true => catalog.components(stack).burn_ticks,
+        false => 0,
+    }
 }
 
 impl Agent {
@@ -90,10 +94,7 @@ impl Agent {
 
     async fn stoke(&self, smelting: &Smelting, ticks: u32) {
         let catalog = self.catalog();
-        let burns = |stack: &ItemStack| match is_fuel(catalog.name(stack.item)) {
-            true => catalog.components(stack).burn_ticks,
-            false => 0,
-        };
+        let burns = |stack: &ItemStack| fuel_ticks(&catalog, stack);
         let fuel = self.read(|body| {
             let fuels = body.menu().player_slots().filter(|(_, stack)| {
                 burns(stack) * stack.count > 0 && stack.item != smelting.result

@@ -128,7 +128,7 @@ impl Player {
         }
         bounced.y = if restitution > 0.0 {
             let portion = movement.y / speed.y;
-            let drag = f64::from(self.vertical_drag(tick));
+            let drag = f64::from(tick.motion.traits().fall_drag());
             (portion * gravity - speed.y) * (1.0 + portion * (drag - 1.0)) * restitution
         } else {
             (0.0 - speed.y) * 0.0

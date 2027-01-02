@@ -23,6 +23,8 @@ import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.SCRATCH_SLOT
 import net.ccbluex.agent.skills.bestSlot
 import net.ccbluex.agent.world.entity.Inventory
+import net.ccbluex.agent.world.entity.Player
+import net.ccbluex.agent.world.entity.baseAttackSpeed
 
 /**
  * The built-in [Gear]: every [CHECK_TICKS] it puts on the best piece the inventory has where it beats the worn one,
@@ -37,7 +39,10 @@ internal class Wardrobe : Gear {
     private var nextCheck = 0L
     private var dressing = false
 
-    /** @agent gemini-4-neon */
+    /**
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
     override fun tick(agent: Agent) {
         val body = agent.body
         if (!dressing && agent.ticks < nextCheck) return
@@ -47,7 +52,7 @@ internal class Wardrobe : Gear {
         nextCheck = agent.ticks + CHECK_TICKS
 
         val inventory = body.player.inventory
-        val swap = betterPiece(agent, inventory) ?: weaponToHotbar(inventory)
+        val swap = betterPiece(agent, inventory) ?: weaponToHotbar(body.player)
         dressing = swap != null
         if (swap == null) return
         if (!agent.navigator.canClickInventory) {
@@ -80,8 +85,11 @@ internal class Wardrobe : Gear {
         }
     }
 
-    private fun weaponToHotbar(inventory: Inventory): Pair<Int, Int>? {
-        val best = inventory.bestSlot(GearScore::weaponScore)
+    /** @agent claude-opus-5-6 */
+    private fun weaponToHotbar(player: Player): Pair<Int, Int>? {
+        val inventory = player.inventory
+        val attackSpeed = player.baseAttackSpeed
+        val best = inventory.bestSlot { GearScore.weaponScore(it, attackSpeed) }
         if (best < Inventory.SELECTION_SIZE || best >= Inventory.INVENTORY_SIZE) return null
         return best to spareHotbarSlot(inventory)
     }

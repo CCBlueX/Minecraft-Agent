@@ -68,9 +68,12 @@ public class AssistedJump {
         public fun isLanded(position: Vec3, onGround: Boolean): Boolean =
             onGround && abs(position.y - feet) < FEET_PROBE && isOver(position)
 
+        internal var halfWidth = PlayerMotion.HALF_WIDTH
+
+        /** @agent claude-opus-5-6 */
         private fun isOver(position: Vec3) =
-            abs(position.x - pos.x - HALF_BLOCK) < HALF_BLOCK + PlayerMotion.HALF_WIDTH &&
-                abs(position.z - pos.z - HALF_BLOCK) < HALF_BLOCK + PlayerMotion.HALF_WIDTH
+            abs(position.x - pos.x - HALF_BLOCK) < HALF_BLOCK + halfWidth &&
+                abs(position.z - pos.z - HALF_BLOCK) < HALF_BLOCK + halfWidth
 
         /**
          * The yaw a player at [position], moving by [motion], turns to for the jump towards [look], or NaN to hold the
@@ -274,6 +277,8 @@ public class AssistedJump {
      * The block across a gap within [maxAngle] of [heading] that a jump from here lands on best. A block the player
      * clearly heads for more than that one is jumped to from a run-up when no jump from here works. Slime that a jump
      * on its bounce goes on from is jumped to as late as it still lands, to come down as far on it as it can.
+     *
+     * @agent claude-opus-5-6
      */
     private fun pick(
         targets: JumpTargets,
@@ -303,6 +308,7 @@ public class AssistedJump {
             }
             val jump = jumps.lastFromHere(state, yRot, best.pos, best.feet) ?: return best
             val chained = Landing(best.pos, best.feet, jump, bounces = true, takesOff = true)
+            chained.halfWidth = state.halfWidth
             val landing = state.copy()
             val turn = Arc(chained).follow(landing, yRot, jumps)
             val next = Landings.find(
@@ -318,11 +324,13 @@ public class AssistedJump {
                 next.best != null
             return if (leadsOn) chained else best
         }
-        return when {
+        val landing = when {
             state.deltaY > 0.0 -> best() ?: settle(state, yRot, jumps, feet.takeUnless { standing.isNaN() }, height)
             standing.isNaN() -> best()
             else -> found.runUp { runUpTo(it, jumps, feet, height) } ?: best()
         }
+        landing?.halfWidth = state.halfWidth
+        return landing
     }
 
     /**

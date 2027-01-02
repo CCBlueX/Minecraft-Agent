@@ -28,6 +28,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.navigation.Listener
 import net.ccbluex.agent.navigation.Navigator
+import net.ccbluex.agent.world.entity.gliderSlot
 import net.ccbluex.agent.navigation.Options as NavigationOptions
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.AgentBody
@@ -38,7 +39,6 @@ import net.ccbluex.agent.tick.TickScope
 import net.ccbluex.agent.tick.tickUntil
 import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.block.BlockState
-import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.entity.MobEffects
 import net.ccbluex.agent.world.entity.Player
 import java.util.Locale
@@ -277,9 +277,9 @@ public class MapPlay(
         tickUntil { agent.body.player.let { it.isAlive && !it.isDeadOrDying } || it >= RESPAWN_TICKS }
     }
 
+    /** @agent claude-opus-5-6 */
     internal fun isFalling(player: Player): Boolean = !player.onGround() && player.deltaMovement.y < FALL_SPEED &&
-        player.fallDistance > FALL_DISTANCE &&
-        player.getItemBySlot(EquipmentSlot.CHEST).canGlideUsing(EquipmentSlot.CHEST)
+        player.fallDistance > FALL_DISTANCE && player.gliderSlot() != null
 
     /**
      * Jump presses mid-air start the glide, one tick down and one up.

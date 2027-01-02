@@ -44,7 +44,6 @@ import net.ccbluex.agent.tick.tickUntil
 import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.BlockGetter
 import net.ccbluex.agent.world.Heightmap
-import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.entity.Enemy
 import net.ccbluex.agent.world.entity.Inventory
@@ -80,7 +79,7 @@ public suspend fun Agent.sleepThroughNight(bed: BlockPos?, takeBack: Boolean): B
         val random = ThreadLocalRandom.current()
         val evening = ticks
         while (player.isAlive && !body.level.isDarkOutside && body.level.isEvening &&
-            ticks - evening < Level.TICKS_PER_DAY
+            ticks - evening < body.level.dayTicks
         ) {
             lookAbout(random) { body.level.isDarkOutside || !body.level.isEvening }
         }
@@ -99,25 +98,33 @@ public suspend fun Agent.sleepThroughNight(bed: BlockPos?, takeBack: Boolean): B
 }
 
 /**
- * Lies down in [bed] and sleeps until the player wakes, at most [limitTicks]; false when the game did not let it lie
- * down, as by day or with monsters near, or it woke in the night, which shows once the sky had five seconds to clear
- * of rain. Using a bed also sets the respawn point there.
+ * Lies down in [bed] and sleeps until the player wakes, at most [limitTicks], a day by default; false when the game did
+ * not let it lie down, as by day or with monsters near, or it woke in the night: no morning came within five seconds,
+ * neither a bright sky nor a jump of the clock, as a storm may go on. Using a bed also sets the respawn point there.
  *
  * @agent claude-opus-5-5
  * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
 @JvmOverloads
-public suspend fun Agent.sleepIn(bed: BlockPos, limitTicks: Int = 12000): Boolean {
+public suspend fun Agent.sleepIn(bed: BlockPos, limitTicks: Int = maxOf(200, body.level.dayTicks)): Boolean {
     if (!body.level.getBlockState(bed).`is`(BlockKind.BED) || !body.level.environment(bed).canSleep) return false
     if (!useBlock(bed) { body.player.isSleeping }) return false
+    var time = body.level.dayTime
+    var isSkipped = false
+    fun watchClock() {
+        isSkipped = isSkipped || body.level.dayTime - time > 1000
+        time = body.level.dayTime
+    }
     tickUntil { ticks ->
         takeMovement()
+        watchClock()
         !body.player.isSleeping || ticks >= limitTicks
     }
     return body.player.isSleeping || !tickConditional(100) {
         takeMovement()
-        !body.level.isDarkOutside
+        watchClock()
+        isSkipped || !body.level.isDarkOutside
     }
 }
 

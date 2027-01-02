@@ -21,21 +21,32 @@ package net.ccbluex.agent.skills.gather
 
 import net.ccbluex.agent.navigation.isToolFor
 import net.ccbluex.agent.navigation.isWearFree
+import net.ccbluex.agent.pathfinder.TestLevel
+import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.skills.TestInventories
+import net.ccbluex.agent.skills.diggingSlot
+import net.ccbluex.agent.skills.games.FakeAgentBody
+import net.ccbluex.agent.skills.games.testAgent
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.Items
+import net.minecraft.core.component.DataComponents
 import net.minecraft.server.RegistryLayer
 import net.minecraft.server.packs.PackType
 import net.minecraft.server.packs.repository.ServerPacksSource
 import net.minecraft.server.packs.resources.MultiPackResourceManager
 import net.minecraft.tags.TagLoader
+import net.minecraft.world.item.component.Tool
+import net.minecraft.world.level.GameType
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import net.minecraft.world.item.ItemStack as McItemStack
+import net.minecraft.world.item.Items as McItems
 
 /**
  * Which tool digs a block: only one made for it, as any other tool wears out for nothing; a sword is never one, but
@@ -73,6 +84,23 @@ class DiggingToolTest {
         assertTrue(isWearFree(TestInventories.stack(Items.BOW)))
         assertFalse(isWearFree(TestInventories.stack(Items.STONE_SWORD)))
         assertFalse(isWearFree(TestInventories.stack(Items.WOODEN_PICKAXE)))
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a creative player digs with what destroys blocks there`() {
+        val player = TestLevel(TestWorld.flat()).player(TestWorld.feet(0, 1, 0), mode = GameType.CREATIVE)
+        val agent = testAgent(FakeAgentBody(player))
+        listOf(McItems.IRON_SWORD, McItems.IRON_AXE).forEachIndexed { slot, item ->
+            player.inventory.setItem(slot, McItemStack(item))
+        }
+        assertEquals(1, agent.diggingSlot(state(Blocks.COBWEB)))
+        val axe = player.inventory.getItem(1)
+        val tool = checkNotNull(axe.get(DataComponents.TOOL))
+        axe.set(DataComponents.TOOL, Tool(tool.rules, tool.defaultMiningSpeed, tool.damagePerBlock, false))
+        assertEquals(2, agent.diggingSlot(state(Blocks.OAK_LOG)))
     }
 
     private fun state(block: Block): BlockState = block.defaultBlockState().toAgent()

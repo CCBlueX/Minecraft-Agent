@@ -17,21 +17,24 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use super::enchantments::Enchantments;
 use super::interpolation::Interpolations;
 use super::packets::{Fallen, Looks};
-use super::stacks::{attack_reach, stack};
+use super::stacks::{Context, attack_reach, stack};
 use super::{Hud, Limbs, limbs::effects};
+use crate::blocks::Blocks;
 use crate::motion::AttributeValues;
 use crate::navigation::Navigation;
 use crate::vec::dvec3;
 use azalea::core::game_type::GameMode;
 use azalea::ecs::prelude::*;
 use azalea::ecs::query::QueryData;
+use azalea::entity::dimensions::EntityDimensions;
 use azalea::entity::indexing::EntityIdIndex;
 use azalea::entity::metadata::{
-    AbstractAgeableBaby, AbstractEntityShiftKeyDown, AbstractLiving, AbstractLivingUsingItem,
-    AbstractMonster, Aggressive, Creepy, CustomName, Health, Invisible, ItemItem, PlayerAbsorption,
-    SheepSheared, Sprinting,
+    AbstractAgeableBaby, AbstractCubeMobSize, AbstractEntityShiftKeyDown, AbstractLiving,
+    AbstractLivingUsingItem, AbstractMonster, Aggressive, Creepy, CustomName, Health, Invisible,
+    ItemItem, PiglinBaby, PlayerAbsorption, SheepSheared, Sprinting, ZoglinBaby, ZombieBaby,
 };
 use azalea::entity::{
     ActiveEffects, EntityKindComponent, LocalEntity, LookDirection, Physics, Position,
@@ -41,7 +44,7 @@ use azalea::player::GameProfileComponent;
 use azalea::registry::builtin::{Attribute, EntityKind};
 use minecraft_agent::math::{Aabb, DVec3};
 use minecraft_agent::navigation::Rotation;
-use minecraft_agent::simulation::Ascent;
+use minecraft_agent::simulation::Gait;
 use minecraft_agent::skills::{self, Hand, Living, Profile, Screen};
 use std::mem::take;
 
@@ -54,10 +57,17 @@ pub(crate) struct Seen {
     position: &'static Position,
     kind: &'static EntityKindComponent,
     physics: &'static Physics,
+    dimensions: &'static EntityDimensions,
     name: Option<&'static CustomName>,
     item: Option<&'static ItemItem>,
     health: Option<&'static Health>,
-    is_baby: Option<&'static AbstractAgeableBaby>,
+    size: Option<&'static AbstractCubeMobSize>,
+    is_baby: (
+        Option<&'static AbstractAgeableBaby>,
+        Option<&'static ZombieBaby>,
+        Option<&'static PiglinBaby>,
+        Option<&'static ZoglinBaby>,
+    ),
     is_sheared: Option<&'static SheepSheared>,
     absorption: Option<&'static PlayerAbsorption>,
     is_using_item: Option<&'static AbstractLivingUsingItem>,
@@ -101,6 +111,43 @@ impl SeenItem<'_, '_> {
         }
     }
 
+    fn is_baby(&self) -> bool {
+        let (ageable, zombie, piglin, zoglin) = self.is_baby;
+        ageable.is_some_and(|is_baby| **is_baby)
+            || zombie.is_some_and(|is_baby| **is_baby)
+            || piglin.is_some_and(|is_baby| **is_baby)
+            || zoglin.is_some_and(|is_baby| **is_baby)
+    }
+
+    fn gait(&self) -> Gait {
+        let Some(attributes) = self.attributes else {
+            return Gait::default();
+        };
+        let gait = attributes.traits().gait();
+        let is_known = attributes.get(Attribute::MovementSpeed).is_some();
+        let is_mob = is_known && **self.kind != EntityKind::Player;
+        Gait {
+            walking_speed: match is_mob {
+                true => gait.walking_speed * gait.walking_speed,
+                false => gait.walking_speed,
+            },
+            ..gait
+        }
+    }
+
+    /// How many times as large it is as its kind: by its attribute, its size as a cube and its age.
+    ///
+    /// @agent claude-opus-5-6
+    fn scale(&self) -> f32 {
+        let scale = self.attributes.and_then(|all| all.get(Attribute::Scale));
+        let scale = scale.map_or(1.0, |scale| scale as f32);
+        match self.size {
+            Some(size) => scale * **size as f32,
+            None if self.is_baby() => scale * 0.5,
+            None => scale,
+        }
+    }
+
     fn living(&self, players: Option<&TabList>) -> Living {
         let looks = self.looks.cloned().unwrap_or_default();
         let health = self.health.map_or(0.0, |health| **health);
@@ -114,16 +161,17 @@ impl SeenItem<'_, '_> {
         Living {
             health,
             max_health: max_health.map_or(20.0, |health| health as f32).max(health),
-            ascent: attributes.map_or_else(Ascent::default, |all| all.traits().ascent()),
+            gait: self.gait(),
             absorption: self.absorption.map_or(0.0, |absorption| **absorption),
             used_hand: is_using.then_some(used_hand),
+            is_blocking: is_using && looks.is_blocking(),
             is_sneaking: self.is_sneaking.is_some_and(|is_sneaking| **is_sneaking),
             is_sprinting: self.is_sprinting.is_some_and(|is_sprinting| **is_sprinting),
             hurt_time: looks.hurt_time,
             swing_time: looks.swing_time,
             swell: looks.swell,
             is_enemy: self.is_enemy(),
-            is_baby: self.is_baby.is_some_and(|is_baby| **is_baby),
+            is_baby: self.is_baby(),
             is_sheared: self.is_sheared.is_some_and(|is_sheared| **is_sheared),
             wool_color: looks.wool_color.filter(|_| self.is_sheared.is_some()),
             armor: looks.armor,
@@ -149,9 +197,23 @@ impl SeenItem<'_, '_> {
         })
     }
 
-    fn entity(&self, id: i32, pos: DVec3, players: Option<&TabList>) -> skills::Entity {
-        let bounds = &self.physics.bounding_box;
-        let bounds = Aabb::new(dvec3(bounds.min), dvec3(bounds.max));
+    fn entity(
+        &self,
+        id: i32,
+        pos: DVec3,
+        players: Option<&TabList>,
+        context: &Context,
+    ) -> skills::Entity {
+        let EntityDimensions {
+            width,
+            height,
+            eye_height,
+            fixed,
+        } = *self.dimensions;
+        let scale = if fixed { 1.0 } else { self.scale() };
+        let half = f64::from(width * scale / 2.0);
+        let half = DVec3::new(half, 0.0, half);
+        let top = DVec3::Y * f64::from(height * scale);
         skills::Entity {
             id,
             kind: self.kind.0 as u16,
@@ -163,9 +225,10 @@ impl SeenItem<'_, '_> {
             }),
             on_ground: self.physics.on_ground(),
             owner: self.looks.and_then(|looks| looks.owner),
-            bounds: bounds.moved(pos - dvec3(**self.position)),
+            bounds: Aabb::new(pos - half, pos + half + top),
+            eye_height: eye_height * scale,
             has_custom_name: self.name.is_some_and(|name| name.is_some()),
-            item: self.item.map(|item| stack(item)),
+            item: self.item.map(|item| stack(item, context)),
             living: self.is_living.then(|| Box::new(self.living(players))),
         }
     }
@@ -183,13 +246,23 @@ pub(crate) fn look_around(
             &mut Hud,
             &Interpolations,
             Option<&TabList>,
+            (&Enchantments, &Blocks, Option<&AttributeValues>),
         ),
         With<LocalEntity>,
     >,
     entities: Query<Seen>,
 ) {
-    for (bot, navigation, position, index, mut fallen, mut hud, interpolations, players) in
-        &mut bots
+    for (
+        bot,
+        navigation,
+        position,
+        index,
+        mut fallen,
+        mut hud,
+        interpolations,
+        players,
+        (enchantments, blocks, attributes),
+    ) in &mut bots
     {
         let fallen = take(&mut fallen.0);
         let agent = navigation.agent();
@@ -199,6 +272,7 @@ pub(crate) fn look_around(
         let in_sight = entities
             .iter()
             .filter(|seen| seen.position.distance_squared_to(**position) < SIGHT * SIGHT);
+        let context = Context::new(enchantments, blocks, attributes);
         let mut screen = Screen::default();
         hud.bypass_change_detection().show(&mut screen);
         let mut near: Vec<skills::Entity> = Vec::new();
@@ -210,7 +284,7 @@ pub(crate) fn look_around(
             if seen.entity != bot {
                 let pos = interpolations.pos(id.0);
                 let pos = pos.unwrap_or_else(|| dvec3(**seen.position));
-                near.push(seen.entity(id.0, pos, players));
+                near.push(seen.entity(id.0, pos, players, &context));
             }
         }
         agent.body(|limbs: &mut Limbs| {

@@ -273,11 +273,13 @@ internal class Follower(
         }
     }
 
+    /** @agent claude-opus-5-6 */
     private fun holdUnconfirmed(keys: MovementKeys, frameYRot: Float, step: Step, pos: BlockPos) {
         actions.idle()
         standStill(keys)
         if (pos.y < step.from.y) {
-            keys.directionalInput = step.holdBack(player.position(), player.deltaMovement, frameYRot)
+            keys.directionalInput =
+                step.holdBack(player.position(), player.deltaMovement, player.bbWidth / 2.0, frameYRot)
         }
         holdAtEdge(keys, step, pos)
     }

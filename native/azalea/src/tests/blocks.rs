@@ -18,7 +18,8 @@
  */
 
 use crate::blocks::{Blocks, registry};
-use crate::body::DestroySpeed;
+use crate::body::stacks::Context;
+use crate::body::{DestroySpeed, Enchantments};
 use crate::motion::AttributeValues;
 use azalea::block;
 use azalea::entity::ActiveEffects;
@@ -32,6 +33,7 @@ use azalea::registry::item::ItemStack;
 use azalea::registry::tags::blocks as tags;
 use minecraft_agent::simulation::Player;
 use minecraft_agent::world::{self, Block, BlockState, VoxelShape};
+use rstest::rstest;
 use std::path::Path;
 use std::sync::Arc;
 use std::{env, fs};
@@ -64,18 +66,30 @@ fn the_same_tags_share_their_blocks() {
 }
 
 /// @agent claude-opus-5-6
-#[test]
-fn the_server_says_what_is_climbed() {
-    let blocks = Blocks::new(&tagged(&[(tags::CLIMBABLE, BlockKind::Torch)]));
+#[rstest]
+#[case(tags::CLIMBABLE, world::BlockKind::Climbable)]
+#[case(tags::TURNS_INTO_FARMLAND, world::BlockKind::TurnsIntoFarmland)]
+#[case(tags::SUPPORTS_CROPS, world::BlockKind::SupportsCrops)]
+#[case(tags::SUPPORTS_NETHER_WART, world::BlockKind::SupportsNetherWart)]
+#[case(tags::FENCES, world::BlockKind::Fence)]
+#[case(tags::WALLS, world::BlockKind::Wall)]
+#[case(tags::OVERWORLD_NATURAL_LOGS, world::BlockKind::NaturalLog)]
+#[case(tags::WARPED_STEMS, world::BlockKind::NaturalLog)]
+#[case(tags::LEAVES, world::BlockKind::Leaves)]
+#[case(tags::WART_BLOCKS, world::BlockKind::Leaves)]
+fn the_server_says_what_a_block_is(
+    #[case] tag: &TagKey<BlockKind>,
+    #[case] kind: world::BlockKind,
+) {
+    let blocks = Blocks::new(&tagged(&[(tag, BlockKind::Torch)]));
     let torch = u32::from(block::BlockState::from(BlockKind::Torch)) as u16;
-    let climbs = |registry: &world::Registry| {
-        let is_climbed = |state: &u16| registry.block(*state).is(world::BlockKind::Climbable);
+    let states = |registry: &world::Registry| {
         (0..registry.states().len() as u16)
-            .filter(is_climbed)
+            .filter(|state| registry.block(*state).is(kind))
             .collect::<Vec<u16>>()
     };
-    let (vanilla, tagged) = (climbs(registry()), climbs(&blocks.registry));
-    assert!(!vanilla.contains(&torch) && tagged.contains(&torch));
+    let (vanilla, tagged) = (states(registry()), states(&blocks.registry));
+    assert!(!vanilla.is_empty() && !vanilla.contains(&torch) && tagged.contains(&torch));
     assert_eq!(tagged.len(), vanilla.len() + 1);
 }
 
@@ -92,7 +106,7 @@ fn the_server_says_what_a_tool_is_for() {
             &ActiveEffects::default(),
             &pickaxe,
             &player,
-            &blocks,
+            &Context::new(&Enchantments::default(), &blocks, None),
         );
         speed.ticks(&pickaxe, log)
     });

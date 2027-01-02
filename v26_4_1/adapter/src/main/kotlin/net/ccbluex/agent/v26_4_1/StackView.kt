@@ -37,6 +37,7 @@ import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.resources.Identifier
 import net.minecraft.util.RandomSource
 import net.minecraft.world.effect.MobEffectCategory
+import net.minecraft.world.effect.MobEffects
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.ai.attributes.AttributeInstance
 import net.minecraft.world.item.CrossbowItem
@@ -76,15 +77,16 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
     override fun isCorrectToolForDrops(state: BlockState): Boolean = handle.isCorrectToolForDrops(state.toMinecraft())
 
     override val isTool: Boolean get() = handle.has(DataComponents.TOOL)
+    override val canDestroyInCreative: Boolean
+        get() = handle.get(DataComponents.TOOL)?.canDestroyBlocksInCreative() != false
 
     override fun isToolCorrectForDrops(state: BlockState): Boolean =
         handle.get(DataComponents.TOOL)?.isCorrectForDrops(state.toMinecraft()) == true
 
-    override fun getEnchantmentLevel(enchantment: Enchantment): Int =
-        handle.enchantments.entrySet().firstOrNull { it.key.id == enchantment.id }?.intValue ?: 0
+    /** @agent claude-opus-5-6 */
+    override fun getEnchantmentLevel(enchantment: Enchantment): Int = enchantments[enchantment] ?: 0
 
-    override val enchantments: Map<Enchantment, Int>
-        get() = handle.enchantments.entrySet().associate { Enchantment.of(it.key.id) to it.intValue }
+    override val enchantments: Map<Enchantment, Int> get() = handle.enchantmentLevels()
 
     override val food: FoodProperties?
         get() = handle.get(DataComponents.FOOD)?.takeIf { handle.has(DataComponents.CONSUMABLE) }?.let {
@@ -124,6 +126,12 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
             }
         }
 
+    override val isHealing: Boolean
+        get() = handle.get(DataComponents.FOOD)?.canAlwaysEat() != false &&
+            handle.get(DataComponents.CONSUMABLE)?.onConsumeEffects().orEmpty().any { effect ->
+                effect is ApplyStatusEffectsConsumeEffect && effect.effects.any { it.effect in HEALING }
+            }
+
     override val attackDamage: Float
         get() {
             var damage = computeAttribute(Attributes.ATTACK_DAMAGE, 1.0, EquipmentSlot.MAINHAND).toFloat()
@@ -140,11 +148,15 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
     override val minimumAttackCharge: Float get() = handle.getOrDefault(DataComponents.MINIMUM_ATTACK_CHARGE, 0f)
 
     override val isPiercing: Boolean get() = handle.has(DataComponents.PIERCING_WEAPON)
+    override val isKinetic: Boolean get() = handle.has(DataComponents.KINETIC_WEAPON)
 
     override val disableBlockingTicks: Int
         get() = Math.round((handle.get(DataComponents.WEAPON)?.disableBlockingForSeconds() ?: 0f) * 20f)
 
     override val blocksAttacks: Boolean get() = handle.has(DataComponents.BLOCKS_ATTACKS)
+
+    override val disableCooldownScale: Float
+        get() = handle.get(DataComponents.BLOCKS_ATTACKS)?.disableCooldownScale() ?: 0f
 
     override val protectsFromDeath: Boolean get() = handle.has(DataComponents.DEATH_PROTECTION)
 
@@ -182,6 +194,7 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
 
     private companion object {
         val random: RandomSource = RandomSource.createThreadSafe()
+        val HEALING = setOf(MobEffects.REGENERATION, MobEffects.ABSORPTION, MobEffects.INSTANT_HEALTH)
     }
 }
 

@@ -139,6 +139,10 @@ internal class LevelView private constructor(val handle: World) : Level, SharedL
 
     override val dayTime: Long get() = handle.dayTime
 
+    override val isEvening: Boolean get() = Math.floorMod(dayTime, 24000L) in 11000L..13500L
+
+    override val dayTicks: Int get() = if (handle.gameRules.getBoolean("doDaylightCycle")) 24000 else 0
+
     /**
      * @agent gemini-4-neon
      */

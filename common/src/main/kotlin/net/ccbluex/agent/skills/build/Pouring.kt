@@ -50,7 +50,7 @@ import net.ccbluex.agent.world.item.Items
 internal suspend fun Agent.pour(pos: BlockPos, wanted: BlockState, scaffold: Scaffold): Boolean {
     val level = body.level
     val fluid = wanted.fluidState.type
-    if (fluid == Fluid.EMPTY || fluid == Fluid.WATER && level.environment(pos).waterEvaporates) return false
+    if (fluid == Fluid.EMPTY) return false
     val bucket = ItemMatch.of(if (fluid == Fluid.LAVA) Items.LAVA_BUCKET else Items.WATER_BUCKET)
     val into = !isLiquid(wanted)
     val wet = if (into) {

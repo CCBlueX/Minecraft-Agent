@@ -22,7 +22,7 @@ use crate::item::{ItemStack, Span, Stacks};
 use crate::registry::value;
 use minecraft_agent::math::{Aabb, DVec3};
 use minecraft_agent::navigation::Rotation;
-use minecraft_agent::simulation::{Ascent, Gravity};
+use minecraft_agent::simulation::{Gait, Gravity};
 use minecraft_agent::skills::{self, AttackReach, Hand};
 use minecraft_agent::world::Environment;
 
@@ -43,6 +43,7 @@ pub struct Vitals {
     pub can_sleep: u8,
     pub respawn_anchor_works: u8,
     pub water_evaporates: u8,
+    pub day_ticks: u32,
 }
 
 /// @agent claude-opus-5-6
@@ -60,6 +61,8 @@ pub struct Living {
     pub max_attack_reach: f32,
     pub jump_power: f32,
     pub step_height: f32,
+    pub walking_speed: f32,
+    pub drag: f32,
     pub hurt_time: u8,
     pub used_hand: u8,
     pub is_sneaking: u8,
@@ -71,7 +74,8 @@ pub struct Living {
     pub levitation: u16,
     pub wool_color: u8,
     pub is_enemy: u8,
-    pub reserved: [u8; 4],
+    pub is_blocking: u8,
+    pub reserved: [u8; 3],
 }
 
 /// @agent claude-opus-5-6
@@ -93,7 +97,8 @@ pub struct Entity {
     pub on_ground: u8,
     pub has_custom_name: u8,
     pub is_living: u8,
-    pub reserved: [u8; 5],
+    pub reserved: u8,
+    pub eye_height: f32,
     pub living: Living,
 }
 
@@ -117,6 +122,7 @@ impl From<&Vitals> for Environment {
             can_sleep: vitals.can_sleep != 0,
             respawn_anchor_works: vitals.respawn_anchor_works != 0,
             water_evaporates: vitals.water_evaporates != 0,
+            day_ticks: vitals.day_ticks,
         }
     }
 }
@@ -128,9 +134,11 @@ impl Living {
             max: self.max_attack_reach.into(),
             margin: 0.0,
         };
-        shown.ascent = Ascent {
+        shown.gait = Gait {
+            walking_speed: self.walking_speed.into(),
             jump_power: self.jump_power.into(),
             step_height: self.step_height.into(),
+            drag: self.drag.into(),
             gravity: Gravity {
                 rising: self.gravity,
                 sinking: self.sinking_gravity,
@@ -147,6 +155,7 @@ impl Living {
             0 => None,
             hand => Some(value("hand", hand, Hand::from_repr(hand - 1))?),
         };
+        shown.is_blocking = self.is_blocking != 0;
         shown.is_sneaking = self.is_sneaking != 0;
         shown.is_sprinting = self.is_sprinting != 0;
         shown.swing_time = self.swing_time;
@@ -183,6 +192,7 @@ impl Entity {
         shown.owner = (self.has_owner != 0).then_some(self.owner);
         shown.bounds = Aabb::new(DVec3::from_array(self.min), DVec3::from_array(self.max));
         shown.has_custom_name = self.has_custom_name != 0;
+        shown.eye_height = self.eye_height;
         if self.has_item != 0 {
             let index = self.item as usize;
             let item: &ItemStack = stacks.stacks.get(index).ok_or(Error::Range("items"))?;

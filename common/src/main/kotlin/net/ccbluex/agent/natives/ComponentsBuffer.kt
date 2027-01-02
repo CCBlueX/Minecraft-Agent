@@ -23,6 +23,7 @@ import net.ccbluex.agent.world.entity.Attribute
 import net.ccbluex.agent.world.entity.Attributes
 import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.item.ItemStack
+import net.ccbluex.agent.world.item.ItemTags
 import net.ccbluex.agent.world.item.Items
 import java.lang.foreign.MemorySegment
 import java.lang.foreign.ValueLayout.JAVA_BYTE
@@ -31,43 +32,45 @@ import java.lang.foreign.ValueLayout.JAVA_INT
 import java.lang.foreign.ValueLayout.JAVA_SHORT
 
 /**
- * What the library knows of a stack besides its item, count, damage, enchantments and effects.
+ * What the library knows of a stack besides its item, count, damage, enchantments and effects, in the hand of who
+ * attacks with a bare one as fast as an attack speed says.
  *
  * @agent claude-opus-5-6
  */
 internal object ComponentsBuffer {
-    const val SIZE = 48L
+    const val SIZE = 52L
 
-    fun write(stack: ItemStack, to: RecordBuffer) {
+    fun write(stack: ItemStack, attackSpeed: Double, to: RecordBuffer) {
         val offset = to.add()
-        write(stack, to.segment, offset)
+        write(stack, attackSpeed, to.segment, offset)
     }
 
-    fun write(stack: ItemStack, to: MemorySegment, offset: Long) {
-        val hand = EquipmentSlot.MAINHAND
+    fun write(stack: ItemStack, attackSpeed: Double, to: MemorySegment, offset: Long) {
         val slot = stack.equipmentSlot?.takeIf { it in SLOTS }
         val food = stack.food
         to.set(JAVA_INT, offset, stack.maxStackSize)
         to.set(JAVA_INT, offset + 4, stack.maxDamage)
         to.set(JAVA_FLOAT, offset + 8, stack.attackDamage)
-        to.set(JAVA_FLOAT, offset + 12, stack.computeAttribute(Attributes.ATTACK_SPEED, 4.0, hand).toFloat())
+        to.set(JAVA_FLOAT, offset + 12, stack.attackSpeed(attackSpeed).toFloat())
         to.set(JAVA_FLOAT, offset + 16, stack.minimumAttackCharge)
         to.set(JAVA_FLOAT, offset + 20, slot.worth(stack, Attributes.ARMOR))
         to.set(JAVA_FLOAT, offset + 24, slot.worth(stack, Attributes.ARMOR_TOUGHNESS))
-        to.set(JAVA_SHORT, offset + 28, stack.disableBlockingTicks.coerceAtMost(LONGEST).toShort())
-        to.set(JAVA_SHORT, offset + 30, stack.consumeTicks.coerceAtMost(LONGEST).toShort())
-        to.set(JAVA_SHORT, offset + 32, stack.chargeTicks.coerceAtMost(LONGEST).toShort())
-        to.set(JAVA_BYTE, offset + 34, (food?.nutrition ?: 0).coerceAtMost(UByte.MAX_VALUE.toInt()).toByte())
-        to.set(JAVA_BYTE, offset + 35, (stack.fireworkFlightDuration ?: 0).toByte())
-        to.set(JAVA_BYTE, offset + 36, SLOTS.indexOf(slot).toByte())
-        to.set(JAVA_BYTE, offset + 37, kindOf(stack.chargedProjectiles))
-        to.set(JAVA_BYTE, offset + 38, flag(stack.isPiercing))
-        to.set(JAVA_BYTE, offset + 39, flag(stack.blocksAttacks))
-        to.set(JAVA_BYTE, offset + 40, flag(stack.canGlideUsing(EquipmentSlot.CHEST)))
-        to.set(JAVA_BYTE, offset + 41, flag(stack.protectsFromDeath))
-        to.set(JAVA_BYTE, offset + 42, flag(food?.canAlwaysEat == true))
-        to.set(JAVA_BYTE, offset + 43, flag(stack.isHarmful))
-        to.set(JAVA_BYTE, offset + 44, flag(stack.canThrow))
+        to.set(JAVA_FLOAT, offset + 28, stack.disableCooldownScale)
+        to.set(JAVA_SHORT, offset + 32, stack.disableBlockingTicks.coerceAtMost(LONGEST).toShort())
+        to.set(JAVA_SHORT, offset + 34, stack.consumeTicks.coerceAtMost(LONGEST).toShort())
+        to.set(JAVA_SHORT, offset + 36, stack.chargeTicks.coerceAtMost(LONGEST).toShort())
+        to.set(JAVA_BYTE, offset + 38, (food?.nutrition ?: 0).coerceAtMost(UByte.MAX_VALUE.toInt()).toByte())
+        to.set(JAVA_BYTE, offset + 39, (stack.fireworkFlightDuration ?: 0).toByte())
+        to.set(JAVA_BYTE, offset + 40, SLOTS.indexOf(slot).toByte())
+        to.set(JAVA_BYTE, offset + 41, kindOf(stack.chargedProjectiles))
+        to.set(JAVA_BYTE, offset + 42, byte(stack.isPiercing))
+        to.set(JAVA_BYTE, offset + 43, byte(stack.blocksAttacks))
+        to.set(JAVA_BYTE, offset + 44, byte(stack.isGlider))
+        to.set(JAVA_BYTE, offset + 45, byte(stack.protectsFromDeath))
+        to.set(JAVA_BYTE, offset + 46, byte(stack.isHealing))
+        to.set(JAVA_BYTE, offset + 47, byte(stack.isHarmful))
+        to.set(JAVA_BYTE, offset + 48, byte(stack.canThrow))
+        to.set(JAVA_BYTE, offset + 49, byte(stack.`is`(ItemTags.ARROWS)))
     }
 
     private fun EquipmentSlot?.worth(stack: ItemStack, attribute: Attribute): Float =
@@ -82,8 +85,3 @@ internal object ComponentsBuffer {
     private val SLOTS = listOf(EquipmentSlot.FEET, EquipmentSlot.LEGS, EquipmentSlot.CHEST, EquipmentSlot.HEAD)
     private const val LONGEST = 0xFFFF
 }
-
-/**
- * @agent claude-opus-5-6
- */
-internal fun flag(value: Boolean): Byte = if (value) 1 else 0

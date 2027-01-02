@@ -65,6 +65,11 @@ pub enum BlockKind {
     Magma,
     Campfire,
     WitherRose,
+    TurnsIntoFarmland,
+    SupportsCrops,
+    SupportsNetherWart,
+    NaturalLog,
+    Leaves,
 }
 
 /// @agent claude-opus-5-6

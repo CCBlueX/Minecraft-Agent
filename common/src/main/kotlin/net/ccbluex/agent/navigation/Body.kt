@@ -114,6 +114,12 @@ public interface Body {
      */
     public val latencyMillis: Int
 
+    /**
+     * Milliseconds between two ticks: 50, more where the server ticks slower.
+     */
+    public val millisPerTick: Float
+        get() = 50f
+
     public val traits: BodyTraits
 
     /**
@@ -187,6 +193,13 @@ public interface Body {
     public val teleporter: Teleporter?
 
 }
+
+/**
+ * Ticks until an answer of the server to what the body does now is back.
+ *
+ * @agent claude-opus-5-6
+ */
+internal val Body.latencyTicks: Double get() = latencyMillis / millisPerTick.toDouble()
 
 /**
  * What a [Navigator] does with a rotation it asks for.

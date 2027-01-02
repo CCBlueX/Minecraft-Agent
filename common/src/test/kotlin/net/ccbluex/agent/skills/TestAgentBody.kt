@@ -41,6 +41,8 @@ internal class TestAgentBody private constructor(
 
     override var latencyMillis = 0
 
+    override var millisPerTick = 50f
+
     override var isUsingItem = false
         private set
 

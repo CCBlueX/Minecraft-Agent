@@ -24,11 +24,11 @@ import net.ccbluex.agent.skills.buildingBlocks
 import net.ccbluex.agent.skills.eat.Eat
 import net.ccbluex.agent.skills.gear.GearScore
 import net.ccbluex.agent.skills.isBuildingBlock
-import net.ccbluex.agent.skills.isGoldenApple
-import net.ccbluex.agent.world.entity.EquipmentSlot
+import net.ccbluex.agent.world.entity.Attributes
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.MobEffects
 import net.ccbluex.agent.world.entity.Player
+import net.ccbluex.agent.world.entity.baseAttackSpeed
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.ItemTags
@@ -50,20 +50,26 @@ public data class Wanted @JvmOverloads constructor(
     val throwables: Int = 32,
 ) {
 
-    public fun wants(player: Player, stack: ItemStack): Boolean = wants(player.inventory, stack)
+    /** @agent claude-opus-5-6 */
+    public fun wants(player: Player, stack: ItemStack): Boolean =
+        wants(player.inventory, stack, player.baseAttackSpeed)
 
     /**
      * @agent gemini-4-neon
      * @agent claude-opus-5-6
      */
-    internal fun wants(inventory: Inventory, stack: ItemStack): Boolean {
+    internal fun wants(
+        inventory: Inventory,
+        stack: ItemStack,
+        attackSpeed: Double = Attributes.DEFAULT_ATTACK_SPEED,
+    ): Boolean {
         if (stack.isEmpty) return false
         if (GearScore.armorSlot(stack) != null || GearScore.weaponScore(stack) > 0.0) {
-            return GearScore.isUpgrade(inventory, stack)
+            return GearScore.isUpgrade(inventory, stack, attackSpeed)
         }
         return when {
             isBuildingBlock(stack) -> inventory.buildingBlocks() < blocks
-            stack.isGoldenApple -> true
+            stack.isHealing -> true
             stack.`is`(Items.ENDER_PEARL) -> true
             Eat.isFood(stack) -> count(inventory, Eat::isFood) == 0
             stack.`is`(ItemTags.PICKAXES) -> count(inventory) { it.`is`(ItemTags.PICKAXES) } == 0
@@ -79,15 +85,13 @@ public data class Wanted @JvmOverloads constructor(
     private fun wantsUtility(inventory: Inventory, stack: ItemStack): Boolean = when {
         stack.protectsFromDeath -> count(inventory) { it.protectsFromDeath } < TOTEM_CAP
         stack.blocksAttacks -> count(inventory) { it.blocksAttacks } == 0
-        glides(stack) -> count(inventory, ::glides) == 0
+        stack.isGlider -> count(inventory) { it.isGlider } == 0
         stack.`is`(Items.WATER_BUCKET) || stack.`is`(Items.LAVA_BUCKET) -> count(inventory, stack.item) == 0
         stack.`is`(Items.COBWEB) -> count(inventory, Items.COBWEB) < COBWEB_CAP
         stack.`is`(Items.FIREWORK_ROCKET) -> count(inventory, Items.FIREWORK_ROCKET) < ROCKET_CAP
         stack.`is`(Items.SPLASH_POTION) -> isUsefulPotion(stack) && count(inventory, ::isUsefulPotion) < POTION_CAP
         else -> false
     }
-
-    private fun glides(stack: ItemStack): Boolean = stack.canGlideUsing(EquipmentSlot.CHEST)
 
     private fun isUsefulPotion(stack: ItemStack): Boolean =
         stack.`is`(Items.SPLASH_POTION) && stack.potionEffects?.any { it.effect in USEFUL_POTIONS } == true

@@ -67,8 +67,12 @@ impl Scene<'_> {
         others.any(|other| flat_distance(self.player.pos, other.pos) < distance)
     }
 
-    pub(super) fn lead(&self, shot: Shot, height: f64) -> Rotation {
-        let point = self.target.pos + DVec3::Y * height;
+    /// Where to look for `shot` to meet the target at a share of its height.
+    ///
+    /// @agent claude-opus-5-6
+    pub(super) fn lead(&self, shot: Shot, share: f64) -> Rotation {
+        let bounds = &self.target.bounds;
+        let point = self.target.pos + DVec3::Y * (bounds.max.y - bounds.min.y) * share;
         let source = self.eye - DVec3::Y * 0.1;
         let flight = shot.lead(point - source, self.target.motion, 60.0);
         flight.map_or_else(
@@ -114,7 +118,7 @@ impl Technique for Rod {
         }
         let (elapsed, is_old) = (scene.tick - self.since, scene.rules.has_old_combat);
         if !self.is_out {
-            let aim = scene.lead(Shot::HOOK, 1.0);
+            let aim = scene.lead(Shot::HOOK, 0.55);
             scene.look(aim, Pace::Flick);
             if !scene.is_aimed(aim, 4.5) && elapsed < 4 {
                 return true;
@@ -192,7 +196,7 @@ impl Technique for Throw {
             ItemKind::WindCharge => Shot::WIND_CHARGE,
             _ => Shot::SNOWBALL,
         };
-        let aim = scene.lead(shot, 1.0);
+        let aim = scene.lead(shot, 0.55);
         scene.look(aim, Pace::Flick);
         if scene.tick - self.since < self.wait && !scene.is_aimed(aim, 3.0) {
             return true;

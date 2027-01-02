@@ -18,6 +18,7 @@
  */
 
 use super::fast::SPECIAL;
+use super::motion::modified;
 use super::movement::horizontal_squared;
 use super::player::Tick;
 use super::{Input, Motion, Player};
@@ -26,7 +27,6 @@ use crate::world::{Mechanics, Region, bits};
 
 const BLOCKING: u8 = bits::SOLID | bits::SHAPED | bits::NEAR_LARGE | bits::UNKNOWN;
 const PACKED: f64 = 32766.0;
-const PLAIN_DRAG: f32 = 0.6 * 0.91;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -75,7 +75,8 @@ impl Leftover {
         };
         let player = change.after;
         if self.on_ground && !player.on_ground && player.pos.y > change.before.pos.y {
-            self.jump(motion, player.is_sprinting, change.y_rot);
+            let power = change.before.jump_power(&tick);
+            self.jump(motion, power, player.is_sprinting, change.y_rot);
         }
         let delta_movement = self.delta_movement;
         let mut delta = delta_movement;
@@ -104,16 +105,22 @@ impl Leftover {
         };
         self.on_ground = movement.y != delta.y && delta.y < 0.0;
 
+        let traits = motion.traits();
         let is_on_plain_ground = !player.on_ground || player.support.is_none();
         let (ground_drag, speed_factor) =
             if is_on_plain_ground && touched & (SPECIAL | bits::FLUID) == 0 {
-                (PLAIN_DRAG, 1.0)
+                (motion.plain.ground_drag, 1.0)
             } else {
                 let friction = player.movement_block(&tick).friction;
-                (friction * 0.91, player.speed_factor(&tick))
+                let friction = modified(friction, traits.friction_modifier);
+                let drag = f64::from(friction * traits.air_drag());
+                (drag, player.speed_factor(&tick))
             };
-        let drag = if player.on_ground { ground_drag } else { 0.91 };
-        let factor = f64::from(speed_factor).powi(2) * f64::from(drag);
+        let drag = match player.on_ground {
+            true => ground_drag,
+            false => motion.plain.air_drag,
+        };
+        let factor = f64::from(speed_factor).powi(2) * drag;
         let slowed = |axis: usize| {
             let is_blocked = (movement[axis] - delta[axis]).abs() >= f64::from(1.0E-5f32);
             if is_blocked {
@@ -123,7 +130,7 @@ impl Leftover {
             }
         };
         let rise = if movement.y == delta.y { delta.y } else { 0.0 };
-        let fall = (rise - motion.traits().gravity) * f64::from(0.98f32);
+        let fall = (rise - traits.effective_gravity(rise)) * motion.plain.vertical_drag;
         self.delta_movement = DVec3::new(slowed(0), fall, slowed(2));
         Drift {
             player,
@@ -134,9 +141,8 @@ impl Leftover {
         }
     }
 
-    fn jump(&mut self, motion: &Motion, is_sprinting: bool, y_rot: f32) {
-        let strength = f64::from(motion.traits().jump_strength);
-        self.delta_movement.y = self.delta_movement.y.max(strength);
+    fn jump(&mut self, motion: &Motion, power: f32, is_sprinting: bool, y_rot: f32) {
+        self.delta_movement.y = self.delta_movement.y.max(power.into());
         if is_sprinting {
             let heading = Input {
                 y_rot,

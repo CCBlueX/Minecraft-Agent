@@ -189,6 +189,9 @@ fn components(name: &str) -> Components {
         },
         name => Components {
             blocks_attacks: name == "shield",
+            disable_cooldown_scale: 1.0,
+            is_arrow: name == "arrow",
+            is_healing: name == "golden_apple",
             can_throw: name == "trident",
             is_harmful: name == "rotten_flesh",
             burn_ticks: match name {
@@ -205,7 +208,7 @@ fn components(name: &str) -> Components {
 pub fn catalog_with(blocks: Vec<Box<str>>, entities: &[&str]) -> Arc<Catalog> {
     let facts = ITEMS.map(|(name, max_stack, max_damage, nutrition)| ItemFacts {
         name: name.into(),
-        is_building_block: false,
+        is_building_block: name == "cobblestone",
         components: Components {
             max_stack,
             max_damage,

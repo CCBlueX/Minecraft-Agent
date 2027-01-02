@@ -78,7 +78,8 @@ impl Agent {
     }
 
     async fn sleep_here(&self) -> Result<(), Obstacle> {
-        if !self.read(|body| body.environment().can_sleep) {
+        let environment = self.read(|body| body.environment());
+        if !environment.can_sleep {
             return Err(Obstacle::NoPlace("bed"));
         }
         let (bed, is_own) = match self.find_bed() {
@@ -87,7 +88,7 @@ impl Agent {
         };
         self.step(format!("sleep at {bed}"));
         let is_due = || self.is_dark_outside() || !self.is_alive();
-        let slept = match is_due() || tick_within(24_000, is_due).await {
+        let slept = match is_due() || tick_within(environment.day_ticks, is_due).await {
             true => self.sleep_in(bed).await,
             false => Err(Obstacle::Refused("sleep".into())),
         };

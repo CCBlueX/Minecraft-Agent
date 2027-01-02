@@ -26,6 +26,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.math.clickPoint
 import net.ccbluex.agent.navigation.NavigationContext
+import net.ccbluex.agent.navigation.creativeSlot
 import net.ccbluex.agent.navigation.isSeen
 import net.ccbluex.agent.navigation.isToolFor
 import net.ccbluex.agent.navigation.isWearFree
@@ -192,9 +193,11 @@ internal class BlockTargets(private val context: NavigationContext) {
      *
      * @agent claude-opus-5-5
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     fun diggingSlot(state: BlockState): Int? {
         val inventory = player.inventory
+        if (player.isCreative) return inventory.creativeSlot(0 until Inventory.SELECTION_SIZE)
         var best: Int? = null
         var bestSpeed = 0f
         var wearFree: Int? = null

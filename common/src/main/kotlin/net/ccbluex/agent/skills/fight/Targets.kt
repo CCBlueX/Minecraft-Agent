@@ -26,6 +26,7 @@ import net.ccbluex.agent.skills.games.RoundSenses
 import net.ccbluex.agent.skills.gear.GearScore
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.Player
+import net.ccbluex.agent.world.entity.baseAttackSpeed
 import kotlin.math.PI
 import kotlin.math.acos
 import kotlin.math.max
@@ -155,10 +156,12 @@ public class Targets(private val senses: RoundSenses) {
 
     /**
      * The best weapon [player] was seen holding this round, at least what it holds now, as a damage score.
+     *
+     * @agent claude-opus-5-6
      */
     public fun weaponDamage(player: Player): Double {
         val seen = opponents[player.scoreboardName]?.takeIf { it.entity === player }?.damage ?: 0.0
-        return max(seen, GearScore.weaponScore(player.mainHandItem))
+        return max(seen, GearScore.weaponScore(player.mainHandItem, player.baseAttackSpeed))
     }
 
     /**
@@ -202,6 +205,7 @@ public class Targets(private val senses: RoundSenses) {
         return opponent
     }
 
+    /** @agent claude-opus-5-6 */
     private fun sample(opponent: Opponent, entity: Player) {
         opponent.seenTicks++
         val position = entity.position()
@@ -210,7 +214,7 @@ public class Targets(private val senses: RoundSenses) {
         val swinging = entity.isSwinging
         if (swinging && !opponent.wasSwinging) opponent.swungAt = ticks
         opponent.wasSwinging = swinging
-        opponent.damage = max(opponent.damage, GearScore.weaponScore(entity.mainHandItem))
+        opponent.damage = max(opponent.damage, GearScore.weaponScore(entity.mainHandItem, entity.baseAttackSpeed))
     }
 
     /**

@@ -23,7 +23,6 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.math.yRot
-import net.ccbluex.agent.skills.isGoldenApple
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.MobEffect
@@ -50,7 +49,7 @@ internal class Gapple : Technique(Skill.GAPPLE, 70, 60) {
      * @agent claude-opus-5-6
      */
     override fun can(fight: BuiltInFight): Boolean {
-        if (fight.eatWanted || fight.body.isUsingItem || !fight.hands.has { it.isGoldenApple }) return false
+        if (fight.eatWanted || fight.body.isUsingItem || !fight.hands.has { it.isHealing }) return false
         val target = fight.target
         val finishNow = target != null && Striking.life(target) <= 6.0 && fight.distance() < 9.0 &&
             (fight.hands.offHand.protectsFromDeath || fight.player.health > 6f)
@@ -87,8 +86,9 @@ internal class Gapple : Technique(Skill.GAPPLE, 70, 60) {
         if (walls == 0) startEating(fight)
     }
 
+    /** @agent claude-opus-5-6 */
     private fun startEating(fight: BuiltInFight) {
-        if (fight.hands.hold { it.isGoldenApple }) fight.body.startUsingItem(InteractionHand.MAIN_HAND)
+        if (fight.hands.hold { it.isHealing }) fight.body.startUsingItem(InteractionHand.MAIN_HAND)
         since = fight.tick
     }
 
@@ -125,9 +125,10 @@ internal class Gapple : Technique(Skill.GAPPLE, 70, 60) {
         val target = fight.target ?: return false
         if (!fight.hasLineOfSight(target)) return false
         val dist = fight.distance()
-        val critical = fight.player.health <= 4f && elapsed >= 14
+        val left = fight.hands.mainHand.consumeTicks - elapsed
+        val critical = fight.player.health <= 4f && left <= 18
         return fight.player.healthShare >= 0.7f && dist < ABORT_DISTANCE ||
-            !critical && dist < URGENT_ABORT_DISTANCE && elapsed < EAT_FINISH_COMMIT
+            !critical && dist < URGENT_ABORT_DISTANCE && left > 10
     }
 
     override fun end(fight: BuiltInFight) {
@@ -144,7 +145,6 @@ internal class Gapple : Technique(Skill.GAPPLE, 70, 60) {
         const val ABSORB_SAFE_DISTANCE = 11.0
         const val ABORT_DISTANCE = 4.2
         const val URGENT_ABORT_DISTANCE = 3.2
-        const val EAT_FINISH_COMMIT = 22
         const val WALL_DISTANCE = 4.0
         const val WALL_TICKS = 10
     }

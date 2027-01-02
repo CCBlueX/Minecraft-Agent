@@ -19,7 +19,7 @@
 
 use super::puppet::Theater;
 use crate::item::{EquipmentSlot, Inventory, ItemStack, OFFHAND};
-use crate::skills::{Eat, Gear, Vitals, choose_food, choose_gear, weapon_score};
+use crate::skills::{Eat, Gear, Vitals, choose_food, choose_gear, choose_tool, weapon_score};
 use crate::tests::item::{altered, catalog, item, stack};
 use rstest::rstest;
 
@@ -97,18 +97,56 @@ fn a_stack_tells_how_well_it_feeds() {
 
 /// @agent claude-opus-5-6
 #[test]
-fn a_slow_meal_is_waited_for() {
+fn what_heals_is_kept_for_a_wound() {
+    let mut inventory = Inventory::default();
+    inventory.slots[0] = altered("golden_apple", |apple| apple.is_healing = false);
+    inventory.slots[1] = altered("bread", |bread| bread.is_healing = true);
+    let food = |health, food_level| {
+        let vitals = Vitals {
+            health,
+            max_health: 20.0,
+            food_level,
+            ..Vitals::default()
+        };
+        choose_food(&inventory, catalog(), &vitals, false)
+    };
+    assert_eq!([food(5.0, 20), food(20.0, 8)], [Some(1), Some(0)]);
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case(120, 125)]
+#[case(0, 3)]
+fn a_meal_takes_as_long_as_its_food_says(#[case] consume_ticks: u32, #[case] ticks: u32) {
     let mut theater = Theater::on_stone();
-    let bread = altered("bread", |bread| bread.consume_ticks = 120);
+    let bread = altered("bread", |bread| bread.consume_ticks = consume_ticks);
     theater.puppet(|puppet| {
         puppet.set_slot(0, bread);
         puppet.vitals.food_level = 9;
     });
     theater.agent.tasks(|tasks| tasks.push(Eat::default()));
-    for _ in 0..125 {
+    for _ in 0..ticks {
         theater.tick();
     }
     assert_eq!(theater.count("bread"), 0);
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn an_instant_meal_waits_for_its_effect() {
+    let mut theater = Theater::on_stone();
+    let mut bread = altered("bread", |bread| bread.consume_ticks = 0);
+    bread.count = 3;
+    theater.puppet(|puppet| {
+        puppet.set_slot(0, bread);
+        puppet.vitals.food_level = 9;
+    });
+    theater.agent.tasks(|tasks| tasks.push(Eat::default()));
+    for _ in 0..15 {
+        theater.tick();
+        theater.puppet(|puppet| puppet.vitals.food_level = 9);
+    }
+    assert_eq!(theater.count("bread"), 2);
 }
 
 /// @agent claude-opus-5-6
@@ -129,6 +167,19 @@ fn the_helmet_that_protects_more(
     inventory.slots[5] = carried;
     let chosen = choose_gear(&inventory, catalog());
     assert_eq!(chosen, is_better.then_some((5, head)));
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case(stack("stone_pickaxe", 1), Some(20))]
+#[case(stack("diamond_pickaxe", 1), None)]
+#[case(altered("diamond_pickaxe", |pickaxe| pickaxe.max_damage = 200), Some(20))]
+#[case(altered("stone_pickaxe", |pickaxe| pickaxe.max_damage = 300), None)]
+fn the_tool_that_lasts_longer(#[case] at_hand: ItemStack, #[case] tool: Option<usize>) {
+    let mut inventory = Inventory::default();
+    inventory.slots[2] = at_hand;
+    inventory.slots[20] = stack("iron_pickaxe", 1);
+    assert_eq!(choose_tool(&inventory, catalog()), tool);
 }
 
 /// @agent claude-opus-5-6

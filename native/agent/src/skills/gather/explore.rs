@@ -23,6 +23,7 @@ use crate::navigation::Ending;
 use crate::pathfinder::route::Near;
 use crate::skills::{Agent, Depth, surface};
 use crate::tick::{requires, within};
+use crate::world::{BlockKind, BlockKinds};
 use std::f64::consts::TAU;
 
 const STEP: f64 = 40.0;
@@ -45,7 +46,8 @@ impl Agent {
                 _ if resource.is_on_surface() => self.explore().await,
                 Resource::Stone => self.dig_to(self.feet().y - 4).await,
                 _ => {
-                    let depth = resource.depth().unwrap_or(0);
+                    let min_y = self.terrain().region().min_y();
+                    let depth = resource.depth(min_y).unwrap_or(0);
                     if self.feet().y > depth + 4 {
                         self.step(format!("down to {depth} for {resource}"));
                         self.dig_to(depth).await
@@ -100,11 +102,8 @@ impl Agent {
     }
 
     fn ground_at(&self, pos: BlockPos) -> Option<BlockPos> {
-        let (terrain, catalog) = (self.terrain(), self.catalog());
-        surface(terrain.region(), pos.x, pos.z, pos.y, |state| {
-            let name = catalog.block_name(state);
-            name.ends_with("_leaves") || Resource::Logs.is_block(name)
-        })
+        let trees = BlockKinds::of(&[BlockKind::NaturalLog, BlockKind::Leaves]);
+        surface(self.terrain().region(), pos.x, pos.z, pos.y, trees)
     }
 
     fn heading(&self) -> DVec3 {

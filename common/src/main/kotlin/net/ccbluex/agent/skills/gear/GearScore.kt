@@ -20,13 +20,13 @@
 package net.ccbluex.agent.skills.gear
 
 import net.ccbluex.agent.skills.CARRIED_SLOTS
-import net.ccbluex.agent.skills.attackSpeed
 import net.ccbluex.agent.skills.isWeapon
 import net.ccbluex.agent.world.entity.Attributes
 import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.entity.Player
+import net.ccbluex.agent.world.entity.baseAttackSpeed
 import net.ccbluex.agent.world.item.Enchantment
 import net.ccbluex.agent.world.item.Enchantments
 import net.ccbluex.agent.world.item.ItemStack
@@ -81,15 +81,19 @@ internal class GearScore(val armor: Double, val weapon: Double, val health: Doub
 
         /**
          * The player with the best weapon anywhere in its inventory.
+         *
+         * @agent claude-opus-5-6
          */
         fun own(player: Player): GearScore =
-            GearScore(wornArmor(player), bestWeapon(player.inventory), healthOf(player))
+            GearScore(wornArmor(player), bestWeapon(player.inventory, player.baseAttackSpeed), healthOf(player))
 
         /**
          * [entity] by its worn armor and the weapon in its hand, or the best one [memory] saw it hold.
+         *
+         * @agent claude-opus-5-6
          */
         fun of(entity: LivingEntity, memory: WeaponMemory? = null): GearScore {
-            val held = weaponScore(entity.mainHandItem).takeIf { it > 0.0 } ?: UNSEEN_WEAPON
+            val held = weaponScore(entity.mainHandItem, entity.baseAttackSpeed).takeIf { it > 0.0 } ?: UNSEEN_WEAPON
             val weapon = maxOf(held, memory?.best(entity.uuid) ?: 0.0)
             return GearScore(wornArmor(entity), weapon, healthOf(entity))
         }
@@ -105,18 +109,20 @@ internal class GearScore(val armor: Double, val weapon: Double, val health: Doub
             armorSlot != null && armorScore(stack) > armorScore(player.getItemBySlot(armorSlot))
         }
 
-        fun bestWeapon(inventory: Inventory): Double = CARRIED_SLOTS.maxOf { weaponScore(inventory.getItem(it)) }
+        /** @agent claude-opus-5-6 */
+        fun bestWeapon(inventory: Inventory, attackSpeed: Double = Attributes.DEFAULT_ATTACK_SPEED): Double =
+            CARRIED_SLOTS.maxOf { weaponScore(inventory.getItem(it), attackSpeed) }
 
         /**
-         * About the damage of a hit with the item at the pace of a sword, its enchantments included; 0 for
-         * non-weapons.
+         * About the damage of a hit with the item at the pace of a sword, its enchantments included, for who attacks
+         * [attackSpeed] times a second with a bare hand; 0 for non-weapons.
          *
          * @agent gemini-4-neon
          * @agent claude-opus-5-6
          */
-        fun weaponScore(stack: ItemStack): Double {
+        fun weaponScore(stack: ItemStack, attackSpeed: Double = Attributes.DEFAULT_ATTACK_SPEED): Double {
             if (!stack.isWeapon) return 0.0
-            val pace = if (stack.`is`(Items.MACE)) 1.0 else minOf(1.0, stack.attackSpeed / (4.0 - 2.4f))
+            val pace = if (stack.`is`(Items.MACE)) 1.0 else minOf(1.0, stack.attackSpeed(attackSpeed) / (4.0 - 2.4f))
             val extra = level(stack, Enchantments.KNOCKBACK) * 0.5 + level(stack, FIRE_ASPECT) * 0.5
             return stack.attackDamage * pace + extra
         }
@@ -146,8 +152,14 @@ internal class GearScore(val armor: Double, val weapon: Double, val health: Doub
         /**
          * Whether [stack] beats what [inventory] holds: armor better than the worn and carried pieces of its slot,
          * or a weapon better than its best one.
+         *
+         * @agent claude-opus-5-6
          */
-        fun isUpgrade(inventory: Inventory, stack: ItemStack): Boolean {
+        fun isUpgrade(
+            inventory: Inventory,
+            stack: ItemStack,
+            attackSpeed: Double = Attributes.DEFAULT_ATTACK_SPEED,
+        ): Boolean {
             val slot = armorSlot(stack)
             if (slot != null) {
                 val worn = armorScore(inventory.getItem(wornIndex(slot)))
@@ -157,8 +169,8 @@ internal class GearScore(val armor: Double, val weapon: Double, val health: Doub
                 }
                 return armorScore(stack) > maxOf(worn, carried)
             }
-            val weapon = weaponScore(stack)
-            return weapon > 0.0 && weapon > bestWeapon(inventory)
+            val weapon = weaponScore(stack, attackSpeed)
+            return weapon > 0.0 && weapon > bestWeapon(inventory, attackSpeed)
         }
 
         /**

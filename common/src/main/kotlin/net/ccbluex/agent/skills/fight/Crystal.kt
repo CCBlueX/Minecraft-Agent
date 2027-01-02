@@ -218,12 +218,14 @@ internal class Crystal : Technique(Skill.CRYSTAL, 45, 16) {
         return false
     }
 
+    /** @agent claude-opus-5-6 */
     private fun breakShieldForBlast(fight: BuiltInFight, target: LivingEntity) {
-        if (!Shielding.holdShieldBreaker(fight)) return
+        if (!Shielding.canStun(fight) || !Shielding.holdShieldBreaker(fight)) return
         axing = true
         if (fight.inReach(target) && fight.aimedAt(target)) {
+            val ticks = Shielding.stunTicks(fight, target)
             fight.strike(target)
-            if (!Shielding.targetBlocking(fight)) Shielding.stun(fight)
+            if (!Shielding.targetBlocking(fight)) Shielding.stun(fight, ticks)
         }
     }
 

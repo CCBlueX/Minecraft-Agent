@@ -20,10 +20,12 @@
 use crate::math::{BlockPos, DVec3};
 use crate::skills::fight::Fight;
 use crate::testing::{AIR, STONE, WATER};
+use crate::tests::item::{altered, crafted, item, recipes};
 use crate::tests::skills::puppet::{CREEPER, GHAST, Theater, ZOMBIE};
 use crate::tick::{tick_within, wait_ticks};
 use rstest::rstest;
 use std::future::pending;
+use std::sync::Arc;
 
 /// @agent claude-opus-5-6
 #[test]
@@ -38,10 +40,21 @@ fn work_waits_until_the_bot_got_away() {
 }
 
 /// @agent claude-opus-5-6
-#[test]
-fn an_armed_bot_fights_one_zombie() {
+#[rstest]
+#[case(5.0, 1.6, true)]
+#[case(6.0, 0.6, true)]
+#[case(2.0, 1.05, true)]
+#[case(1.0, 1.0, false)]
+fn an_armed_bot_fights_one_zombie(
+    #[case] attack_damage: f32,
+    #[case] attack_speed: f32,
+    #[case] fights: bool,
+) {
     let mut theater = Theater::on_stone();
-    theater.give(&[(3, "stone_sword", 1)]);
+    let weapon = altered("stone_sword", |sword| {
+        (sword.attack_damage, sword.attack_speed) = (attack_damage, attack_speed);
+    });
+    theater.puppet(|puppet| puppet.set_slot(3, weapon));
     theater.puppet(|puppet| puppet.meet(ZOMBIE, DVec3::new(4.5, 11.0, 0.5)));
     for _ in 0..40 {
         theater.tick();
@@ -52,8 +65,11 @@ fn an_armed_bot_fights_one_zombie() {
     for _ in 0..60 {
         theater.tick();
     }
-    let attacks = theater.puppet(|puppet| puppet.actions.len());
-    assert!(attacks > 0, "{:?}", theater.agent.take_steps());
+    let attacks = theater.puppet(|puppet| {
+        let actions = puppet.actions.iter();
+        actions.filter(|action| action.contains("attack")).count()
+    });
+    assert_eq!(attacks > 0, fights, "{:?}", theater.agent.take_steps());
 }
 
 /// @agent claude-opus-5-6
@@ -202,11 +218,14 @@ fn work_goes_on_below_a_ghast() {
 }
 
 /// @agent claude-opus-5-6
-#[test]
-fn a_bot_makes_a_sword_at_its_own_table() {
+#[rstest]
+#[case("wooden_pickaxe", 0)]
+#[case("stone_pickaxe", 1)]
+#[case("diamond_pickaxe", 1)]
+fn a_bot_makes_a_sword_at_its_own_table(#[case] pickaxe: &str, #[case] swords: u32) {
     let mut theater = Theater::on_stone();
     theater.give(&[
-        (0, "stone_pickaxe", 1),
+        (0, pickaxe, 1),
         (1, "stick", 4),
         (2, "cobblestone", 5),
         (3, "crafting_table", 1),
@@ -214,7 +233,23 @@ fn a_bot_makes_a_sword_at_its_own_table() {
     theater.play(600, |agent| async move {
         agent.survive(wait_ticks(5)).await;
     });
-    assert_eq!(theater.count("stone_sword"), 1);
+    assert_eq!(theater.count("stone_sword"), swords);
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn a_sword_is_made_of_what_its_recipe_says() {
+    let mut theater = Theater::on_stone();
+    theater.give(&[(0, "stone_pickaxe", 1), (1, "stick", 1), (2, "coal", 1)]);
+    let sword = crafted("stone_sword", 1, &["#", "/"], ["coal", "stick"]);
+    let others = recipes().without(recipes().of(item("stone_sword")));
+    let recipes = Arc::new(others.with(vec![sword], Vec::new()));
+    theater.puppet(|puppet| puppet.recipes = recipes);
+    theater.play(600, |agent| async move {
+        agent.survive(wait_ticks(5)).await;
+    });
+    let steps = theater.agent.take_steps();
+    assert!(steps.contains(&"craft a sword".into()), "{steps:?}");
 }
 
 /// @agent claude-opus-5-6

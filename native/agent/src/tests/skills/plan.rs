@@ -17,11 +17,13 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::puppet::{Theater, drops_for};
+use super::puppet::{self, Theater, drops_for};
 use crate::item::{Inventory, Item, ItemStack, Offer, Recipes, Smelting};
 use crate::math::BlockPos;
 use crate::skills::{Obstacle, Resource, Sources, Stock};
+use crate::testing::registry;
 use crate::tests::item::{altered, catalog, crafted, item, recipes, stack};
+use crate::world::Mechanics;
 use rstest::rstest;
 
 /// @agent claude-opus-5-6
@@ -61,7 +63,8 @@ fn next_from(
         drops_for(&block, stack)
     };
     let stock = Stock {
-        catalog: catalog(),
+        catalog: puppet::catalog(),
+        registry: &registry(Mechanics::V26_4_1),
         recipes,
         drops_for: &drops_for,
         inventory,

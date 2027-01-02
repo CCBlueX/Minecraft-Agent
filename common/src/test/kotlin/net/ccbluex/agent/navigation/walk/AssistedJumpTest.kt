@@ -29,6 +29,11 @@ import net.ccbluex.agent.navigation.walk.AssistedJumpSupport.room
 import net.ccbluex.agent.navigation.walk.AssistedJumpSupport.runCourse
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.pathfinder.walk.JumpTargets
+import net.ccbluex.agent.pathfinder.walk.Jumps
+import net.ccbluex.agent.pathfinder.walk.LeapInput
+import net.ccbluex.agent.pathfinder.walkAbilities
+import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.minecraft.world.level.block.Blocks
@@ -36,6 +41,7 @@ import net.minecraft.world.level.block.LadderBlock
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlin.test.assertNotNull
 
 /**
  * The Parkour assist driving a player who looks at the next block of a course and holds forward and sprint, simulated
@@ -206,5 +212,27 @@ internal class AssistedJumpTest {
         val course = listOf(BlockPos(51, 24, 118), BlockPos(50, 18, 117))
 
         assertEquals(course, runCourse(world, TestWorld.feet(51, 25, 118), course))
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a small player beside the block it jumps to has not landed`() {
+        val world = TestWorld().fill(-3, 0, 0, 0, 0, 0)
+        val course = course(world, BlockPos(3, 0, 0))
+        val landed = listOf(1f, 0.5f).map { scale ->
+            val abilities = walkAbilities(canParkour = true, motion = MotionTraits.DEFAULT.copy(scale = scale))
+            val state = PlayerMotion(world.terrain(), abilities.motion)
+            state.reset(TestWorld.feet(0, 1, 0), PlayerMotion.RESTING, onGround = true)
+            val assisted = AssistedJump()
+            val jumps = Jumps(world.terrain(), abilities, holdsYRot = true)
+            val keys = LeapInput(1, 0, jump = false, sprint = true)
+            assisted.tick(state, -90f, -90f, keys, ASSISTED_MAX_ANGLE, jumps, JumpTargets(world.terrain()))
+            val landing = assertNotNull(assisted.target, "scale $scale")
+            assertEquals(course.single().above(), landing.pos)
+            landing.isLanded(Vec3(4.2, 1.0, 0.5), onGround = true)
+        }
+        assertEquals(listOf(true, false), landed)
     }
 }

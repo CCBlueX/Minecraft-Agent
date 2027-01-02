@@ -39,10 +39,12 @@ import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.entity.Player
+import net.minecraft.core.component.DataComponents
 import net.minecraft.world.effect.MobEffectInstance
 import net.minecraft.world.effect.MobEffects
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
+import net.minecraft.world.item.component.Consumable
 import java.lang.reflect.Proxy
 import java.util.Random
 import kotlin.test.BeforeTest
@@ -190,6 +192,31 @@ class EatingTest {
         state.using = false
         agent.tick()
         assertEquals(1, ateCount)
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `food without a time to eat is eaten by the click`() {
+        val level = TestLevel(TestWorld.flat())
+        val player = level.player(TestWorld.feet(0, 1, 0))
+        player.foodData.foodLevel = Eat.HUNGRY
+        val bread = ItemStack(Items.BREAD, 4)
+        bread.set(DataComponents.CONSUMABLE, Consumable.builder().consumeSeconds(0f).build())
+        player.inventory.setItem(0, bread)
+        val eaten = ArrayList<AgentItemStack>()
+        val listener = object : AgentListener {
+            override fun ate(item: AgentItemStack) {
+                eaten += item
+            }
+        }
+        val (body, state) = eatingBody(player, level)
+        val eating = Skills(eat = Eat.builtIn())
+        val agent = Agent(body, Navigator(body), eating, Personality.BALANCED, SkillLevel.NORMAL, listener)
+        repeat(3) { agent.tick() }
+        assertEquals(listOf(1, 1), listOf(state.uses, eaten.size))
+        assertFalse(state.using)
     }
 
     @Test

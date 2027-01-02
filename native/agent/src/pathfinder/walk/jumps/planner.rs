@@ -59,7 +59,7 @@ pub(super) struct Planner {
 impl Planner {
     pub fn new(mechanics: Mechanics, abilities: &Abilities) -> Self {
         let (min_margin, extra_fall) = if abilities.risky_jumps {
-            (0.15, 4.5)
+            (0.15, 4.5 / abilities.traits.fall_damage_multiplier)
         } else {
             (0.35, 0.0)
         };
@@ -70,7 +70,7 @@ impl Planner {
             can_sprint: abilities.can_sprint,
             min_margin,
             max_fall: f64::from(abilities.safe_fall) + extra_fall,
-            jump_height: abilities.traits.ascent().jump_height(),
+            jump_height: abilities.traits.gait().jump_height(),
             ground: Vec::new(),
             takeoffs: Vec::new(),
         }
@@ -87,7 +87,7 @@ impl Planner {
         let flight = &mut Flight {
             terrain,
             motion: &motion,
-            course: Course::new(terrain, motion.traits().gravity, from, to, height),
+            course: Course::new(terrain, motion.traits(), from, to, height),
             runner: Runner::new(terrain, &motion, from),
             can_sprint: self.can_sprint,
             max_fall: self.max_fall,

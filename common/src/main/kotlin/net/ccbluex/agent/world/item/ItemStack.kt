@@ -81,6 +81,13 @@ public abstract class ItemStack {
     public open val isTool: Boolean get() = false
 
     /**
+     * Whether a player in creative mode destroys blocks with it in hand; a sword destroys none.
+     *
+     * @agent claude-opus-5-6
+     */
+    public open val canDestroyInCreative: Boolean get() = true
+
+    /**
      * Whether it is a tool made for [state], one the block drops its item for; false where an adapter does not tell.
      */
     public open fun isToolCorrectForDrops(state: BlockState): Boolean = false
@@ -122,6 +129,11 @@ public abstract class ItemStack {
     public open val isHarmful: Boolean get() = false
 
     /**
+     * Whether eating it heals or protects, hungry or not, as a golden apple does.
+     */
+    public open val isHealing: Boolean get() = false
+
+    /**
      * The damage of a charged hit with it against anything, its enchantments included; 0 for what hits no harder than
      * a bare hand and [isPiercing] nothing.
      */
@@ -138,6 +150,13 @@ public abstract class ItemStack {
     public open val isPiercing: Boolean get() = false
 
     /**
+     * Whether held out it hurts by how fast its holder and what it meets close in, as a spear does.
+     *
+     * @agent claude-opus-5-6
+     */
+    public open val isKinetic: Boolean get() = false
+
+    /**
      * For how many ticks a hit with it disables the shield of who blocks.
      */
     public open val disableBlockingTicks: Int get() = 0
@@ -146,6 +165,11 @@ public abstract class ItemStack {
      * Whether it blocks attacks while in use, as a shield does.
      */
     public open val blocksAttacks: Boolean get() = false
+
+    /**
+     * How much of [disableBlockingTicks] a hit takes from it while it blocks; 0 for what no hit disables.
+     */
+    public open val disableCooldownScale: Float get() = 0f
 
     /**
      * Whether it saves who holds it from death, as a totem does.
@@ -186,6 +210,21 @@ public abstract class ItemStack {
      * Whether worn in [slot] this item lets its wearer glide, as an elytra that is not about to break.
      */
     public abstract fun canGlideUsing(slot: EquipmentSlot): Boolean
+
+    /**
+     * Whether it lets its wearer glide in the slot it is worn in.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal val isGlider: Boolean get() = equipmentSlot?.let(::canGlideUsing) == true
+
+    /**
+     * Attacks a second with it in the main hand of who attacks [base] times a second with a bare one.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal fun attackSpeed(base: Double = Attributes.DEFAULT_ATTACK_SPEED): Double =
+        computeAttribute(Attributes.ATTACK_SPEED, base, EquipmentSlot.MAINHAND)
 
     public fun `is`(item: Item): Boolean = this.item === item
 

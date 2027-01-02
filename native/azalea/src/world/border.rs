@@ -18,11 +18,12 @@
  */
 
 use super::SharedWorld;
+use crate::timer::Timer;
 use azalea::ecs::prelude::*;
 use azalea::packet::game::ReceiveGamePacketEvent;
 use azalea::protocol::packets::game::ClientboundGamePacket;
 use minecraft_agent::world::WorldBorder;
-use std::time::{Duration, Instant};
+use std::sync::Arc;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Component, Copy, Debug)]
@@ -30,37 +31,51 @@ pub(crate) struct Border {
     center: [f64; 2],
     from: f64,
     to: f64,
-    since: Instant,
-    lasts: Duration,
+    left: u64,
+    lasts: u64,
+    max: f64,
 }
 
 impl Border {
     fn resize(&mut self, from: f64, to: f64, ticks: u64) {
         self.from = from;
         self.to = to;
-        self.since = Instant::now();
-        self.lasts = Duration::from_millis(50).saturating_mul(ticks.try_into().unwrap_or(u32::MAX));
+        (self.left, self.lasts) = (ticks, ticks);
+    }
+
+    fn follow(&mut self, packet: &ClientboundGamePacket) {
+        match packet {
+            ClientboundGamePacket::InitializeBorder(packet) => {
+                self.center = [packet.new_center_x, packet.new_center_z];
+                self.resize(packet.old_size, packet.new_size, packet.lerp_time);
+                self.max = f64::from(packet.new_absolute_max_size);
+            }
+            ClientboundGamePacket::SetBorderCenter(packet) => {
+                self.center = [packet.new_center_x, packet.new_center_z];
+            }
+            ClientboundGamePacket::SetBorderSize(packet) => {
+                self.resize(packet.size, packet.size, 0);
+            }
+            ClientboundGamePacket::SetBorderLerpSize(packet) => {
+                self.resize(packet.old_size, packet.new_size, packet.lerp_time);
+            }
+            _ => {}
+        }
     }
 
     fn bounds(&self) -> WorldBorder {
-        let passed = self.since.elapsed().as_secs_f64();
-        let part = if self.lasts.is_zero() {
-            1.0
-        } else {
-            (passed / self.lasts.as_secs_f64()).min(1.0)
+        let part = match self.left {
+            0 => 1.0,
+            left => (self.lasts - left) as f64 / self.lasts as f64,
         };
         let half = (self.from + (self.to - self.from) * part) / 2.0;
-        let limit = |at: f64| at.clamp(-29_999_984.0, 29_999_984.0);
+        let limit = |at: f64| at.clamp(-self.max, self.max);
         WorldBorder {
             min_x: limit(self.center[0] - half),
             min_z: limit(self.center[1] - half),
             max_x: limit(self.center[0] + half),
             max_z: limit(self.center[1] + half),
         }
-    }
-
-    fn is_moving(&self) -> bool {
-        self.since.elapsed() < self.lasts
     }
 }
 
@@ -70,8 +85,9 @@ impl Default for Border {
             center: [0.0; 2],
             from: 59_999_968.0,
             to: 59_999_968.0,
-            since: Instant::now(),
-            lasts: Duration::ZERO,
+            left: 0,
+            lasts: 0,
+            max: 29_999_984.0,
         }
     }
 }
@@ -79,42 +95,44 @@ impl Default for Border {
 /// @agent claude-opus-5-6
 pub(super) fn update_border(
     mut packets: MessageReader<ReceiveGamePacketEvent>,
-    mut bots: Query<(&SharedWorld, Option<&mut Border>)>,
+    mut borders: Query<&mut Border>,
     mut commands: Commands,
 ) {
     for event in packets.read() {
-        let Ok((_, border)) = bots.get_mut(event.entity) else {
+        if !matches!(
+            &*event.packet,
+            ClientboundGamePacket::InitializeBorder(_)
+                | ClientboundGamePacket::SetBorderCenter(_)
+                | ClientboundGamePacket::SetBorderSize(_)
+                | ClientboundGamePacket::SetBorderLerpSize(_)
+        ) {
             continue;
-        };
-        let mut next = border.as_deref().copied().unwrap_or_default();
-        match &*event.packet {
-            ClientboundGamePacket::InitializeBorder(packet) => {
-                next.center = [packet.new_center_x, packet.new_center_z];
-                next.resize(packet.old_size, packet.new_size, packet.lerp_time);
-            }
-            ClientboundGamePacket::SetBorderCenter(packet) => {
-                next.center = [packet.new_center_x, packet.new_center_z];
-            }
-            ClientboundGamePacket::SetBorderSize(packet) => {
-                next.resize(packet.size, packet.size, 0);
-            }
-            ClientboundGamePacket::SetBorderLerpSize(packet) => {
-                next.resize(packet.old_size, packet.new_size, packet.lerp_time);
-            }
-            _ => continue,
         }
-        match border {
-            Some(mut border) => *border = next,
-            None => {
-                commands.entity(event.entity).insert(next);
-            }
+        if let Ok(mut border) = borders.get_mut(event.entity) {
+            border.follow(&event.packet);
+        } else if let Ok(mut bot) = commands.get_entity(event.entity) {
+            let packet = Arc::clone(&event.packet);
+            let follow = move |mut border: Mut<Border>| border.follow(&packet);
+            bot.entry::<Border>().or_default().and_modify(follow);
         }
     }
-    for (world, border) in &mut bots {
-        if let Some(border) = border
-            && (border.is_changed() || border.is_moving())
-        {
-            world.0.write().border = border.bounds();
+}
+
+/// @agent claude-opus-5-6
+pub(super) fn share_border(bots: Query<(&SharedWorld, &Border), Changed<Border>>) {
+    for (world, border) in &bots {
+        world.0.write().border = border.bounds();
+    }
+}
+
+/// @agent claude-opus-5-6
+pub(super) fn tick_border(timer: Option<Res<Timer>>, mut borders: Query<&mut Border>) {
+    if timer.is_some_and(|timer| !timer.runs_normally()) {
+        return;
+    }
+    for mut border in &mut borders {
+        if border.left > 0 {
+            border.left -= 1;
         }
     }
 }

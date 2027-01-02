@@ -204,6 +204,13 @@ public interface LivingEntity : Entity {
 
     public fun getAttributeValue(attribute: Attribute): Double
 
+    /**
+     * The value of [attribute] without what it wears, holds and is under the effect of.
+     *
+     * @agent claude-opus-5-6
+     */
+    public fun getAttributeBaseValue(attribute: Attribute): Double
+
     public val isFallFlying: Boolean
 
     public val isDeadOrDying: Boolean
@@ -244,6 +251,37 @@ public interface LivingEntity : Entity {
  * @agent claude-opus-5-6
  */
 internal val LivingEntity.healthShare: Float get() = health / maxHealth.coerceAtLeast(1f)
+
+/**
+ * The point in its middle that is [progress] of its height up.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun Entity.positionAt(progress: Double): Vec3 = position().add(0.0, bbHeight * progress, 0.0)
+
+/**
+ * The armour slot with the elytra, or whatever else lets it glide; null for none.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun LivingEntity.gliderSlot(): EquipmentSlot? =
+    EquipmentSlot.entries.firstOrNull { it.isArmor && getItemBySlot(it).canGlideUsing(it) }
+
+/**
+ * Attacks a second with a bare hand.
+ *
+ * @agent claude-opus-5-6
+ */
+internal val LivingEntity.baseAttackSpeed: Double
+    get() = if (this is Player) getAttributeBaseValue(Attributes.ATTACK_SPEED) else Attributes.DEFAULT_ATTACK_SPEED
+
+/**
+ * The walking speed of a player as fast as this: a mob's own speed is also how far it presses ahead.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun LivingEntity.walkingSpeed(traits: MotionTraits = motionTraits()): Float =
+    if (this is Player) traits.walkingSpeed else traits.walkingSpeed * traits.walkingSpeed
 
 /**
  * An item lying on the ground.

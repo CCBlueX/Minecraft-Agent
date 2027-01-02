@@ -36,6 +36,7 @@ import net.ccbluex.agent.pathfinder.walk.Move
 import net.ccbluex.agent.pathfinder.walk.Route
 import net.ccbluex.agent.pathfinder.walk.WalkAbilities
 import net.ccbluex.agent.pathfinder.walk.isStraightWalkable
+import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.minecraft.world.level.block.Block
@@ -566,6 +567,18 @@ open class WalkRoutingTest {
         val pockets = path.steps.filter { it.to == BlockPos(-6, -3, 0) || it.to == BlockPos(6, -3, 0) }
         assertEquals(2, pockets.size, "the path should lead through both air pockets")
         assertTrue(pockets.none { it.isUnderWater })
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `who needs less air swims through longer flooded tunnels`() {
+        for (airPerTick in listOf(0.25f, 0f)) {
+            val abilities = walkAbilities(motion = MotionTraits.DEFAULT.copy(airPerTick = airPerTick))
+            val path = search(pools(30), feet(-23, 1, 0), BlockPos(22, 1, 0), abilities)
+            assertTrue(isComplete(path), "$airPerTick")
+        }
     }
 
     @Test

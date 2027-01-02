@@ -24,6 +24,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.navigation.Navigator
+import net.ccbluex.agent.navigation.latencyTicks
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.AgentBody
 import net.ccbluex.agent.skills.FightingStyle
@@ -87,7 +88,7 @@ internal class BuiltInFight(
      */
     lateinit var navigator: Navigator
 
-    val latencyTicks: Int get() = (body.latencyMillis / 50).coerceAtMost(2)
+    val latencyTicks: Int get() = body.latencyTicks.toInt().coerceAtMost(2)
     val cpsMode: Boolean get() = body.isCombat1_8 || rules.oldCombat
     val cps: Double = rules.cps * skillLevel.cps
     val critChance: Double = if (rules.crits) min(1.0, rules.critChance * skillLevel.technique) else 0.0

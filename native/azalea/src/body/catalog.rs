@@ -18,6 +18,7 @@
  */
 
 use super::components::components;
+use super::stacks::Context;
 use super::tools::is_spare_kind;
 use azalea::registry::builtin::{BlockKind, EntityKind, ItemKind};
 use azalea::registry::item::ItemStack;
@@ -43,10 +44,11 @@ fn all(is_building_block: impl Fn(ItemKind) -> bool) -> Arc<Catalog> {
     let items = (0..=ItemKind::MAX_ID).filter_map(ItemKind::from_u32);
     let blocks = (0..=BlockKind::MAX_ID).filter_map(BlockKind::from_u32);
     let entities = (0..=EntityKind::MAX_ID).filter_map(EntityKind::from_u32);
+    let context = Context::default();
     let items = items.map(|item| ItemFacts {
         name: name(item.to_str()),
         is_building_block: is_building_block(item),
-        components: components(&ItemStack::from(item)),
+        components: components(&ItemStack::from(item), &context),
     });
     Arc::new(Catalog::new(
         items.collect(),

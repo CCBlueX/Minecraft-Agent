@@ -22,6 +22,7 @@ package net.ccbluex.agent.skills.fight
 import net.ccbluex.agent.skills.AgentBody
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.Inventory
+import net.ccbluex.agent.world.entity.baseAttackSpeed
 import net.ccbluex.agent.world.item.ItemStack
 
 /**
@@ -107,9 +108,10 @@ internal class Hands(private val body: AgentBody, private val oldCombat: Boolean
      */
     fun primary(): Int? {
         val isOld = body.isCombat1_8 || oldCombat
+        val attackSpeed = body.player.baseAttackSpeed
         val best = compareBy<ItemStack>(
             { if (isOld) it.weaponRank else minOf(it.weaponRank, 2) },
-            { if (isOld) it.attackDamage.toDouble() else it.damagePerSecond },
+            { if (isOld) it.attackDamage.toDouble() else it.damagePerSecond(attackSpeed) },
         )
         return (0 until Inventory.INVENTORY_SIZE).filter { inventory.getItem(it).weaponRank > 0 }
             .maxWithOrNull { one, other -> best.compare(inventory.getItem(one), inventory.getItem(other)) }

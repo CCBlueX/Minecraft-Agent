@@ -224,12 +224,3 @@ internal fun Agent.groundSpots(): List<BlockPos> {
         }
         .sortedBy { it.distSqr(feet) }
 }
-
-/**
- * The carried stacks of [items], counted.
- *
- * @agent claude-opus-5-5
- */
-internal fun Agent.countOf(items: Set<Item>): Int =
-    (0 until Inventory.INVENTORY_SIZE)
-        .sumOf { slot -> body.player.inventory.getItem(slot).let { if (it.item in items) it.count else 0 } }

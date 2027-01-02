@@ -22,7 +22,7 @@ use super::danger::Afloat;
 use super::farm::can_see_sky;
 use super::job::Computing;
 use super::{Agent, Hand, Obstacle, armor_score};
-use crate::item::{Click, EquipmentSlot, Item, ItemStack};
+use crate::item::{Click, Item, ItemStack, MAIN, OFFHAND};
 use crate::math::{BlockPos, DVec3, IVec3, block_pos};
 use crate::navigation::{Ending, Flying, Gliding};
 use crate::pathfinder::glide::Rockets;
@@ -157,10 +157,10 @@ impl Agent {
         if can_fly {
             return self.fly(target).await;
         }
-        let chestplate = self.wear_elytra()?;
-        let ended = self.glide(target, chestplate.as_ref()).await;
-        if let Some(chestplate) = chestplate {
-            self.wear(|stack| stack.is_same(&chestplate));
+        let armor = self.wear_elytra()?;
+        let ended = self.glide(target, armor.as_ref()).await;
+        if let Some(armor) = armor {
+            self.wear(|stack| stack.is_same(&armor));
         }
         ended
     }
@@ -210,11 +210,7 @@ impl Agent {
         }
     }
 
-    async fn glide(
-        &self,
-        target: BlockPos,
-        chestplate: Option<&ItemStack>,
-    ) -> Result<(), Obstacle> {
+    async fn glide(&self, target: BlockPos, armor: Option<&ItemStack>) -> Result<(), Obstacle> {
         self.tasks(|tasks| {
             if tasks.position::<Afloat>().is_none() {
                 tasks.push(Afloat);
@@ -234,7 +230,7 @@ impl Agent {
             }
             self.glide_once(target).await?;
             if self.player().is_fall_flying {
-                self.doff_elytra(chestplate);
+                self.doff_elytra(armor);
             }
             let center = self.landing(target).await;
             let distance = center.distance(self.player().pos);
@@ -315,46 +311,46 @@ impl Agent {
         })
     }
 
+    fn worn_glider(&self) -> Option<usize> {
+        self.read(|body| {
+            let (inventory, catalog) = (body.inventory(), body.catalog());
+            let mut worn = MAIN.end..OFFHAND;
+            worn.find(|slot| catalog.components(inventory.get(*slot)).is_glider)
+        })
+    }
+
     fn wear_elytra(&self) -> Result<Option<ItemStack>, Obstacle> {
-        let catalog = self.catalog();
-        let is_glider = |stack: &ItemStack| catalog.components(stack).is_glider;
-        let worn = self.read(|body| {
-            let chest = EquipmentSlot::Chest.index();
-            body.inventory().get(chest).clone()
-        });
-        if is_glider(&worn) {
+        if self.worn_glider().is_some() {
             return Ok(None);
         }
         self.close_menu();
-        match self.wear(is_glider) {
-            true => Ok(Some(worn).filter(|worn| armor_score(worn, &catalog).is_some())),
-            false => Err(Obstacle::Missing("elytra".into())),
-        }
+        let catalog = self.catalog();
+        let replaced = self.wear(|stack| catalog.components(stack).is_glider);
+        let replaced = replaced.ok_or_else(|| Obstacle::Missing("elytra".into()))?;
+        Ok(Some(replaced).filter(|worn| armor_score(worn, &catalog).is_some()))
     }
 
-    fn doff_elytra(&self, chestplate: Option<&ItemStack>) {
+    fn doff_elytra(&self, armor: Option<&ItemStack>) {
         self.close_menu();
-        if !chestplate.is_some_and(|chestplate| self.wear(|stack| stack.is_same(chestplate))) {
-            self.act(|body| {
-                let slot = body.menu().slot_of(EquipmentSlot::Chest.index());
-                body.click(Click::QuickMove(slot));
-            });
+        if armor.is_some_and(|armor| self.wear(|stack| stack.is_same(armor)).is_some()) {
+            return;
+        }
+        if let Some(glider) = self.worn_glider() {
+            self.act(|body| body.click(Click::QuickMove(body.menu().slot_of(glider))));
         }
     }
 
-    fn wear(&self, is_wanted: impl Fn(&ItemStack) -> bool) -> bool {
+    fn wear(&self, is_wanted: impl Fn(&ItemStack) -> bool) -> Option<ItemStack> {
         self.act(|body| {
-            let wanted = |(slot, stack)| is_wanted(stack).then_some(slot);
-            let Some(slot) = body.inventory().carried().find_map(wanted) else {
-                return false;
-            };
-            let menu = body.menu();
-            let from = menu.slot_of(slot);
-            let to = menu.slot_of(EquipmentSlot::Chest.index());
+            let inventory = body.inventory();
+            let (from, stack) = inventory.carried().find(|(_, stack)| is_wanted(stack))?;
+            let worn = body.catalog().components(stack).slot?.index();
+            let replaced = inventory.get(worn).clone();
+            let [from, to] = [from, worn].map(|slot| body.menu().slot_of(slot));
             for slot in [from, to, from] {
                 body.click(Click::Left(slot));
             }
-            true
+            Some(replaced)
         })
     }
 }

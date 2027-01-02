@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::stacks::component;
+use super::stacks::{component, next_damage_will_break};
 use crate::motion::PlayerState;
 use azalea::attack::TicksSinceLastAttack;
 use azalea::core::entity_id::MinecraftEntityId;
@@ -27,11 +27,12 @@ use azalea::entity::inventory::Inventory;
 use azalea::packet::game::ReceiveGamePacketEvent;
 use azalea::protocol::packets::game::ClientboundGamePacket;
 use azalea::registry::builtin::ItemKind;
+use azalea::registry::holder::tags::TagContents;
 use azalea::registry::item::ItemStack;
 use azalea::registry::item::components::{
-    BlocksAttacks, ChargedProjectiles, Consumable, Damage, EquipmentSlot, Food, KineticWeapon,
-    MaxDamage,
+    BlocksAttacks, ChargedProjectiles, Consumable, EquipmentSlot, Food, KineticWeapon,
 };
+use azalea::registry::tags::items as tags;
 use minecraft_agent::skills::Hand;
 
 const LIVING_FLAGS: u8 = 8;
@@ -76,36 +77,30 @@ pub(crate) fn item_in(hand: Hand, inventory: &Inventory) -> &ItemStack {
 pub(crate) fn can_start_using(
     item: &ItemStack,
     inventory: &Inventory,
+    sent: &TagContents,
     is_hungry: bool,
     is_creative: bool,
 ) -> bool {
-    if component::<Consumable>(item).is_some() {
+    if let Some(consumable) = component::<Consumable>(item) {
         let food = component::<Food>(item);
-        return food.is_none_or(|food| food.can_always_eat || is_creative || is_hungry);
+        let can_eat = food.is_none_or(|food| food.can_always_eat || is_creative || is_hungry);
+        return can_eat && (consumable.consume_seconds * 20.0) as i32 > 0;
     }
     let menu = inventory.menu();
-    let has_shot = |fits: fn(ItemKind) -> bool| menu.slots().iter().any(|item| fits(item.kind()));
-    let is_arrow = |kind| {
-        let arrows = [
-            ItemKind::Arrow,
-            ItemKind::SpectralArrow,
-            ItemKind::TippedArrow,
-        ];
-        arrows.contains(&kind)
+    let arrows = &sent[tags::ARROWS];
+    let has_arrow = || {
+        let slots = menu.slots();
+        let mut present = slots.iter().filter(|item| item.is_present());
+        present.any(|item| arrows.contains(&item.kind()))
     };
     match item.kind() {
-        ItemKind::Bow => is_creative || has_shot(is_arrow),
+        ItemKind::Bow => is_creative || has_arrow(),
         ItemKind::Crossbow => {
             let charge = component::<ChargedProjectiles>(item);
             let is_charged = charge.is_some_and(|charge| !charge.items.is_empty());
-            !is_charged && (is_creative || has_shot(is_arrow))
+            !is_charged && (is_creative || has_arrow())
         }
-        ItemKind::Trident => {
-            let most = component::<MaxDamage>(item);
-            let damage = component::<Damage>(item);
-            let pair = most.zip(damage);
-            pair.is_none_or(|(most, damage)| damage.amount < most.amount - 1)
-        }
+        ItemKind::Trident => !next_damage_will_break(item),
         ItemKind::Spyglass | ItemKind::GoatHorn | ItemKind::EnderEye => true,
         _ => {
             component::<BlocksAttacks>(item).is_some() || component::<KineticWeapon>(item).is_some()

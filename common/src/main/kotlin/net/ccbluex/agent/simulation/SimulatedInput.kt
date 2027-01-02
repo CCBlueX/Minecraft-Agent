@@ -61,22 +61,18 @@ public class SimulatedInput @JvmOverloads constructor(
         private const val MIN_FORWARD_IMPULSE = 1.0E-5f
 
         /**
-         * Horizontal speed per tick above which a player counts as sprinting, a little over walking speed.
-         */
-        private const val MAX_WALKING_SPEED = 0.121
-
-        /**
          * Horizontal speed per tick below which a player counts as holding no movement key.
          */
         private const val MIN_MOVING_SPEED = 0.05
 
         /**
          * The keys [player] most likely holds, read from how it moved in its last tick: the movement keys towards
-         * that move, sprint when faster than walking, jump while in the air.
+         * that move, jump while in the air; sprint as the game tells it.
          *
          * From LiquidBounce: [SimulatedPlayer.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/main/kotlin/net/ccbluex/liquidbounce/utils/entity/SimulatedPlayer.kt#L376-L405)
          *
          * @agent claude-opus-5-5
+         * @agent claude-opus-5-6
          */
         @JvmStatic
         public fun guess(player: Player): SimulatedInput {
@@ -92,7 +88,7 @@ public class SimulatedInput @JvmOverloads constructor(
                 direction.copy(
                     jump = !player.onGround(),
                     sneak = player.isShiftKeyDown,
-                    sprint = speedSqr >= MAX_WALKING_SPEED * MAX_WALKING_SPEED,
+                    sprint = player.isSprinting,
                 ),
             )
         }

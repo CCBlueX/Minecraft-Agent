@@ -36,6 +36,7 @@ static COMPONENTS: Components = Components {
     minimum_attack_charge: 0.0,
     armor: 0.0,
     armor_toughness: 0.0,
+    disable_cooldown_scale: 1.0,
     disable_blocking_ticks: 0,
     consume_ticks: 0,
     charge_ticks: 0,
@@ -47,10 +48,11 @@ static COMPONENTS: Components = Components {
     blocks_attacks: 0,
     is_glider: 0,
     protects_from_death: 0,
-    can_always_eat: 0,
+    is_healing: 0,
     is_harmful: 0,
     can_throw: 0,
-    reserved: [0; 3],
+    is_arrow: 0,
+    reserved: [0; 2],
 };
 
 /// @agent claude-opus-5-6
@@ -156,6 +158,7 @@ fn creeper(equipment: u32) -> Entity {
         id: 7,
         kind: 1,
         is_living: 1,
+        eye_height: 1.445,
         living: Living {
             equipment,
             used_hand: 2,
@@ -168,22 +171,24 @@ fn creeper(equipment: u32) -> Entity {
 
 #[test]
 fn has_the_layout_hosts_write() {
-    assert_eq!(size_of::<Components>(), 48);
-    assert_eq!(offset_of!(Components, nutrition), 34);
-    assert_eq!(size_of::<Item>(), 52);
+    assert_eq!(size_of::<Components>(), 52);
+    assert_eq!(offset_of!(Components, nutrition), 38);
+    assert_eq!(offset_of!(Components, is_healing), 46);
+    assert_eq!(size_of::<Item>(), 56);
     assert_eq!(size_of::<ItemStack>(), 32);
     assert_eq!(offset_of!(ItemStack, item), 28);
     assert_eq!(size_of::<Enchantment>(), 2);
     assert_eq!(size_of::<Effect>(), 8);
-    assert_eq!(size_of::<Vitals>(), 32);
+    assert_eq!(size_of::<Vitals>(), 36);
     assert_eq!(offset_of!(Vitals, has_attacker), 24);
     assert_eq!(offset_of!(Vitals, is_dark_outside), 28);
-    assert_eq!(offset_of!(Vitals, water_evaporates), 31);
-    assert_eq!(size_of::<Living>(), 72);
-    assert_eq!(offset_of!(Living, levitation), 64);
-    assert_eq!(offset_of!(Living, wool_color), 66);
-    assert_eq!(offset_of!(Living, is_enemy), 67);
-    assert_eq!(size_of::<Entity>(), 200);
+    assert_eq!(offset_of!(Vitals, day_ticks), 32);
+    assert_eq!(size_of::<Living>(), 80);
+    assert_eq!(offset_of!(Living, drag), 60);
+    assert_eq!(offset_of!(Living, levitation), 72);
+    assert_eq!(offset_of!(Living, wool_color), 74);
+    assert_eq!(offset_of!(Living, is_blocking), 76);
+    assert_eq!(size_of::<Entity>(), 208);
     assert_eq!(offset_of!(Entity, kind), 116);
     assert_eq!(offset_of!(Entity, living), 128);
 }

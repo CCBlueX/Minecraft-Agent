@@ -20,10 +20,10 @@
 package net.ccbluex.agent.skills.fight
 
 import net.ccbluex.agent.navigation.picks
-import net.ccbluex.agent.skills.attackSpeed
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.LivingEntity
+import net.ccbluex.agent.world.entity.baseAttackSpeed
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToLong
@@ -98,7 +98,7 @@ internal class Striking(private val fight: BuiltInFight) {
      * @agent claude-opus-5-6
      */
     fun isCharged(inTick: Boolean): Boolean {
-        val gain = if (inTick) fight.hands.mainHand.attackSpeed / 20 else 0.0
+        val gain = if (inTick) fight.hands.mainHand.attackSpeed(player.baseAttackSpeed) / 20 else 0.0
         return body.attackStrength + gain >= threshold
     }
 
@@ -179,7 +179,7 @@ internal class Striking(private val fight: BuiltInFight) {
             target.hurtTime >= CRIT_SAFE_HURT ||
             !Shielding.facesMe(fight, target, CRIT_FACE_DEGREES)
         val critRange = if (cpsMode) fight.maxReach() + 1.5 else fight.swingReach() + MODERN_CRIT_MARGIN
-        val ready = fight.rules.crits && !critJump && grounded && distance < critRange
+        val ready = fight.rules.crits && !mainHand.isPiercing && !critJump && grounded && distance < critRange
         return ready && !flanked && !edgeRisk && safeWindow
     }
 

@@ -33,6 +33,8 @@ import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.entity.Projectile
 import net.ccbluex.agent.world.entity.Sheep
+import net.ccbluex.agent.world.entity.baseAttackSpeed
+import net.ccbluex.agent.world.entity.walkingSpeed
 import net.ccbluex.agent.world.item.ItemStack
 import java.lang.foreign.Arena
 import java.lang.foreign.MemorySegment
@@ -66,9 +68,14 @@ public class PlayerSenses(registry: BlockRegistry) {
         stacks.clear()
         entities.clear()
         val inventory = player.inventory
+        val attackSpeed = player.baseAttackSpeed
+        stacks.attackSpeed = attackSpeed
         for (slot in 0..Inventory.SLOT_OFFHAND) stacks.add(inventory.getItem(slot))
         write(player)
-        for (entity in near) write(entity, entities.add(), isAsSent)
+        for (entity in near) {
+            stacks.attackSpeed = attackSpeed
+            write(entity, entities.add(), isAsSent)
+        }
         NativeLibrary.check(
             SHOW.invoke(
                 segment, vitals, inventory.selectedSlot, entities.segment, entities.count,
@@ -85,15 +92,16 @@ public class PlayerSenses(registry: BlockRegistry) {
         vitals.set(JAVA_FLOAT, 8, player.absorptionAmount)
         vitals.set(JAVA_INT, 12, attacker?.id ?: 0)
         stacks.add(player.activeEffects, vitals, 16)
-        vitals.set(JAVA_BYTE, 24, flag(attacker != null))
+        vitals.set(JAVA_BYTE, 24, byte(attacker != null))
         vitals.set(JAVA_BYTE, 25, player.foodData.foodLevel.toByte())
         vitals.set(JAVA_BYTE, 26, player.hurtTime.toByte())
-        vitals.set(JAVA_BYTE, 27, flag(player.isSleeping))
+        vitals.set(JAVA_BYTE, 27, byte(player.isSleeping))
         val environment = player.level().environment(player.blockPosition())
-        vitals.set(JAVA_BYTE, 28, flag(player.level().isDarkOutside))
-        vitals.set(JAVA_BYTE, 29, flag(environment.canSleep))
-        vitals.set(JAVA_BYTE, 30, flag(environment.respawnAnchorWorks))
-        vitals.set(JAVA_BYTE, 31, flag(environment.waterEvaporates))
+        vitals.set(JAVA_BYTE, 28, byte(player.level().isDarkOutside))
+        vitals.set(JAVA_BYTE, 29, byte(environment.canSleep))
+        vitals.set(JAVA_BYTE, 30, byte(environment.respawnAnchorWorks))
+        vitals.set(JAVA_BYTE, 31, byte(environment.waterEvaporates))
+        vitals.set(JAVA_INT, 32, player.level().dayTicks)
     }
 
     private fun write(entity: Entity, offset: Long, isAsSent: Boolean) {
@@ -114,11 +122,12 @@ public class PlayerSenses(registry: BlockRegistry) {
         to.set(JAVA_INT, offset + 108, owner?.id ?: 0)
         to.set(JAVA_INT, offset + 112, item?.let(stacks::add) ?: 0)
         to.set(JAVA_SHORT, offset + 116, catalog.kindOf(entity.typeId).toShort())
-        to.set(JAVA_BYTE, offset + 118, flag(owner != null))
-        to.set(JAVA_BYTE, offset + 119, flag(item != null))
-        to.set(JAVA_BYTE, offset + 120, flag(entity.onGround()))
-        to.set(JAVA_BYTE, offset + 121, flag(entity.customName != null))
-        to.set(JAVA_BYTE, offset + 122, flag(entity is LivingEntity))
+        to.set(JAVA_BYTE, offset + 118, byte(owner != null))
+        to.set(JAVA_BYTE, offset + 119, byte(item != null))
+        to.set(JAVA_BYTE, offset + 120, byte(entity.onGround()))
+        to.set(JAVA_BYTE, offset + 121, byte(entity.customName != null))
+        to.set(JAVA_BYTE, offset + 122, byte(entity is LivingEntity))
+        to.set(JAVA_FLOAT, offset + 124, entity.eyeHeight)
         if (entity is LivingEntity) write(entity, to, offset + LIVING)
     }
 
@@ -132,24 +141,28 @@ public class PlayerSenses(registry: BlockRegistry) {
         to.set(JAVA_FLOAT, offset + 20, living.maxHealth)
         to.set(JAVA_FLOAT, offset + 24, living.absorptionAmount)
         to.set(JAVA_INT, offset + 28, stacks.stacks.count)
+        stacks.attackSpeed = living.baseAttackSpeed
         EQUIPMENT.forEach { stacks.add(living.getItemBySlot(it)) }
         stacks.add(living.activeEffects, to, offset + 32)
         to.set(JAVA_FLOAT, offset + 40, living.minAttackReach.toFloat())
         to.set(JAVA_FLOAT, offset + 44, living.maxAttackReach.toFloat())
         to.set(JAVA_FLOAT, offset + 48, traits.jumpPower.toFloat())
         to.set(JAVA_FLOAT, offset + 52, traits.stepHeight)
-        to.set(JAVA_BYTE, offset + 56, living.hurtTime.toByte())
-        to.set(JAVA_BYTE, offset + 57, usedHand(living))
-        to.set(JAVA_BYTE, offset + 58, flag(player?.isShiftKeyDown == true))
-        to.set(JAVA_BYTE, offset + 59, flag(player?.isSprinting == true))
+        to.set(JAVA_FLOAT, offset + 56, living.walkingSpeed(traits))
+        to.set(JAVA_FLOAT, offset + 60, traits.verticalDrag)
+        to.set(JAVA_BYTE, offset + 64, living.hurtTime.toByte())
+        to.set(JAVA_BYTE, offset + 65, usedHand(living))
+        to.set(JAVA_BYTE, offset + 66, byte(player?.isShiftKeyDown == true))
+        to.set(JAVA_BYTE, offset + 67, byte(player?.isSprinting == true))
         val swing = if (living.isSwinging) 1 - living.getSwingAnimation(0f) else 0f
-        to.set(JAVA_BYTE, offset + 60, (swing * SWING_TICKS).roundToInt().toByte())
-        to.set(JAVA_BYTE, offset + 61, ((living as? Creeper)?.swell ?: 0).toByte())
-        to.set(JAVA_BYTE, offset + 62, flag((living as? Animal)?.isBaby == true))
-        to.set(JAVA_BYTE, offset + 63, flag(sheep?.isSheared == true))
-        to.set(JAVA_SHORT, offset + 64, (traits.levitation?.plus(1) ?: 0).toShort())
-        to.set(JAVA_BYTE, offset + 66, (sheep?.color?.ordinal ?: NO_COLOR).toByte())
-        to.set(JAVA_BYTE, offset + 67, flag(living is Enemy && !living.isNeutral))
+        to.set(JAVA_BYTE, offset + 68, (swing * SWING_TICKS).roundToInt().toByte())
+        to.set(JAVA_BYTE, offset + 69, ((living as? Creeper)?.swell ?: 0).toByte())
+        to.set(JAVA_BYTE, offset + 70, byte((living as? Animal)?.isBaby == true))
+        to.set(JAVA_BYTE, offset + 71, byte(sheep?.isSheared == true))
+        to.set(JAVA_SHORT, offset + 72, (traits.levitation?.plus(1) ?: 0).toShort())
+        to.set(JAVA_BYTE, offset + 74, (sheep?.color?.ordinal ?: NO_COLOR).toByte())
+        to.set(JAVA_BYTE, offset + 75, byte(living is Enemy && !living.isNeutral))
+        to.set(JAVA_BYTE, offset + 76, byte(living.isBlocking))
     }
 
     private fun write(vector: Vec3, to: MemorySegment, offset: Long) {
@@ -179,9 +192,9 @@ public class PlayerSenses(registry: BlockRegistry) {
     }
 
     private companion object {
-        const val VITALS = 32L
+        const val VITALS = 36L
         const val LIVING = 128L
-        const val ENTITY = 200L
+        const val ENTITY = 208L
         const val SWING_TICKS = 6
         const val NO_COLOR = 255
         val EQUIPMENT = listOf(

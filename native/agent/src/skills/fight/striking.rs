@@ -118,11 +118,9 @@ impl Striking {
 
 impl Scene<'_> {
     pub(super) fn is_blade(&self, slot: usize) -> bool {
-        let is_blunt = matches!(
-            self.kind(slot),
-            ItemKind::Mace | ItemKind::Spear | ItemKind::Tool
-        );
-        self.components(slot).attack_damage > 0.0 && !is_blunt
+        let components = self.components(slot);
+        let is_blunt = matches!(self.kind(slot), ItemKind::Mace | ItemKind::Tool);
+        components.attack_damage > 0.0 && !components.is_piercing && !is_blunt
     }
 
     fn holds_blade(&self) -> bool {
@@ -248,6 +246,7 @@ impl Scene<'_> {
             false => self.reach() + 0.95,
         };
         let is_ready = self.rules.can_crit
+            && !self.held().is_piercing
             && self.striking.jumped_at.is_none()
             && self.player.on_ground
             && target.foe != Foe::Creeper

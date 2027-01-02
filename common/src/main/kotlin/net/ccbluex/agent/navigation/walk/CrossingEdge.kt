@@ -124,6 +124,7 @@ internal class CrossingEdge(
         return nudge ?: view
     }
 
+    /** @agent claude-opus-5-6 */
     fun sneaksAtEdge(keys: MovementKeys, step: Step, floor: BlockPos?, method: Bridging): Boolean {
         if (!player.onGround()) {
             return false
@@ -132,7 +133,7 @@ internal class CrossingEdge(
         if (!next.offEdge) {
             val stops = floor == null || !method.clicksPastEdge || method.resets(placed)
             val walking = player.deltaMovement.horizontalDistance() > 0.1
-            if (stops && walking && next.onGround && step.pastEdge(next.position) > 0.25) {
+            if (stops && walking && next.onGround && step.pastEdge(next.position) > player.bbWidth / 2.0 - 0.05) {
                 keys.directionalInput = Input.EMPTY
                 doubleTapTicks = DOUBLE_TAP_TICKS
             }
@@ -146,6 +147,7 @@ internal class CrossingEdge(
         return !(isSteady(aimed) && next.onGround && hitsNext)
     }
 
+    /** @agent claude-opus-5-6 */
     private fun simulateStep(input: Input, step: Step): EdgeStep {
         if (body.traits.exactSimulation) {
             val next = body.simulateTick(input)
@@ -160,7 +162,7 @@ internal class CrossingEdge(
         state.tickInput(body.inputYRot, input)
         val offEdge = !state.onGround ||
             state.canFall(0.0, 0.0, state.traits.stepHeight.toDouble()) ||
-            step.pastEdge(state.position) >= 0.3
+            step.pastEdge(state.position) >= state.halfWidth
         return EdgeStep(
             offEdge = offEdge,
             onGround = state.onGround,

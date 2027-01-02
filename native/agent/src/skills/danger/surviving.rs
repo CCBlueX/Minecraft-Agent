@@ -18,10 +18,10 @@
  */
 
 use super::{Hostile, Menace, way_out};
-use crate::item::{Item, ItemStack};
+use crate::item::{Item, ItemStack, Recipe};
 use crate::math::{BlockPos, DVec3};
 use crate::pathfinder::route::Near;
-use crate::skills::gather::Prey;
+use crate::skills::gather::{Prey, Resource};
 use crate::skills::{Agent, Eat, Gear, Obstacle, weapon_score};
 use crate::tick::{requires, wait_ticks, within};
 use rustc_hash::FxHashMap;
@@ -162,7 +162,7 @@ impl Agent {
     fn is_armed(&self) -> bool {
         self.read(|body| {
             let mut carried = body.inventory().carried();
-            carried.any(|(_, stack)| weapon_score(stack, body.catalog()) > 3.9)
+            carried.any(|(_, stack)| weapon_score(stack, body.catalog()) > 1.0)
         })
     }
 
@@ -220,11 +220,12 @@ impl Agent {
         if health <= HURT && can_heal && (has_food || food_level >= 18) {
             return Some(Need::Heal);
         }
-        if self.is_dark_outside() {
+        let has_morning = || self.read(|body| body.environment().day_ticks > 0);
+        if self.is_dark_outside() && has_morning() {
             return self.is_under_sky().then_some(Need::Rest);
         }
         let can_forge = memory.forgings.load(Ordering::Relaxed) < FORGINGS;
-        if can_forge && self.can_craft_weapon() {
+        if can_forge && self.weapon_recipe().is_some() {
             return Some(Need::Weapon);
         }
         if food_level > HUNGRY || has_food {
@@ -233,31 +234,42 @@ impl Agent {
         self.game_near().map(|(prey, drop)| Need::Food(prey, drop))
     }
 
-    fn can_craft_weapon(&self) -> bool {
-        let has_parts = self.read(|body| {
+    fn weapon_recipe(&self) -> Option<Recipe> {
+        if self.is_armed() {
+            return None;
+        }
+        let recipes = self.recipes();
+        let (recipe, has_table) = self.read(|body| {
             let (inventory, catalog) = (body.inventory(), body.catalog());
-            let count = |name| {
-                catalog
-                    .item(name)
-                    .map_or(0, |item| inventory.count(&[item]))
+            let has = |name| {
+                let item = catalog.item(name);
+                item.is_some_and(|item| inventory.count(&[item]) > 0)
             };
-            let has_parts = count("stick") > 0 && count("cobblestone") > 1;
-            let is_ready = has_parts && count("stone_pickaxe") > 0 && !body.menu().is_open();
-            is_ready.then(|| count("crafting_table") > 0)
+            if body.menu().is_open() {
+                return None;
+            }
+            let has_parts = |recipe: &&Recipe| {
+                let mut parts = recipe.ingredients().into_iter();
+                parts.all(|(items, count)| inventory.count(&items) >= count)
+            };
+            let mut made = recipes.of(catalog.item("stone_sword")?).iter();
+            let recipe = made.find(has_parts)?.clone();
+            Some((recipe, has("crafting_table")))
+        })?;
+        let has_table = || has_table || self.find_station("crafting_table").is_some();
+        let iron = self.state_of(Resource::Iron)?;
+        let can_mine = self.read(|body| {
+            let mut carried = body.inventory().carried();
+            carried.any(|(_, stack)| body.drops_for(stack, iron))
         });
-        has_parts.is_some_and(|has_table| {
-            !self.is_armed() && (has_table || self.find_station("crafting_table").is_some())
-        })
+        let can_craft = can_mine && (!recipe.needs_table() || has_table());
+        can_craft.then_some(recipe)
     }
 
     async fn craft_weapon(&self) {
-        let (catalog, recipes) = (self.catalog(), self.recipes());
-        let recipe = catalog
-            .item("stone_sword")
-            .and_then(|sword| recipes.of(sword).first());
-        if let Some(recipe) = recipe {
+        if let Some(recipe) = self.weapon_recipe() {
             self.step("craft a sword");
-            let _ = self.craft(recipe, 1).await;
+            let _ = self.craft(&recipe, 1).await;
         }
     }
 

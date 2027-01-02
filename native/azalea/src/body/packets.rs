@@ -18,7 +18,10 @@
  */
 
 use super::catalog;
-use super::stacks::{component, stack};
+use super::enchantments::Enchantments;
+use super::stacks::{Context, component, stack};
+use crate::blocks::Blocks;
+use crate::motion::AttributeValues;
 use crate::world::Sky;
 use azalea::Identifier;
 use azalea::buf::Ctx;
@@ -28,7 +31,7 @@ use azalea::ecs::prelude::*;
 use azalea::entity::EntityDataValue;
 use azalea::entity::indexing::EntityIdIndex;
 use azalea::entity::inventory::Inventory;
-use azalea::entity::metadata::SwellDir;
+use azalea::entity::metadata::{AbstractLivingUsingItem, SwellDir};
 use azalea::packet::game::{ReceiveGamePacketEvent, SendGamePacketEvent};
 use azalea::protocol::packets::game::c_animate::AnimationAction;
 use azalea::protocol::packets::game::c_merchant_offers::MerchantOffer;
@@ -39,7 +42,7 @@ use azalea::protocol::packets::game::{
 use azalea::protocol::write::serialize_packet;
 use azalea::registry::builtin::EntityKind;
 use azalea::registry::item;
-use azalea::registry::item::components::{AttackRange, EquipmentSlot, UseCooldown};
+use azalea::registry::item::components::{AttackRange, BlocksAttacks, EquipmentSlot, UseCooldown};
 use minecraft_agent::item::{Item, ItemStack, Offer};
 
 const SWING_TICKS: u8 = 6;
@@ -101,7 +104,7 @@ pub(crate) struct Fallen(pub Vec<i32>);
 pub(crate) struct Offers(pub Vec<Offer>);
 
 /// @agent claude-opus-5-6
-fn offer(offer: &MerchantOffer) -> Offer {
+fn offer(offer: &MerchantOffer, context: &Context) -> Offer {
     let first = &offer.base_cost_a;
     let price = f64::from(first.count);
     let demand = (price * f64::from(offer.demand) * f64::from(offer.price_multiplier)).floor();
@@ -109,12 +112,14 @@ fn offer(offer: &MerchantOffer) -> Offer {
     let max = facts.map_or(64, |facts| facts.components.max_stack) as i32;
     let price = first.count + demand.max(0.0) as i32 + offer.special_price_diff;
     let first = ItemStack::new(Item(first.item as u16), price.clamp(1, max) as u32);
+    let mut costs = [&offer.base_cost_a].into_iter().chain(&offer.cost_b);
+    let is_special = costs.any(|cost| !cost.components.expected.is_empty());
     let second = offer.cost_b.iter();
     let second = second.map(|cost| ItemStack::new(Item(cost.item as u16), cost.count as u32));
     Offer {
         costs: [first].into_iter().chain(second).collect(),
-        result: stack(&offer.result),
-        left: match offer.out_of_stock {
+        result: stack(&offer.result, context),
+        left: match offer.out_of_stock || is_special {
             true => 0,
             false => (offer.max_uses - offer.uses).max(0) as u32,
         },
@@ -129,6 +134,8 @@ pub(crate) struct Looks {
     pub attack_range: Option<AttackRange>,
     pub off_hand: ItemStack,
     pub uses_off_hand: bool,
+    pub used_ticks: u32,
+    block_delays: [Option<u32>; 2],
     pub hurt_time: u8,
     pub hurt_by: Option<i32>,
     pub owner: Option<i32>,
@@ -139,10 +146,23 @@ pub(crate) struct Looks {
 }
 
 impl Looks {
-    fn wear(&mut self, packet: &ClientboundSetEquipment) {
+    /// Whether what it has used for `used_ticks` blocks attacks by now.
+    pub fn is_blocking(&self) -> bool {
+        let delay = self.block_delays[usize::from(self.uses_off_hand)];
+        delay.is_some_and(|delay| self.used_ticks >= delay)
+    }
+
+    fn wear(&mut self, packet: &ClientboundSetEquipment, context: &Context) {
         for (slot, item) in &packet.slots.slots {
-            if *slot == EquipmentSlot::Mainhand {
-                self.attack_range = component(item).cloned();
+            let delay = component::<BlocksAttacks>(item);
+            let delay = delay.map(|blocking| (blocking.block_delay_seconds * 20.0).round() as u32);
+            match slot {
+                EquipmentSlot::Mainhand => {
+                    self.attack_range = component(item).cloned();
+                    self.block_delays[0] = delay;
+                }
+                EquipmentSlot::Offhand => self.block_delays[1] = delay,
+                _ => {}
             }
             let place = match slot {
                 EquipmentSlot::Mainhand => &mut self.main_hand,
@@ -153,7 +173,7 @@ impl Looks {
                 EquipmentSlot::Head => &mut self.armor[3],
                 EquipmentSlot::Body | EquipmentSlot::Saddle => continue,
             };
-            *place = stack(item);
+            *place = stack(item, context);
         }
     }
 }
@@ -177,9 +197,17 @@ pub(crate) fn update_senses(
     mut packets: MessageReader<ReceiveGamePacketEvent>,
     bots: Query<&EntityIdIndex>,
     mut noted: Query<(&mut Cooldowns, &mut Offers, &mut Fallen)>,
+    sent: Query<(&Enchantments, &Blocks, Option<&AttributeValues>)>,
     mut looks: Query<&mut Looks>,
     mut commands: Commands,
 ) {
+    let context = |bot| {
+        let sent = sent.get(bot);
+        sent.map_or_else(
+            |_| Context::default(),
+            |(enchantments, blocks, attributes)| Context::new(enchantments, blocks, attributes),
+        )
+    };
     for event in packets.read() {
         let (id, change): (_, Box<dyn Fn(&mut Looks) + Send + Sync>) = match &*event.packet {
             ClientboundGamePacket::Cooldown(packet) => {
@@ -196,7 +224,9 @@ pub(crate) fn update_senses(
             }
             ClientboundGamePacket::MerchantOffers(packet) => {
                 if let Ok((_, mut offers, _)) = noted.get_mut(event.entity) {
-                    offers.0 = packet.offers.iter().map(offer).collect();
+                    let context = context(event.entity);
+                    let shown = packet.offers.iter();
+                    offers.0 = shown.map(|shown| offer(shown, &context)).collect();
                 }
                 continue;
             }
@@ -207,8 +237,10 @@ pub(crate) fn update_senses(
                 _ => continue,
             },
             ClientboundGamePacket::SetEquipment(packet) => {
-                let packet = packet.clone();
-                (packet.entity_id, Box::new(move |looks| looks.wear(&packet)))
+                let (id, packet) = (packet.entity_id, packet.clone());
+                let context = context(event.entity);
+                let wear = move |looks: &mut Looks| looks.wear(&packet, &context);
+                (id, Box::new(wear))
             }
             ClientboundGamePacket::DamageEvent(packet) => {
                 let hurt_by = packet.source_cause_id.0.map(|id| id.0);
@@ -300,12 +332,12 @@ pub(crate) fn reset_slots(
 pub(crate) fn tick_senses(
     mut skies: Query<&mut Sky>,
     mut cooldowns: Query<&mut Cooldowns>,
-    mut looks: Query<&mut Looks>,
+    mut looks: Query<(&mut Looks, Option<&AbstractLivingUsingItem>)>,
     creepers: Query<(Entity, &SwellDir)>,
     mut commands: Commands,
 ) {
     for (creeper, dir) in &creepers {
-        if let Ok(mut looks) = looks.get_mut(creeper) {
+        if let Ok((mut looks, _)) = looks.get_mut(creeper) {
             looks.swell = (i32::from(looks.swell) + **dir).clamp(0, 30) as u8;
         } else {
             commands.entity(creeper).insert(Looks::default());
@@ -317,7 +349,14 @@ pub(crate) fn tick_senses(
     for mut sky in &mut skies {
         sky.tick();
     }
-    for mut looks in &mut looks {
+    for (mut looks, is_using) in &mut looks {
+        let used_ticks = match is_using.is_some_and(|is_using| **is_using) {
+            true => looks.used_ticks.saturating_add(1),
+            false => 0,
+        };
+        if looks.used_ticks != used_ticks {
+            looks.used_ticks = used_ticks;
+        }
         if looks.hurt_time > 0 || looks.swing_time > 0 {
             looks.hurt_time = looks.hurt_time.saturating_sub(1);
             looks.swing_time = looks.swing_time.saturating_sub(1);

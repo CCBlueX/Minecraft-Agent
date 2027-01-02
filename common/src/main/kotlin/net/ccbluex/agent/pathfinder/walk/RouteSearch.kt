@@ -59,7 +59,7 @@ public class RouteSearch(
      * Moves in a row with the head under water on the best path to each expanded node.
      */
     private val dives = Long2IntOpenHashMap()
-    private val maxDive = Water.movesUnderwater(Water.MAX_AIR)
+    private val maxDive = Water.movesUnderwater(Water.MAX_AIR, abilities.motion.airPerTick)
 
     /**
      * Blocks placed on the best known way to each reached node; no path places more than are at hand.
@@ -163,11 +163,13 @@ public class RouteSearch(
 
     /**
      * Moves in a row with the head under water that end at [node]; the start counts the air already used.
+     *
+     * @agent claude-opus-5-6
      */
     private fun diveLength(node: BlockPos): Int {
         val dive = when {
             !moves.nodes.isUnderwater(node) -> 0
-            node == startNode -> maxDive - Water.movesUnderwater(abilities.air)
+            node == startNode -> maxDive - Water.movesUnderwater(abilities.air, abilities.motion.airPerTick)
             else -> (search?.previous(node)?.let { dives.get(it.asLong()) } ?: 0) + 1
         }
         dives.put(node.asLong(), dive)

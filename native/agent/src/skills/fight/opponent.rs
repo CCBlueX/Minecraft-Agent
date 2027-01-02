@@ -41,18 +41,21 @@ pub struct Opponent {
     pub pos: DVec3,
     pub motion: DVec3,
     pub bounds: Aabb,
+    pub eye: DVec3,
     pub rotation: Rotation,
     pub on_ground: bool,
     pub life: f64,
     pub max_health: f64,
     pub hurt_time: u8,
     pub main_hand: ItemKind,
-    pub off_hand: ItemKind,
+    pub has_totem: bool,
     pub used: Option<ItemKind>,
     pub is_blocking: bool,
+    pub can_be_stunned: bool,
     pub disables_blocking: bool,
     pub swell: u8,
     pub reach: AttackReach,
+    pub pace: f64,
     pub distance: f64,
 }
 
@@ -81,28 +84,30 @@ impl Opponent {
             pos: entity.pos,
             motion,
             bounds: entity.bounds,
+            eye: entity.eye(),
             rotation: entity.rotation,
             on_ground: entity.on_ground,
             life: f64::from(living.health + living.absorption),
             max_health: f64::from(living.max_health.max(1.0)),
             hurt_time: living.hurt_time,
             main_hand: catalog.kind(&living.main_hand),
-            off_hand: catalog.kind(&living.off_hand),
+            has_totem: [&living.main_hand, &living.off_hand]
+                .iter()
+                .any(|stack| catalog.components(stack).protects_from_death),
             used: used.map(|stack| catalog.kind(stack)),
-            is_blocking: used.is_some_and(|stack| catalog.components(stack).blocks_attacks),
+            is_blocking: living.is_blocking,
+            can_be_stunned: living.is_blocking
+                && used.is_some_and(|stack| catalog.components(stack).disable_cooldown_scale > 0.0),
             disables_blocking: weapon.disable_blocking_ticks > 0,
             swell: living.swell,
             reach: living.attack_reach,
+            pace: living.gait.pace(),
             distance: eye.distance(nearest_point(&entity.bounds, eye)),
         })
     }
 
-    pub fn eye(&self) -> DVec3 {
-        self.pos + DVec3::Y * (self.bounds.size().y * 0.9)
-    }
-
     pub fn faces(&self, point: DVec3, degrees: f64) -> bool {
-        let way = point - self.eye();
+        let way = point - self.eye;
         let view = self.rotation.view();
         way.length() < 0.01 || way.normalize().dot(view) >= degrees.to_radians().cos()
     }

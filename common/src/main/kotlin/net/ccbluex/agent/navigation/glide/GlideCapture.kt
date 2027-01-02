@@ -21,7 +21,7 @@ package net.ccbluex.agent.navigation.glide
 
 import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.pathfinder.glide.GlideAbilities
-import net.ccbluex.agent.world.entity.EquipmentSlot
+import net.ccbluex.agent.world.entity.gliderSlot
 
 private const val HOTBAR_SIZE = 9
 
@@ -30,6 +30,7 @@ private const val HOTBAR_SIZE = 9
  * [net.ccbluex.agent.navigation.Options.canElytra] is off or no elytra is worn.
  *
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
 internal fun NavigationContext.captureGlide(): GlideAbilities? {
     val options = options()
@@ -38,10 +39,7 @@ internal fun NavigationContext.captureGlide(): GlideAbilities? {
     }
 
     val player = body.player
-    val elytra = player.getItemBySlot(EquipmentSlot.CHEST)
-    if (!elytra.canGlideUsing(EquipmentSlot.CHEST)) {
-        return null
-    }
+    val elytra = player.getItemBySlot(player.gliderSlot() ?: return null)
     val inventory = player.inventory
     val stacks = listOf(player.offhandItem) + (0 until HOTBAR_SIZE).map(inventory::getItem)
     return GlideAbilities.of(elytra, stacks, options.elytraRockets)?.withMotion(player.motionTraits())

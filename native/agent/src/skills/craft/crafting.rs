@@ -33,13 +33,16 @@ impl Drop for Open<'_> {
     }
 }
 
-/// How often at once: a cell of the grid holds one kind of item, and no more than stack.
+/// How often at once: a cell of the grid holds one kind of item, and no more than the carried ones stack.
 ///
 /// @agent claude-opus-5-6
 fn batch(recipe: &Recipe, crafts: u32, catalog: &Catalog, inventory: &Inventory) -> u32 {
     let stacks = |item: &Item| {
-        let facts = catalog.facts(*item);
-        facts.map_or(1, |facts| facts.components.max_stack)
+        let carried = inventory.carried();
+        let carried = carried.filter(|(_, stack)| stack.item == *item);
+        let most = carried.map(|(_, stack)| catalog.components(stack).max_stack);
+        let usual = || catalog.facts(*item).map(|facts| facts.components.max_stack);
+        most.min().or_else(usual).unwrap_or(1)
     };
     let cells = recipe.cells.iter().flatten();
     let most = cells.filter_map(|items| items.iter().map(stacks).min());

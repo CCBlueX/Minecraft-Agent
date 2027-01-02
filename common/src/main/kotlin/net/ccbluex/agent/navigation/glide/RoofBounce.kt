@@ -84,17 +84,20 @@ internal class RoofBounce(private val context: NavigationContext) {
         bounce = null
     }
 
+    /** @agent claude-opus-5-6 */
     private fun start(position: Vec3, goal: Vec3): Bounce? {
         if (!context.body.player.onGround() || position.horizontalDistanceTo(goal) < MIN_DISTANCE) {
             return null
         }
 
-        val end = bounceLine(Terrain.live(context.body.level), position, goal, LOOKAHEAD) ?: return null
+        val end = bounceLine(terrain(), position, goal, LOOKAHEAD) ?: return null
         return Bounce(floor = position.y, end)
     }
 
     /**
      * [bounce] with its line moved on, or null once the goal is near or the floor ends.
+     *
+     * @agent claude-opus-5-6
      */
     private fun keep(bounce: Bounce, position: Vec3, goal: Vec3): Bounce? {
         if (position.horizontalDistanceTo(goal) < STOP_DISTANCE || position.y < bounce.floor - FLOOR_TOLERANCE) {
@@ -102,9 +105,12 @@ internal class RoofBounce(private val context: NavigationContext) {
         }
 
         val feet = Vec3(position.x, bounce.floor, position.z)
-        bounce.lineEnd = bounceLine(Terrain.live(context.body.level), feet, goal, KEEP_LOOKAHEAD) ?: return null
+        bounce.lineEnd = bounceLine(terrain(), feet, goal, KEEP_LOOKAHEAD) ?: return null
         return bounce
     }
+
+    /** @agent claude-opus-5-6 */
+    private fun terrain() = Terrain.live(context.body.level, context.body.player.motionTraits())
 
     private val progress = TargetProgress(context.body, { isActive }) { bounce?.lineEnd }
 
@@ -122,12 +128,11 @@ internal class RoofBounce(private val context: NavigationContext) {
         private const val STEP = 0.5
         private const val FLAT = 1.0E-3
         private const val FLOOR_TOLERANCE = 0.5
-        private const val HEADROOM = 2
-        private const val HALF_WIDTH = 0.4
-        private val SIDES = doubleArrayOf(-HALF_WIDTH, 0.0, HALF_WIDTH)
 
         /**
          * The point towards [goal], up to [lookahead] blocks on, that the flat open floor under [feet] runs to.
+         *
+         * @agent claude-opus-5-6
          */
         fun bounceLine(terrain: Terrain, feet: Vec3, goal: Vec3, lookahead: Double): Vec3? {
             val dx = goal.x - feet.x
@@ -141,16 +146,18 @@ internal class RoofBounce(private val context: NavigationContext) {
             val uz = dz / length
             val reach = min(lookahead, length)
             val y = Mth.floor(feet.y + FLAT)
+            val side = terrain.width / 2.0 + 0.1
+            val head = Mth.ceil(terrain.height)
             var along = 0.0
             while (along <= reach) {
-                for (side in SIDES) {
-                    val x = Mth.floor(feet.x + ux * along - uz * side)
-                    val z = Mth.floor(feet.z + uz * along + ux * side)
+                for (offset in doubleArrayOf(-side, 0.0, side)) {
+                    val x = Mth.floor(feet.x + ux * along - uz * offset)
+                    val z = Mth.floor(feet.z + uz * along + ux * offset)
                     if (!terrain.isKnown(x, y, z)) {
                         return if (along >= MIN_KNOWN) at(feet, ux, uz, along) else null
                     }
                     val stand = terrain.standHeight(x, y, z)
-                    if (stand.isNaN() || abs(stand - feet.y) > FLAT || !terrain.isPassable(x, y + HEADROOM, z)) {
+                    if (stand.isNaN() || abs(stand - feet.y) > FLAT || !terrain.isPassable(x, y + head, z)) {
                         return null
                     }
                 }

@@ -233,6 +233,7 @@ pub(super) fn opponent() -> Entity {
         max: [3.8, 2.8, 1.8],
         on_ground: 1,
         is_living: 1,
+        eye_height: 1.62,
         living: Living {
             health: 20.0,
             max_health: 20.0,

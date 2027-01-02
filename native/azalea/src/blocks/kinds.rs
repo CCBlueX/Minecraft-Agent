@@ -81,13 +81,11 @@ const INTERACTIVE: [&str; 52] = [
     "chest",
 ];
 
-static CLASSES: LazyLock<[(BlockKind, &TagKey<builtin::BlockKind>); 21]> = LazyLock::new(|| {
+static CLASSES: LazyLock<[(BlockKind, &TagKey<builtin::BlockKind>); 19]> = LazyLock::new(|| {
     [
         (BlockKind::Door, tags::DOORS),
         (BlockKind::Trapdoor, tags::TRAPDOORS),
-        (BlockKind::Fence, tags::FENCES),
         (BlockKind::FenceGate, tags::FENCE_GATES),
-        (BlockKind::Wall, tags::WALLS),
         (BlockKind::Stairs, tags::STAIRS),
         (BlockKind::Bed, tags::BEDS),
         (BlockKind::Falling, tags::ANVIL),

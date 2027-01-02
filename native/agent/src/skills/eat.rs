@@ -21,7 +21,7 @@ use super::Hand;
 use super::agent::Agent;
 use super::entity::Vitals;
 use super::task::Task;
-use crate::item::{Catalog, EffectKind, Inventory, Item, ItemKind};
+use crate::item::{Catalog, EffectKind, Inventory, ItemKind, ItemStack};
 use std::cmp::Reverse;
 
 const HUNGRY: u8 = 14;
@@ -58,10 +58,11 @@ pub fn choose_food(
     is_feeding: bool,
 ) -> Option<usize> {
     let is_hurt = vitals.health < vitals.max_health;
-    let golden = catalog.item("golden_apple").unwrap_or(Item::AIR);
     let is_dying = vitals.health_share() < 0.5;
     let is_healing = vitals.has(EffectKind::Regeneration) || vitals.absorption > 0.0;
-    let apple = inventory.slot_of(&[golden]);
+    let is_golden = |stack: &ItemStack| catalog.kind(stack) == ItemKind::GoldenApple;
+    let mut golden = inventory.carried().filter(|(_, stack)| is_golden(stack));
+    let apple = golden.next().map(|(slot, _)| slot);
     if is_dying && !is_healing && apple.is_some() {
         return apple;
     }
@@ -73,8 +74,7 @@ pub fn choose_food(
     let foods = inventory.carried().filter_map(|(slot, stack)| {
         let components = catalog.components(stack);
         let (nutrition, is_harmful) = (components.nutrition, components.is_harmful);
-        let is_saved = catalog.kind(stack) == ItemKind::GoldenApple;
-        let is_food = nutrition > 0 && !is_saved && !(is_harmful && food_level > 6);
+        let is_food = nutrition > 0 && !is_golden(stack) && !(is_harmful && food_level > 6);
         let rating = (
             !is_harmful,
             nutrition <= missing,
@@ -111,10 +111,10 @@ impl Eat {
         let Some(food) = food else {
             return;
         };
-        let (held, longest) = agent.read(|body| {
+        let (held, consume_ticks) = agent.read(|body| {
             let inventory = body.inventory();
             let food = body.catalog().components(inventory.get(food));
-            (inventory.selected, food.consume_ticks + 28)
+            (inventory.selected, food.consume_ticks)
         });
         if !agent.hold_slot(food) {
             return;
@@ -129,9 +129,14 @@ impl Eat {
         if !is_used {
             return;
         }
+        if consume_ticks == 0 {
+            agent.act(|body| body.select(held));
+            self.meal = Meal::Waiting(20);
+            return;
+        }
         self.meal = Meal::Eating {
             ticks: 0,
-            longest,
+            longest: consume_ticks + 28,
             has_started: false,
             held,
         };

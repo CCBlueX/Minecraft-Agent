@@ -78,7 +78,7 @@ impl Step {
         let moves = Moves::new(
             terrain,
             abilities,
-            abilities.traits.ascent().max_rise(),
+            abilities.traits.gait().max_rise(),
             self.from,
         );
         let step = moves.step(self.to, None)?;

@@ -27,9 +27,12 @@ import net.ccbluex.agent.skills.dig
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.BlockStateProperties
 import net.ccbluex.agent.world.block.Blocks
+import net.ccbluex.agent.world.block.Fluid
+import net.ccbluex.agent.world.item.Items
 
 /**
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 internal class BuildSession(
     private val agent: Agent,
@@ -45,6 +48,12 @@ internal class BuildSession(
     private val scaffold = Scaffold(agent, blocks, reserved)
     private val stock = Supplies(agent, supplies, scaffold)
     private val wanted = blocks.filterValues { !follows(it) }
+
+    /**
+     * The cells whose water would be gone at once.
+     */
+    private val dry = wanted
+        .filter { (pos, state) -> state.fluidState.type == Fluid.WATER && level.environment(pos).waterEvaporates }.keys
     private val shutting = HashMap<BlockPos, BlockPos>()
     private val propped = HashSet<BlockPos>()
     private val faceless = HashSet<BlockPos>()
@@ -62,7 +71,8 @@ internal class BuildSession(
     private val before = standing().toHashSet()
 
     private fun isGivenUp(pos: BlockPos): Boolean =
-        tries.getOrDefault(pos, 0) >= 3 || steps.getOrDefault(pos, 0) >= 8
+        tries.getOrDefault(pos, 0) >= 3 || steps.getOrDefault(pos, 0) >= 8 ||
+            pos in dry && agent.itemFor(pos, wanted.getValue(pos)) == Items.WATER_BUCKET
 
     private fun standing(): List<BlockPos> = BlockPos.betweenClosed(min, max).mapNotNull { pos ->
         pos.takeIf { !level.getBlockState(it).canBeReplaced() }?.immutable()

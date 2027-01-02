@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.navigation.walk
 
+import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestWorld
@@ -29,7 +30,9 @@ import net.ccbluex.agent.pathfinder.route.Limits
 import net.ccbluex.agent.pathfinder.route.NearDestination
 import net.ccbluex.agent.pathfinder.walk.Move
 import net.ccbluex.agent.pathfinder.walk.RouteSearch
+import net.ccbluex.agent.pathfinder.walk.Step
 import net.ccbluex.agent.pathfinder.walkAbilities
+import net.ccbluex.agent.world.Input
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -65,6 +68,21 @@ class PathPointsTest {
         assertEquals(Move.PILLAR, route.steps.first().move)
 
         assertEquals(0, route.joinIndex(Vec3(0.3, 1.0, 0.5)))
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `who stands past an edge goes back unless its own box still holds it`() {
+        val step = Step(
+            BlockPos(0, 1, 0), BlockPos(1, 1, 0), Move.TRAVERSE, Vec3(1.5, 1.0, 0.5),
+            emptyList(), emptyList(), emptyList(), cost = 1.0,
+        )
+        val goesBack = listOf(0.15, 0.3, 0.6).map {
+            step.holdBack(Vec3(1.2, 1.0, 0.5), Vec3.ZERO, halfWidth = it, frameYRot = 0f) != Input.EMPTY
+        }
+        assertEquals(listOf(true, false, false), goesBack)
     }
 
 }

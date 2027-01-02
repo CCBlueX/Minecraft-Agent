@@ -223,10 +223,14 @@ internal class Crossing(
         }
     }
 
+    /** @agent claude-opus-5-6 */
     private fun hold(keys: MovementKeys, frameYRot: Float, step: Step, pos: BlockPos): Movement {
         val below = pos.y < step.from.y
-        keys.directionalInput =
-            if (below) step.holdBack(player.position(), player.deltaMovement, frameYRot) else Input.EMPTY
+        keys.directionalInput = if (below) {
+            step.holdBack(player.position(), player.deltaMovement, player.bbWidth / 2.0, frameYRot)
+        } else {
+            Input.EMPTY
+        }
         keys.jump = false
         keys.sneak = keys.directionalInput == Input.EMPTY || method?.sneaksThroughout == true
         acting = pos

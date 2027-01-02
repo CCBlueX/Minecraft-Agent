@@ -20,13 +20,12 @@
 use super::run::Launch;
 use crate::math::{Aabb, BlockPos, DVec3, IVec3, block_pos, floor};
 use crate::pathfinder::terrain::{Dimensions, Terrain};
+use crate::simulation::{Gait, MotionTraits};
 
 pub(super) const MAX_AIR_TICKS: i32 = 60;
 pub(super) const LANDING_PROBE: f64 = 1.0E-4;
 const AIR_ACCELERATION: f64 = (0.02f32 * 0.98f32) as f64;
 const SPRINT_AIR_ACCELERATION: f64 = (0.025_999_999_f32 * 0.98f32) as f64;
-const AIR_DRAG: f64 = 0.91f32 as f64;
-const FALL_DRAG: f64 = 0.98f32 as f64;
 const RUN_UP_STEP: f64 = 0.1;
 const PROBE: f64 = 1.0E-3;
 const AROUND: DVec3 = DVec3::new(1.1, 1.51, 1.1);
@@ -43,14 +42,15 @@ pub(super) struct Course {
     pub aim: DVec3,
     pub edge: f64,
     pub is_careful: bool,
-    gravity: f64,
+    air_drag: f64,
+    gait: Gait,
     dimensions: Dimensions,
 }
 
 impl Course {
     pub fn new(
         terrain: &Terrain,
-        gravity: f64,
+        traits: &MotionTraits,
         from: DVec3,
         target: BlockPos,
         height: f64,
@@ -68,7 +68,8 @@ impl Course {
             aim: middle,
             edge: f64::MAX,
             is_careful: false,
-            gravity,
+            air_drag: f64::from(traits.air_drag()).min(0.999),
+            gait: traits.gait(),
             dimensions: *terrain.dimensions(),
         }
     }
@@ -186,7 +187,7 @@ impl Course {
         for tick in 0..MAX_AIR_TICKS {
             if left.abs() > 1.0E-4 {
                 let side = left.signum();
-                let is_far = overshoots(left.abs(), speed * side, (landing - tick).max(1));
+                let is_far = self.is_too_fast(left.abs(), speed * side, (landing - tick).max(1));
                 speed += side * if is_far { -AIR_ACCELERATION } else { forward };
             }
             let next_y = y + climb;
@@ -200,8 +201,8 @@ impl Course {
             if climb <= 0.0 && y < height && is_over || y < height - 4.0 {
                 return None;
             }
-            speed *= AIR_DRAG;
-            climb = (climb - self.gravity) * FALL_DRAG;
+            speed *= self.air_drag;
+            climb = self.gait.after(climb);
         }
         None
     }
@@ -219,7 +220,8 @@ impl Course {
             let length = (to.x * to.x + to.z * to.z).sqrt();
             if length > 1.0E-4 {
                 let closing = (speed.x * to.x + speed.z * to.z) / length;
-                let is_far = !self.is_catch && overshoots(length, closing, (landing - tick).max(1));
+                let is_far =
+                    !self.is_catch && self.is_too_fast(length, closing, (landing - tick).max(1));
                 let push = if is_far { -AIR_ACCELERATION } else { forward };
                 speed.x += to.x / length * push;
                 speed.z += to.z / length * push;
@@ -238,9 +240,9 @@ impl Course {
             if hits_side || pos.y < height - 4.0 {
                 return None;
             }
-            speed.x *= AIR_DRAG;
-            speed.y = (speed.y - self.gravity) * FALL_DRAG;
-            speed.z *= AIR_DRAG;
+            speed.x *= self.air_drag;
+            speed.y = self.gait.after(speed.y);
+            speed.z *= self.air_drag;
         }
         None
     }
@@ -250,7 +252,7 @@ impl Course {
         let length = (to.x * to.x + to.z * to.z).sqrt();
         length >= 1.0E-4 && {
             let closing = (speed.x * to.x + speed.z * to.z) / length;
-            overshoots(length, closing, self.ticks_to(pos.y, speed.y))
+            self.is_too_fast(length, closing, self.ticks_to(pos.y, speed.y))
         }
     }
 
@@ -260,9 +262,16 @@ impl Course {
             if speed < 0.0 && y <= self.middle.y {
                 return tick;
             }
-            speed = (speed - self.gravity) * FALL_DRAG;
+            speed = self.gait.after(speed);
         }
         MAX_AIR_TICKS
+    }
+
+    fn is_too_fast(&self, remaining: f64, speed: f64, ticks: i32) -> bool {
+        let drag = self.air_drag;
+        let kept = (1.0 - drag.powi(ticks)) / (1.0 - drag);
+        let pushed = (f64::from(ticks) - drag * kept) / (1.0 - drag);
+        speed * kept + SPRINT_AIR_ACCELERATION * pushed > remaining + 0.25
     }
 
     fn is_over(&self, pos: DVec3) -> bool {
@@ -279,11 +288,4 @@ impl Course {
         let (x, z) = (pos.x - self.middle.x, pos.z - self.middle.z);
         0.5 - x.abs().max(z.abs())
     }
-}
-
-/// @agent claude-opus-5-6
-fn overshoots(remaining: f64, speed: f64, ticks: i32) -> bool {
-    let kept = (1.0 - AIR_DRAG.powi(ticks)) / (1.0 - AIR_DRAG);
-    let pushed = (f64::from(ticks) - AIR_DRAG * kept) / (1.0 - AIR_DRAG);
-    speed * kept + SPRINT_AIR_ACCELERATION * pushed > remaining + 0.25
 }

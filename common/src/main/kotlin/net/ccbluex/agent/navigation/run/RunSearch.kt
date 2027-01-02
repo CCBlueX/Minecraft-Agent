@@ -96,7 +96,8 @@ public class RunSearch internal constructor(
         val region = destination.region(start, context.options().maxLength, VERTICAL_MARGIN)
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(speedrun.thinkTicks * MILLIS_PER_TICK)
         val threads = speedrun.threads.coerceAtMost(POOL.parallelism)
-        val goal = (destination as? NearDestination)?.takeIf { speedrun.riskyJumps && maxFall >= HARMLESS_FALL }
+        val maxDamage = context.options().maxFall - MotionTraits.DEFAULT.safeFall
+        val goal = (destination as? NearDestination)?.takeIf { speedrun.riskyJumps && maxDamage >= 0 }
         search.request(destination.ends.first(), region) { terrain ->
             val newKotlinSearch = {
                 val course = Course(
@@ -105,7 +106,7 @@ public class RunSearch internal constructor(
                 RouteSearch(course, speedrun.threads, speedrun.budget, speedrun.seed, deadline).also { kotlin = it }
             }
             val found = goal?.let {
-                val course = course(start, yRot, it, maxFall, RunTurning(maxTurn, first = 180f, viewStep), traits)
+                val course = course(start, yRot, it, maxDamage, RunTurning(maxTurn, first = 180f, viewStep), traits)
                 createRunFinder(
                     terrain.level, traits, course,
                     RunEffort(speedrun.budget, threads, speedrun.seed, patience = 2),
@@ -136,7 +137,7 @@ public class RunSearch internal constructor(
         start: Vec3,
         yRot: Float,
         goal: NearDestination,
-        maxFall: Int,
+        maxDamage: Int,
         turning: RunTurning,
         traits: MotionTraits,
     ): RunRequest {
@@ -146,7 +147,7 @@ public class RunSearch internal constructor(
             onGround = true
         }
         val isModern = traits.mechanics != Mechanics.V1_8
-        val moves = RunMoves(canSwim = isModern, canClimb = isModern, maxDamage = maxFall - HARMLESS_FALL)
+        val moves = RunMoves(canSwim = isModern, canClimb = isModern, maxDamage = maxDamage)
         return RunRequest(player, RunFinish.Near(goal.center, goal.radius), yRot, mustStop = true, turning, moves)
     }
 
@@ -184,7 +185,6 @@ public class RunSearch internal constructor(
         val THREADS = Semaphore(POOL.parallelism, true)
         const val MILLIS_PER_TICK = 50L
         const val VERTICAL_MARGIN = 16
-        const val HARMLESS_FALL = 3
 
         /**
          * How far the view turns in a tick: on a client as far as quick players turn it, a bot on a server turns

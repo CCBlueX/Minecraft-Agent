@@ -21,8 +21,9 @@ mod bot;
 mod catalog;
 mod components;
 mod digging;
+mod enchantments;
 mod entities;
-mod hands;
+pub(crate) mod hands;
 mod hud;
 mod interpolation;
 mod limbs;
@@ -33,10 +34,12 @@ pub(crate) mod tools;
 
 pub(crate) use bot::Bot;
 pub(crate) use catalog::{catalog, spending_catalog};
+pub(crate) use components::can_glide_using;
 #[cfg(test)]
 pub(crate) use digging::{DestroySpeed, Digging, Stroke};
 
 pub(crate) use digging::{DugBlocks, release_dug};
+pub(crate) use enchantments::Enchantments;
 pub(crate) use entities::look_around;
 pub(crate) use hands::{Hands, tick_hands, update_hands};
 pub(crate) use hud::update_hud;

@@ -140,6 +140,12 @@ public open class ClientBody @JvmOverloads constructor(turning: Turning = Turnin
             return player.connection.getPlayerInfo(player.uuid)?.latency ?: 0
         }
 
+    override val millisPerTick: Float
+        get() {
+            val manager = localPlayer.level().tickRateManager()
+            return if (manager.runsNormally()) maxOf(50f, manager.millisecondsPerTick()) else 50f
+        }
+
     override val sentRotation: ViewRotation
         get() = lastSentRotation ?: player.let { ViewRotation(it.yRot, it.xRot) }
 

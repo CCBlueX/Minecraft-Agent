@@ -21,6 +21,7 @@ use crate::math::{IVec3, block_pos};
 use crate::pathfinder::terrain::{Rules, Terrain};
 use crate::pathfinder::walk::jumps::{Jumps, Target};
 use crate::pathfinder::walk::{Abilities, Jump};
+use crate::simulation::MotionTraits;
 use crate::testing::{AIR, STONE, read_records, world};
 use crate::world::Mechanics;
 use rstest::rstest;
@@ -65,12 +66,8 @@ fn plans_the_jumps_kotlin_plans(#[case] text: &str) {
     }
 }
 
-/// Six blocks on and two down lands from one start in eighty, 0.06 blocks past the edge.
-#[rstest]
-#[case::up(4, 1, true)]
-#[case::hardly_lands(6, -2, false)]
-#[case::deeper(6, -3, true)]
-fn refuses_a_jump_that_hardly_lands(#[case] x: i32, #[case] y: i32, #[case] lands: bool) {
+/// @agent claude-opus-5-6
+fn cost_of_a_jump(x: i32, y: i32, traits: MotionTraits) -> Option<f64> {
     let (low, high) = (IVec3::ZERO, IVec3::new(31, 31, 31));
     let from = IVec3::new(10, 12, 10);
     let to = from + IVec3::new(x, y, 0);
@@ -84,6 +81,7 @@ fn refuses_a_jump_that_hardly_lands(#[case] x: i32, #[case] y: i32, #[case] land
     let abilities = Abilities {
         can_parkour: true,
         risky_jumps: true,
+        traits,
         ..Abilities::default()
     };
     let rules = Arc::new(Rules::vanilla(world.registry()));
@@ -93,6 +91,34 @@ fn refuses_a_jump_that_hardly_lands(#[case] x: i32, #[case] y: i32, #[case] land
         height: f64::from(to.y),
         least_cost: 0.0,
     };
-    let cost = Jumps::new(&terrain, &abilities).plan(&terrain, from, &target);
+    Jumps::new(&terrain, &abilities).plan(&terrain, from, &target)
+}
+
+/// Six blocks on and two down lands from one start in eighty, 0.06 blocks past the edge.
+#[rstest]
+#[case::up(4, 1, true)]
+#[case::hardly_lands(6, -2, false)]
+#[case::deeper(6, -3, true)]
+fn refuses_a_jump_that_hardly_lands(#[case] x: i32, #[case] y: i32, #[case] lands: bool) {
+    let cost = cost_of_a_jump(x, y, MotionTraits::default());
     assert_eq!(cost.is_some(), lands);
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case::smooth(6, -2, MotionTraits { air_drag_modifier: 0.5, ..MotionTraits::default() }, true)]
+#[case::dragged(4, 1, MotionTraits { air_drag_modifier: 3.0, ..MotionTraits::default() }, false)]
+#[case::light(6, -2, MotionTraits { gravity: 0.06, ..MotionTraits::default() }, true)]
+#[case::flat(5, 0, MotionTraits::default(), true)]
+#[case::slow_falling(5, 0, MotionTraits { has_slow_falling: true, ..MotionTraits::default() }, true)]
+#[case::hard_fall(6, -4, MotionTraits::default(), true)]
+#[case::harder_fall(6, -4, MotionTraits { fall_damage_multiplier: 9.0, ..MotionTraits::default() }, false)]
+#[case::slow(4, 1, MotionTraits { sprinting_speed: 0.05, ..MotionTraits::default() }, false)]
+fn jumps_as_far_as_its_traits_let_it(
+    #[case] x: i32,
+    #[case] y: i32,
+    #[case] traits: MotionTraits,
+    #[case] lands: bool,
+) {
+    assert_eq!(cost_of_a_jump(x, y, traits).is_some(), lands);
 }

@@ -189,8 +189,7 @@ impl Player {
 
     pub(super) fn jump_from_ground(&mut self, tick: &Tick) {
         self.jump_delay = 10;
-        let traits = tick.motion.traits();
-        let power = traits.jump_strength * 1.0 * self.jump_factor(tick) + traits.jump_boost;
+        let power = self.jump_power(tick);
         if power <= 1.0E-5 {
             return;
         }

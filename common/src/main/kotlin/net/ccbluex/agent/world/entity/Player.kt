@@ -350,6 +350,7 @@ public class Attribute private constructor(public val id: String) {
  * @agent claude-opus-5-5
  */
 public object Attributes {
+    internal const val DEFAULT_ATTACK_SPEED: Double = 4.0
     @JvmField public val ATTACK_DAMAGE: Attribute = Attribute.of("attack_damage")
     @JvmField public val ATTACK_SPEED: Attribute = Attribute.of("attack_speed")
     @JvmField public val ARMOR: Attribute = Attribute.of("armor")

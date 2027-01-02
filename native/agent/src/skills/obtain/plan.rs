@@ -22,7 +22,8 @@ use super::supplies::Supplies;
 use super::ways::{Need, Way, Ways};
 use crate::item::{Catalog, Inventory, Item, ItemStack, Recipe, Recipes, Smelting};
 use crate::math::BlockPos;
-use crate::skills::{Crop, Obstacle, Prey, Resource, is_fuel};
+use crate::skills::{Crop, Obstacle, Prey, Resource, fuel_ticks};
+use crate::world::Registry;
 use std::fmt::{self, Display, Formatter};
 
 const SPARE_LOGS: u32 = 3;
@@ -48,6 +49,7 @@ pub enum Step {
 #[derive(Clone, Copy)]
 pub struct Stock<'a> {
     pub catalog: &'a Catalog,
+    pub registry: &'a Registry,
     pub recipes: &'a Recipes,
     pub drops_for: &'a dyn Fn(Resource, &ItemStack) -> bool,
     pub inventory: &'a Inventory,
@@ -326,12 +328,12 @@ impl<'a> Plan<'a> {
     }
 
     fn spare_wood(&self, resource: Resource) -> Option<Step> {
-        let is_far = resource.depth().is_some_and(|depth| depth < 32);
+        let is_far = resource.depth(0).is_some_and(|depth| depth < 32);
         if !is_far || self.stock.is_below {
             return None;
         }
         let (catalog, inventory) = (self.stock.catalog, self.stock.inventory);
-        let logs = inventory.count(&Resource::Logs.drops(catalog));
+        let logs = inventory.count(&Resource::Logs.drops(catalog, self.stock.registry));
         let planks = inventory.count(&catalog.items(|name| name.ends_with("_planks")));
         let missing = SPARE_LOGS.saturating_sub(logs + planks / 4);
         (missing > 0).then_some(Step::Gather(Resource::Logs, missing))
@@ -339,10 +341,7 @@ impl<'a> Plan<'a> {
 
     fn fuel(&self, smelting: &Smelting, times: u32) -> Next {
         let catalog = self.stock.catalog;
-        let burns = |stack: &ItemStack| match is_fuel(catalog.name(stack.item)) {
-            true => catalog.components(stack).burn_ticks,
-            false => 0,
-        };
+        let burns = |stack: &ItemStack| fuel_ticks(catalog, stack);
         let burning = self.left.stacks(self.stock.inventory);
         let burning = burning.map(|(stack, count)| burns(stack) * count);
         let missing = (times * smelting.ticks).saturating_sub(burning.sum());
@@ -358,7 +357,7 @@ impl<'a> Plan<'a> {
         if let Some(step) = count(&coal).and_then(|count| self.take(&coal, count)) {
             return Ok(Some(step));
         }
-        let logs = count(&Resource::Logs.drops(catalog));
+        let logs = count(&Resource::Logs.drops(catalog, self.stock.registry));
         let logs = logs.ok_or_else(|| Obstacle::Missing("fuel".into()))?;
         let logs = logs.max(Resource::Logs.batch());
         Ok(Some(Step::Gather(Resource::Logs, logs)))

@@ -148,7 +148,7 @@ impl Course<'_> {
         progress: Progress,
         tries: impl Iterator<Item = &'a Try>,
     ) {
-        let max_rise = self.motion.traits().ascent().max_rise();
+        let max_rise = self.motion.traits().gait().max_rise();
         let mut spare = Vec::new();
         for &(gait, distance, jumps_early) in tries {
             if !jumps_early && gait == Gait::Sprint && !self.has_rise(progress.index) {
@@ -306,7 +306,7 @@ impl Course<'_> {
             0 => 0.0,
             drop @ 1.. => f64::from(drop) + 0.3,
             climb => {
-                let jump_height = traits.ascent().jump_height();
+                let jump_height = traits.gait().jump_height();
                 (jump_height + f64::from(climb)).clamp(0.0, harmless)
             }
         });

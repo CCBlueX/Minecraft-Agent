@@ -19,15 +19,23 @@
 
 package net.ccbluex.agent.v26_4_1
 
+import com.mojang.serialization.Lifecycle
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
-import net.ccbluex.agent.world.item.ItemTags
+import net.minecraft.advancements.predicates.DamageSourcePredicate
+import net.minecraft.advancements.predicates.TagPredicate
+import net.minecraft.core.HolderSet
+import net.minecraft.core.MappedRegistry
+import net.minecraft.core.RegistrationInfo
 import net.minecraft.core.component.DataComponentType
 import net.minecraft.core.component.DataComponents
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.Identifier
 import net.minecraft.resources.ResourceKey
+import net.minecraft.tags.DamageTypeTags
+import net.minecraft.world.effect.MobEffectInstance
+import net.minecraft.world.effect.MobEffects
 import net.minecraft.world.entity.EquipmentSlotGroup
 import net.minecraft.world.entity.ai.attributes.AttributeModifier
 import net.minecraft.world.entity.ai.attributes.Attributes
@@ -35,17 +43,25 @@ import net.minecraft.world.food.FoodProperties
 import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
+import net.minecraft.world.item.component.BlocksAttacks
 import net.minecraft.world.item.component.ChargedProjectiles
 import net.minecraft.world.item.component.Consumable
 import net.minecraft.world.item.component.ItemAttributeModifiers
 import net.minecraft.world.item.component.Weapon
+import net.minecraft.world.item.consume_effects.ApplyStatusEffectsConsumeEffect
 import net.minecraft.world.item.enchantment.Enchantment
+import net.minecraft.world.item.enchantment.EnchantmentEffectComponents
 import net.minecraft.world.item.enchantment.Enchantments
+import net.minecraft.world.item.enchantment.LevelBasedValue
+import net.minecraft.world.item.enchantment.effects.AddValue
+import net.minecraft.world.level.storage.loot.predicates.DamageSourceCondition
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import net.ccbluex.agent.world.item.Enchantment as AgentEnchantment
+import net.ccbluex.agent.world.item.Enchantments as AgentEnchantments
 
 /**
  * A stack answers with its own components, not with those of its item.
@@ -84,7 +100,8 @@ class StackViewTest {
         assertTrue(ItemStack(Items.TOTEM_OF_UNDYING).toAgent().protectsFromDeath)
         assertTrue(ItemStack(Items.TRIDENT).toAgent().canThrow)
         val spear = ItemStack(Items.IRON_SPEAR).toAgent()
-        assertTrue(spear.isPiercing && spear.`is`(ItemTags.SPEARS))
+        assertTrue(spear.isPiercing && spear.isKinetic)
+        assertFalse(ItemStack(Items.IRON_SWORD).toAgent().let { it.isPiercing || it.isKinetic })
         assertEquals(1f, spear.minimumAttackCharge)
         assertEquals(1f, ItemStack(Items.WOODEN_SPEAR).toAgent().attackDamage)
         val harmful = listOf(
@@ -99,6 +116,10 @@ class StackViewTest {
     @Test
     fun `components of the stack`() {
         val sword = ItemStack(Items.DIAMOND_SWORD)
+        assertFalse(sword.toAgent().canDestroyInCreative)
+        val axe = ItemStack(Items.IRON_AXE).get(DataComponents.TOOL)
+        assertTrue(sword.with(DataComponents.TOOL, axe).canDestroyInCreative)
+        assertTrue(ItemStack(Items.STONE).toAgent().canDestroyInCreative)
         assertEquals(60, sword.with(DataComponents.WEAPON, Weapon(1, 3f)).disableBlockingTicks)
         assertEquals(0.5f, sword.with(DataComponents.MINIMUM_ATTACK_CHARGE, 0.5f).minimumAttackCharge)
         val blocking = ItemStack(Items.SHIELD).get(DataComponents.BLOCKS_ATTACKS)
@@ -144,5 +165,105 @@ class StackViewTest {
         assertEquals(10, enchanted(Items.CROSSBOW, Enchantments.QUICK_CHARGE, 3).chargeTicks)
         assertFalse(enchanted(Items.TRIDENT, Enchantments.RIPTIDE, 1).canThrow)
         assertTrue(enchanted(Items.TRIDENT, Enchantments.LOYALTY, 3).canThrow)
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    private fun ownEnchantment(level: Int, effect: Enchantment.Builder.() -> Unit) = ItemStack(Items.STICK).apply {
+        val cost = Enchantment.constantCost(1)
+        val definition = Enchantment.definition(HolderSet.empty(), 1, 10, cost, cost, 1, EquipmentSlotGroup.ANY)
+        val id = Identifier.parse("test:own")
+        val enchantment = Enchantment.enchantment(definition).apply(effect).build(id)
+        val registry = MappedRegistry(Registries.ENCHANTMENT, Lifecycle.stable())
+        val key = ResourceKey.create(Registries.ENCHANTMENT, id)
+        val holder = registry.register(key, enchantment, RegistrationInfo.BUILT_IN)
+        registry.freeze()
+        enchant(holder, level)
+    }.toAgent()
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `an enchantment counts as what it does`() {
+        val once = AddValue(LevelBasedValue.constant(1f))
+        val returning = ownEnchantment(2) {
+            withEffect(EnchantmentEffectComponents.TRIDENT_RETURN_ACCELERATION, once)
+        }
+        assertEquals(2, returning.getEnchantmentLevel(AgentEnchantment.of("loyalty")))
+        val smashing = ownEnchantment(4) {
+            withEffect(EnchantmentEffectComponents.SMASH_DAMAGE_PER_FALLEN_BLOCK, once)
+        }
+        assertEquals(4, smashing.getEnchantmentLevel(AgentEnchantments.DENSITY))
+        val piercing = ownEnchantment(3) {
+            withEffect(EnchantmentEffectComponents.ARMOR_EFFECTIVENESS, AddValue(LevelBasedValue.constant(-0.1f)))
+        }
+        assertEquals(3, piercing.getEnchantmentLevel(AgentEnchantments.BREACH))
+        val twice = AddValue(LevelBasedValue.perLevel(2f))
+        val guarding = ownEnchantment(3) { withEffect(EnchantmentEffectComponents.DAMAGE_PROTECTION, twice) }
+        assertEquals(6, guarding.getEnchantmentLevel(AgentEnchantments.PROTECTION))
+        val damageTypes = registries.lookupOrThrow(Registries.DAMAGE_TYPE)
+        val fire = DamageSourcePredicate.Builder.damageType()
+            .tag(TagPredicate.`is`(damageTypes, DamageTypeTags.IS_FIRE))
+        val fireproof = ownEnchantment(3) {
+            withEffect(
+                EnchantmentEffectComponents.DAMAGE_PROTECTION, twice, DamageSourceCondition.hasDamageSource(fire),
+            )
+        }
+        assertEquals(0, fireproof.getEnchantmentLevel(AgentEnchantments.PROTECTION))
+        assertEquals(3, fireproof.getEnchantmentLevel(AgentEnchantment.of("test:own")))
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `vanilla enchantments count as themselves`() {
+        val protection = enchanted(Items.IRON_HELMET, Enchantments.PROTECTION, 4)
+        assertEquals(4, protection.getEnchantmentLevel(AgentEnchantments.PROTECTION))
+        val fireproof = enchanted(Items.IRON_HELMET, Enchantments.FIRE_PROTECTION, 4)
+        assertEquals(0, fireproof.getEnchantmentLevel(AgentEnchantments.PROTECTION))
+        assertEquals(5, enchanted(Items.MACE, Enchantments.DENSITY, 5).getEnchantmentLevel(AgentEnchantments.DENSITY))
+        assertEquals(2, enchanted(Items.MACE, Enchantments.BREACH, 2).getEnchantmentLevel(AgentEnchantments.BREACH))
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a shield of its own is disabled for its own time`() {
+        val blocking = checkNotNull(ItemStack(Items.SHIELD).get(DataComponents.BLOCKS_ATTACKS))
+        fun scale(scale: Float) = ItemStack(Items.SHIELD).with(
+            DataComponents.BLOCKS_ATTACKS,
+            BlocksAttacks(
+                blocking.blockDelaySeconds, scale, blocking.damageReductions, blocking.itemDamage,
+                blocking.bypassedBy, blocking.blockSound, blocking.disableSound,
+            ),
+        ).disableCooldownScale
+        assertEquals(listOf(1f, 0.5f, 0f), listOf(scale(1f), scale(0.5f), scale(0f)))
+        assertEquals(0f, ItemStack(Items.DIAMOND_SWORD).toAgent().disableCooldownScale)
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `what heals is told by its effects`() {
+        val apples = listOf(Items.GOLDEN_APPLE, Items.ENCHANTED_GOLDEN_APPLE)
+        assertTrue(apples.all { ItemStack(it).toAgent().isHealing })
+        val meals = listOf(Items.BREAD, Items.GOLDEN_CARROT, Items.ROTTEN_FLESH)
+        assertFalse(meals.any { ItemStack(it).toAgent().isHealing })
+        val healing = ApplyStatusEffectsConsumeEffect(MobEffectInstance(MobEffects.REGENERATION, 200, 1))
+        val head = ItemStack(Items.PLAYER_HEAD)
+            .with(DataComponents.CONSUMABLE, Consumable.builder().onConsume(healing).build())
+        assertTrue(head.isHealing)
+        val breads = listOf(true, false).map { always ->
+            ItemStack(Items.BREAD).apply { set(DataComponents.FOOD, FoodProperties(4, 1f, always)) }
+                .with(DataComponents.CONSUMABLE, Consumable.builder().onConsume(healing).build()).isHealing
+        }
+        assertEquals(listOf(true, false), breads, "what only the hungry eat heals nobody in a fight")
+        val plain = ItemStack(Items.GOLDEN_APPLE).with(DataComponents.CONSUMABLE, Consumable.builder().build())
+        assertFalse(plain.isHealing)
     }
 }

@@ -19,7 +19,9 @@
 
 use super::catalog::catalog;
 use super::components::components;
+use super::enchantments::Enchantments;
 use super::limbs::effect;
+use crate::blocks::Blocks;
 use crate::motion::AttributeValues;
 use azalea::core::game_type::GameMode;
 use azalea::entity::inventory::Inventory;
@@ -28,16 +30,56 @@ use azalea::inventory::operations::{ClickOperation, PickupClick, QuickMoveClick,
 use azalea::protocol::packets::game::ServerboundContainerClick;
 use azalea::protocol::packets::game::s_container_click::HashedStack;
 use azalea::registry::builtin::{Attribute, Potion};
-use azalea::registry::data;
+use azalea::registry::holder::tags::TagContents;
 use azalea::registry::item::components::{
-    AttackRange, Damage, DataComponentTrait, Enchantments, MobEffectDetails, PotionContents,
+    AttackRange, Damage, DataComponentTrait, MaxDamage, MobEffectDetails, PotionContents,
+    Unbreakable,
 };
 use azalea::registry::item::{ItemComponentsExt, ItemStack};
 use minecraft_agent::item::{
-    self, Click, Effect, EffectKind, Enchantment, Item, MAIN, MenuKind, OFFHAND, Stack,
+    self, Click, Components, Effect, EffectKind, Item, MAIN, MenuKind, OFFHAND, Stack,
     simulate_click,
 };
 use minecraft_agent::skills::AttackReach;
+use std::sync::Arc;
+
+/// What the facts of a stack hang on besides itself: what the server sent, and how fast a bare hand of its holder
+/// attacks.
+///
+/// @agent claude-opus-5-6
+#[derive(Clone, Debug)]
+pub(crate) struct Context {
+    pub enchantments: Enchantments,
+    pub tags: Arc<TagContents>,
+    pub attack_speed: f64,
+}
+
+impl Default for Context {
+    fn default() -> Self {
+        Self::new(&Enchantments::default(), &Blocks::default(), None)
+    }
+}
+
+impl Context {
+    pub fn new(
+        enchantments: &Enchantments,
+        blocks: &Blocks,
+        holder: Option<&AttributeValues>,
+    ) -> Self {
+        let attack_speed = holder.and_then(|all| all.base(Attribute::AttackSpeed));
+        Self {
+            enchantments: enchantments.clone(),
+            tags: Arc::clone(&blocks.tags),
+            attack_speed: attack_speed.unwrap_or(4.0),
+        }
+    }
+
+    pub fn is_same(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.tags, &other.tags)
+            && self.enchantments.is_same(&other.enchantments)
+            && self.attack_speed == other.attack_speed
+    }
+}
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Default, PartialEq)]
@@ -62,23 +104,6 @@ impl Stack for Slot {
             _ => false,
         }
     }
-}
-
-/// @agent claude-opus-5-6
-fn enchantment(kind: &data::Enchantment) -> Option<Enchantment> {
-    Some(match kind {
-        data::Enchantment::Breach => Enchantment::Breach,
-        data::Enchantment::Density => Enchantment::Density,
-        data::Enchantment::WindBurst => Enchantment::WindBurst,
-        data::Enchantment::Efficiency => Enchantment::Efficiency,
-        data::Enchantment::FireAspect => Enchantment::FireAspect,
-        data::Enchantment::Fortune => Enchantment::Fortune,
-        data::Enchantment::Knockback => Enchantment::Knockback,
-        data::Enchantment::Loyalty => Enchantment::Loyalty,
-        data::Enchantment::Protection => Enchantment::Protection,
-        data::Enchantment::SilkTouch => Enchantment::SilkTouch,
-        _ => return None,
-    })
 }
 
 /// @agent claude-opus-5-6
@@ -129,16 +154,30 @@ pub(crate) fn component<T: DataComponentTrait>(stack: &ItemStack) -> Option<&T> 
 }
 
 /// @agent claude-opus-5-6
-pub(crate) fn stack(stack: &ItemStack) -> item::ItemStack {
+pub(crate) fn next_damage_will_break(stack: &ItemStack) -> bool {
+    let most = component::<MaxDamage>(stack);
+    let damage = component::<Damage>(stack);
+    let is_worn = most.zip(damage);
+    let is_worn = is_worn.is_some_and(|(most, damage)| damage.amount >= most.amount - 1);
+    is_worn && component::<Unbreakable>(stack).is_none()
+}
+
+/// @agent claude-opus-5-6
+pub(crate) fn stack(stack: &ItemStack, context: &Context) -> item::ItemStack {
     if stack.is_empty() {
-        return item::ItemStack::default();
+        let hand = item::ItemStack::default();
+        let bare = catalog().components(&hand);
+        let attack_speed = context.attack_speed as f32;
+        let own = (bare.attack_speed != attack_speed).then(|| Components {
+            attack_speed,
+            ..bare.clone()
+        });
+        return item::ItemStack {
+            components: own.map(Arc::new),
+            ..hand
+        };
     }
-    let levels = component::<Enchantments>(stack);
-    let levels = levels.iter().flat_map(|all| &all.levels);
-    let mut enchantments: Vec<_> = levels
-        .filter_map(|(kind, level)| Some((enchantment(kind)?, *level as u8)))
-        .collect();
-    enchantments.sort_unstable();
+    let known = context.enchantments.levels(stack);
     let contents = component::<PotionContents>(stack);
     let effects: Vec<Effect> = contents.map_or_else(Vec::new, |contents| {
         let custom = contents.custom_effects.iter().filter_map(|custom| {
@@ -158,13 +197,13 @@ pub(crate) fn stack(stack: &ItemStack) -> item::ItemStack {
         brewed.chain(custom).collect()
     });
     let item = Item(stack.kind() as u16);
-    let own = components(stack);
+    let own = components(stack, context);
     let default = catalog().facts(item).map(|facts| &facts.components);
     item::ItemStack {
         item,
         count: stack.count().max(0) as u32,
         damage: component::<Damage>(stack).map_or(0, |damage| damage.amount.max(0) as u32),
-        enchantments: (!enchantments.is_empty()).then(|| enchantments.into()),
+        enchantments: (!known.is_empty()).then(|| known.into()),
         effects: (!effects.is_empty()).then(|| effects.into()),
         components: (default != Some(&own)).then(|| own.into()),
     }
@@ -213,21 +252,30 @@ fn kind(menu: &Menu) -> MenuKind {
 }
 
 /// @agent claude-opus-5-6
-pub(super) fn menu(inventory: &Inventory) -> item::Menu {
+pub(super) fn menu(inventory: &Inventory, context: &Context) -> item::Menu {
     let menu = inventory.menu();
     item::Menu {
         kind: kind(menu),
-        slots: menu.slots().iter().map(stack).collect(),
-        carried: stack(&inventory.carried),
+        slots: menu
+            .slots()
+            .iter()
+            .map(|slot| stack(slot, context))
+            .collect(),
+        carried: stack(&inventory.carried, context),
     }
 }
 
 /// @agent claude-opus-5-6
-pub(super) fn slots(inventory: &Inventory, menu: &item::Menu) -> item::Inventory {
+pub(super) fn slots(
+    inventory: &Inventory,
+    menu: &item::Menu,
+    context: &Context,
+) -> item::Inventory {
     let own = MAIN.map(|slot| menu.slots.get(menu.slot_of(slot)).cloned());
     let worn = (MAIN.end..=OFFHAND).map(|slot| {
         let slot = MenuKind::Inventory.slot_of(0, slot);
-        inventory.inventory_menu.slot(slot).map(stack)
+        let worn = inventory.inventory_menu.slot(slot);
+        worn.map(|worn| stack(worn, context))
     });
     item::Inventory {
         slots: own.chain(worn).map(Option::unwrap_or_default).collect(),

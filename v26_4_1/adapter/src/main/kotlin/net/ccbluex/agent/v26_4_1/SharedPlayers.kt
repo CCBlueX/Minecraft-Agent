@@ -28,8 +28,10 @@ import net.ccbluex.agent.simulation.MotionTraits
 import net.minecraft.core.Holder
 import net.minecraft.core.component.DataComponents
 import net.minecraft.resources.Identifier
+import net.minecraft.server.level.ServerLevel
 import net.minecraft.tags.FluidTags
 import net.minecraft.world.effect.MobEffect
+import net.minecraft.world.effect.MobEffectUtil
 import net.minecraft.world.effect.MobEffects
 import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.LivingEntity
@@ -42,6 +44,7 @@ import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.component.UseEffects
 import net.minecraft.world.level.block.PowderSnowBlock
+import net.minecraft.world.level.gamerules.GameRules
 
 private val SPRINTING = AttributeModifier(
     Identifier.withDefaultNamespace("sprinting"), 0.3f.toDouble(), AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL,
@@ -66,13 +69,15 @@ public fun LivingEntity.motionTraits(): MotionTraits {
         stepHeight = maxUpStep(),
         gravity = gravity,
         safeFallDistance = getAttributeValue(Attributes.SAFE_FALL_DISTANCE),
-        fallDamageMultiplier = getAttributeValue(Attributes.FALL_DAMAGE_MULTIPLIER),
+        fallDamageMultiplier = if (fallsUnhurt()) 0.0 else getAttributeValue(Attributes.FALL_DAMAGE_MULTIPLIER),
         frictionModifier = value(Attributes.FRICTION_MODIFIER),
         airDragModifier = value(Attributes.AIR_DRAG_MODIFIER),
         waterEfficiency = value(Attributes.WATER_MOVEMENT_EFFICIENCY),
         movementEfficiency = value(Attributes.MOVEMENT_EFFICIENCY),
         bounciness = getAttributeValue(Attributes.BOUNCINESS),
         scale = scale,
+        submergedMiningSpeed = if (this is Player) value(Attributes.SUBMERGED_MINING_SPEED) else 1f,
+        airPerTick = if (needsNoAir()) 0f else 1 / (value(Attributes.OXYGEN_BONUS) + 1),
         levitation = amplifier(MobEffects.LEVITATION),
         hasSlowFalling = hasEffect(MobEffects.SLOW_FALLING),
         hasDolphinsGrace = hasEffect(MobEffects.DOLPHINS_GRACE),
@@ -82,6 +87,20 @@ public fun LivingEntity.motionTraits(): MotionTraits {
         itemUse = if (isUsingItem && !isPassenger) useItem.motionWhileUsed() else null,
     )
 }
+
+/**
+ * @agent claude-opus-5-6
+ */
+private fun LivingEntity.needsNoAir() =
+    canBreatheUnderwater() || MobEffectUtil.hasWaterBreathing(this) || this is Player && abilities.invulnerable
+
+/**
+ * Whether the server spares players what a fall does; a client is not told.
+ *
+ * @agent claude-opus-5-6
+ */
+private fun LivingEntity.fallsUnhurt(): Boolean =
+    this is Player && (level() as? ServerLevel)?.gameRules?.get(GameRules.FALL_DAMAGE) == false
 
 /**
  * The walking and the sprinting speed.

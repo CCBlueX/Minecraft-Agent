@@ -25,6 +25,7 @@ use crate::pathfinder::route::{Cuboid, Goal, Near};
 use crate::pathfinder::terrain::Terrain;
 use crate::skills::{Agent, Obstacle, Scan};
 use crate::tick::{tick_within, wait_ticks};
+use crate::world::BlockKind;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::sync::Arc;
 
@@ -200,9 +201,9 @@ impl Agent {
                 let cells = (min.x..=max.x)
                     .flat_map(|x| (min.z..=max.z).map(move |z| BlockPos::new(x, water.y, z)));
                 let is_soil = |pos: &BlockPos| {
-                    let name = catalog.block_name(region.block_state(*pos));
+                    let is_soil = region.block(*pos).is(BlockKind::SupportsCrops);
                     let is_lit = || can_see_sky(region, *pos + IVec3::Y);
-                    name == "farmland" && is_lit() || is_tillable(region, &catalog, *pos)
+                    is_soil && is_lit() || is_tillable(region, *pos)
                 };
                 let max = max + IVec3::Y;
                 let has_room = cells.filter(is_soil).count() >= plants;

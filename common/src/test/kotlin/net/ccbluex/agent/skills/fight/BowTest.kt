@@ -42,6 +42,7 @@ import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.entity.Player
+import net.minecraft.world.entity.ai.attributes.Attributes
 import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
@@ -50,6 +51,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.Random
 import kotlin.math.atan2
+import kotlin.math.tan
 import net.minecraft.world.entity.LivingEntity as McLivingEntity
 
 /**
@@ -279,5 +281,25 @@ class BowTest {
         duel.shootAt(duel.armorStand(TestWorld.feet(0, 1, 20)))
         assertTrue(duel.hits > 0)
         assertEquals(setOf(20), duel.draws.toSet())
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a giant is aimed at as high up its body`() {
+        fun aimedAt(scale: Double): Double {
+            val duel = Duel(seed = 1)
+            val giant = duel.level.player(TestWorld.feet(12, 1, 0))
+            checkNotNull(giant.getAttribute(Attributes.SCALE)).baseValue = scale
+            giant.refreshDimensions()
+            val target = giant.toAgent()
+            duel.fight.engage(target)
+            while (duel.drawnFor < 15) duel.tick(target)
+            val from = duel.body.player.eyePosition
+            return from.y - 11.5 * tan(Math.toRadians(duel.shooter.xRot.toDouble())) - target.position().y
+        }
+        val (person, giant) = listOf(1.0, 3.0).map(::aimedAt)
+        assertEquals(2.4, giant - person, 0.6)
     }
 }

@@ -70,7 +70,7 @@ pub struct Follower {
 impl Follower {
     pub fn new(route: Route, abilities: Arc<Abilities>, terrain: Arc<Terrain>) -> Self {
         Self {
-            track: Arc::new(Track::new(route, abilities.traits.ascent().max_rise())),
+            track: Arc::new(Track::new(route, abilities.traits.gait().max_rise())),
             abilities,
             terrain,
             progress: Progress::default(),
@@ -384,7 +384,7 @@ impl Follower {
         self.idle_ticks += 1;
         let patience = match course.track.steps.get(course.limit) {
             Some(step) if has_change => {
-                let cost = step.cost as f32 * player.destroy_slowdown();
+                let cost = step.cost as f32 * player.destroy_slowdown(&course.abilities.traits);
                 STUCK_TICKS * 2 + cost as u32 * 2
             }
             Some(step) if step.jump.is_some() => STUCK_TICKS * 2,

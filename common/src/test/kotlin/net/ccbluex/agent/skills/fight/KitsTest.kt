@@ -21,7 +21,6 @@ package net.ccbluex.agent.skills.fight
 
 import net.ccbluex.agent.skills.SkillLevel
 import net.ccbluex.agent.skills.TestInventories
-import net.ccbluex.agent.skills.isGoldenApple
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.entity.MobEffects
 import net.minecraft.world.item.DyeColor
@@ -107,17 +106,17 @@ class KitsTest {
         assertEquals(16, pot.filter { it.splashes(MobEffects.INSTANT_HEALTH) }.sumOf { it.count })
         assertTrue(pot.any { it.splashes(MobEffects.STRENGTH) })
         assertTrue(pot.any { it.splashes(MobEffects.SPEED) })
-        assertFalse(pot.any { it.isGoldenApple })
+        assertFalse(pot.any { it.isHealing })
 
         val smp = Kits.DIAMOND_SMP.items()
         assertTrue(smp.single { it.isBuildingBlock }.`is`(Items.OAK_PLANKS.toAgent()))
-        assertTrue(smp.any { it.isGoldenApple })
+        assertTrue(smp.any { it.isHealing })
 
         assertFalse(TestInventories.stack(Items.OBSIDIAN).isBuildingBlock, "obsidian is kept for crystals")
         assertFalse(TestInventories.stack(Items.SAND).isBuildingBlock, "sand falls")
         assertFalse(TestInventories.stack(Items.COBWEB).isBuildingBlock)
         assertTrue(TestInventories.stack(Items.WOOL.pick(DyeColor.WHITE)).isBuildingBlock)
-        assertTrue(TestInventories.stack(Items.ENCHANTED_GOLDEN_APPLE).isGoldenApple)
+        assertTrue(TestInventories.stack(Items.ENCHANTED_GOLDEN_APPLE).isHealing)
     }
 
     @Test

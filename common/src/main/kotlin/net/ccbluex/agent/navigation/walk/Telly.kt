@@ -91,6 +91,7 @@ internal class Telly(
      *
      * @agent claude-opus-5-5
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     fun tick(keys: MovementKeys, frameYRot: Float, steps: List<Step>, bridge: Bridge, xRot: Float): Movement {
         val geom = geometry(steps, bridge, xRot)
@@ -113,7 +114,7 @@ internal class Telly(
         val edge = Vec3.atCenterOf(pending).dot(geom.way) - HALF_BLOCK
         val isPassing = along > edge + PASSING
         val grounded = player.onGround()
-        val supported = grounded && Terrain.live(body.level).isSupported(player.position())
+        val supported = grounded && Terrain.live(body.level, player.motionTraits()).isSupported(player.position())
         return when {
             supported && isPassing -> {
                 keys.directionalInput = Input.EMPTY
@@ -139,13 +140,15 @@ internal class Telly(
         }
     }
 
+    /** @agent claude-opus-5-6 */
     private fun geometry(steps: List<Step>, bridge: Bridge, xRot: Float): Geometry {
         val first = steps[bridge.start]
         val way = Vec3.atLowerCornerOf(first.to.subtract(first.from))
         val end = steps[bridge.end - 1].feet
         val beyond = bridge.to.offset(way.x.toInt(), 0, way.z.toInt())
         val stopsAtEnd = bridge.turnAfter != 0 ||
-            steps.getOrNull(bridge.end) == null && !Terrain.live(body.level).isSupported(Vec3.atBottomCenterOf(beyond))
+            steps.getOrNull(bridge.end) == null &&
+            !Terrain.live(body.level, player.motionTraits()).isSupported(Vec3.atBottomCenterOf(beyond))
         return Geometry(
             bridge = bridge,
             way = way,

@@ -35,12 +35,14 @@ import net.minecraft.server.v1_8_R3.BlockCloth
 import net.minecraft.server.v1_8_R3.BlockCobbleWall
 import net.minecraft.server.v1_8_R3.BlockCocoa
 import net.minecraft.server.v1_8_R3.BlockCrops
+import net.minecraft.server.v1_8_R3.BlockDirt
 import net.minecraft.server.v1_8_R3.BlockDoor
 import net.minecraft.server.v1_8_R3.BlockFalling
 import net.minecraft.server.v1_8_R3.BlockFence
 import net.minecraft.server.v1_8_R3.BlockFenceGate
 import net.minecraft.server.v1_8_R3.BlockFire
 import net.minecraft.server.v1_8_R3.BlockGlass
+import net.minecraft.server.v1_8_R3.BlockGrass
 import net.minecraft.server.v1_8_R3.BlockLadder
 import net.minecraft.server.v1_8_R3.BlockLeaves
 import net.minecraft.server.v1_8_R3.BlockLever
@@ -176,14 +178,20 @@ internal object GameTypes {
     /**
      * @agent claude-opus-5-6
      */
-    private fun blockTags(block: McBlock): Set<TagKey<Block>> = buildSet {
-        if (block is BlockLogAbstract) addAll(listOf(BlockTags.LOGS, BlockTags.OVERWORLD_NATURAL_LOGS))
-        if (block is BlockWood) add(BlockTags.PLANKS)
-        if (block is BlockCloth) add(BlockTags.WOOL)
-        if (block is BlockLeaves) add(BlockTags.LEAVES)
-        if (block is BlockMinecartTrackAbstract) add(BlockTags.RAILS)
-        if (block is BlockGlass || block is BlockStainedGlass) add(BlockTags.IMPERMEABLE)
-        if (block is BlockLadder || block is BlockVine) add(BlockTags.CLIMBABLE)
+    private fun blockTags(block: McBlock): Set<TagKey<Block>> = when (block) {
+        is BlockLogAbstract -> setOf(BlockTags.LOGS, BlockTags.OVERWORLD_NATURAL_LOGS)
+        is BlockWood -> setOf(BlockTags.PLANKS)
+        is BlockCloth -> setOf(BlockTags.WOOL)
+        is BlockLeaves -> setOf(BlockTags.LEAVES)
+        is BlockMinecartTrackAbstract -> setOf(BlockTags.RAILS)
+        is BlockGlass, is BlockStainedGlass -> setOf(BlockTags.IMPERMEABLE)
+        is BlockLadder, is BlockVine -> setOf(BlockTags.CLIMBABLE)
+        is BlockFence -> setOf(BlockTags.FENCES)
+        is BlockCobbleWall -> setOf(BlockTags.WALLS)
+        is BlockGrass, is BlockDirt -> setOf(BlockTags.TURNS_INTO_FARMLAND)
+        is BlockSoil -> setOf(BlockTags.SUPPORTS_CROPS)
+        is BlockSlowSand -> setOf(BlockTags.SUPPORTS_NETHER_WART)
+        else -> emptySet()
     }
 
     /**

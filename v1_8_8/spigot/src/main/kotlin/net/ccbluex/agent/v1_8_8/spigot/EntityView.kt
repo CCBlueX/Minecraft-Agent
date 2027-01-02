@@ -45,7 +45,6 @@ import net.ccbluex.agent.world.entity.MobEffectInstance
 import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.entity.Pose
 import net.ccbluex.agent.world.item.ItemStack
-import net.minecraft.server.v1_8_R3.EnchantmentManager
 import net.minecraft.server.v1_8_R3.EntityFishingHook
 import net.minecraft.server.v1_8_R3.EntityHorse
 import net.minecraft.server.v1_8_R3.EntityHuman
@@ -207,7 +206,7 @@ internal open class LivingEntityView(override val handle: EntityLiving) : Entity
     override fun getAttributeValue(attribute: Attribute): Double = when (attribute) {
         Attributes.MOVEMENT_SPEED -> handle.getAttributeInstance(GenericAttributes.MOVEMENT_SPEED).value
         Attributes.ATTACK_DAMAGE -> handle.getAttributeInstance(GenericAttributes.ATTACK_DAMAGE)?.value ?: 1.0
-        ARMOR_ATTRIBUTE -> handle.br().toDouble()
+        Attributes.ARMOR -> handle.br().toDouble()
         Attributes.JUMP_STRENGTH -> motionTraits().jumpStrength.toDouble()
         Attributes.STEP_HEIGHT -> motionTraits().stepHeight.toDouble()
         Attributes.SAFE_FALL_DISTANCE -> motionTraits().safeFallDistance
@@ -215,9 +214,12 @@ internal open class LivingEntityView(override val handle: EntityLiving) : Entity
         Attributes.ENTITY_INTERACTION_RANGE -> maxAttackReach
         Attributes.ATTACK_SPEED -> UNLIMITED_ATTACK_SPEED
         Attributes.BLOCK_BREAK_SPEED -> 1.0
-        Attributes.SUBMERGED_MINING_SPEED -> if (EnchantmentManager.j(handle)) 1.0 else 0.2
+        Attributes.SUBMERGED_MINING_SPEED -> motionTraits().submergedMiningSpeed.toDouble()
         else -> 0.0
     }
+    /** @agent claude-opus-5-6 */
+    override fun getAttributeBaseValue(attribute: Attribute): Double =
+        if (attribute == Attributes.ATTACK_SPEED) Attributes.DEFAULT_ATTACK_SPEED else getAttributeValue(attribute)
     override val isFallFlying: Boolean get() = false
     override val isDeadOrDying: Boolean get() = handle.health <= 0f
     override val isSleeping: Boolean get() = handle.isSleeping
@@ -231,7 +233,6 @@ internal open class LivingEntityView(override val handle: EntityLiving) : Entity
 
     private companion object {
         val USED: Field = EntityHuman::class.java.getDeclaredField("g").apply { isAccessible = true }
-        val ARMOR_ATTRIBUTE = Attribute.of("armor")
         const val SNEAKING_SPEED = 0.3
         const val ATTACK_REACH = 3.0
         const val UNLIMITED_ATTACK_SPEED = 1024.0
@@ -283,7 +284,8 @@ internal class PlayerView(override val handle: EntityHuman) : LivingEntityView(h
     /**
      * @agent claude-opus-5-6
      */
-    override fun entityInteractionRange(): Double = if (isCreative) CREATIVE_ATTACK_REACH else SURVIVAL_ATTACK_REACH
+    override fun entityInteractionRange(): Double =
+        if (isCreative) CREATIVE_ATTACK_REACH else super<LivingEntityView>.maxAttackReach
     override val miningEfficiency: Double get() = 0.0
     override val isShiftKeyDown: Boolean get() = handle.isSneaking
     override val isCrouching: Boolean get() = handle.isSneaking
@@ -331,7 +333,6 @@ internal class PlayerView(override val handle: EntityHuman) : LivingEntityView(h
     private companion object {
         val JUMP_DELAY: Field = EntityLiving::class.java.getDeclaredField("bn").apply { isAccessible = true }
         const val ARMOR_SLOTS = 4
-        const val SURVIVAL_ATTACK_REACH = 3.0
         const val CREATIVE_ATTACK_REACH = 6.0
         const val SURVIVAL_REACH = 4.5
         const val CREATIVE_REACH = 5.0

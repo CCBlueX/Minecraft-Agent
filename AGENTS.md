@@ -66,12 +66,14 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
   the bed's cover and errands. `SkillLevel::place_pause` sets how fast they bridge, measured against people.
 - `NativeArcher` has the library aim for `Archer`; a host's own `Mixture` is asked through `PlayerActions`.
 - `native/azalea` plugs `agent` into azalea, pinned to a commit; `agent` never depends on it. `blocks` builds the
-  registry from azalea's tables, checked against `testdata/blocks.txt` of `BlockRecordsTest`; `body` is its
-  `skills::Body`. A dug block stays in the copied world until the server confirms it (`body/digging.rs`); only the
-  player tick sees it gone at once. `tests/body/packets.rs` checks without a server what a tick sends: the packets,
-  order and looks of the client. The server tests are `#[ignore]`d and need `MINECRAFT_SERVER=<vanilla server.jar>`;
-  `survival` and `flight` play a natural world (`SURVIVAL_SEED`), `TICK_RATE=100` runs `survival` and `building`
-  faster. `timer` runs all due ticks in one frame. `schematic` reads `.litematic` and `.schem`.
+  registry from azalea's tables, checked against `testdata/blocks.txt` of `BlockRecordsTest`, and another one where
+  the tags of a server differ; `world` reads dimension and clocks, `body::recipes` puts the recipe book of a server
+  over the game's recipes; `body` is its `skills::Body`. A dug block stays in the copied world until the server
+  confirms it (`body/digging.rs`); only the player tick sees it gone at once. `tests/body/packets.rs` checks without a
+  server what a tick sends: the packets, order and looks of the client. The server tests are `#[ignore]`d and need
+  `MINECRAFT_SERVER=<vanilla server.jar>`; `survival` and `flight` play a natural world (`SURVIVAL_SEED`),
+  `TICK_RATE=100` runs `survival` and `building` faster. `timer` runs all due ticks in one frame. `schematic` reads
+  `.litematic` and `.schem`.
 - `WalkSearch` in `common` runs the walking search of `native/agent/src/pathfinder` when the library is loaded and
   the level's snapshot is a `SharedSnapshot`; `Planning.kt` falls back to Kotlin's `RouteSearch`. A change to a walking
   move belongs in both: `native/agent/testdata/walk-*.txt` holds Kotlin's results, which Rust may never exceed.
@@ -243,6 +245,9 @@ without a usage file, and on an edited or deleted usage file.
 - No anticheat bypasses in this repo.
 - Game facts a skill needs, such as crops, animals, tags or menus, are neutral types in `world` (kinds, interfaces,
   tag ids) that the adapter fills; skills never test a game class.
+- A value the game supplies is never copied: it comes from the stack (`ItemStack`, `Components`), the player
+  (`MotionTraits`, attributes, effects), the level (`Environment`, tags) or the recipes of the host. A test gives it
+  another value than vanilla's.
 - The bot never clicks, digs or hits through blocks unless `Options.canClickThroughBlocks`: `NavigationContext` is the
   one place that checks (`BlockSight.pick`), so new block actions go through it.
 - Every change by an AI model adds its own file to `.agent-usage/`. Never edit an existing one.

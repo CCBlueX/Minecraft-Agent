@@ -18,11 +18,12 @@
  */
 
 use super::puppet::Theater;
-use crate::item::EquipmentSlot;
+use crate::item::{EquipmentSlot, ItemStack};
 use crate::math::BlockPos;
 use crate::simulation::{Motion, MotionTraits};
 use crate::skills::{Agent, Obstacle};
 use crate::testing::{AIR, STONE, WATER};
+use crate::tests::item::{altered, stack};
 use crate::world::Mechanics;
 use rstest::rstest;
 
@@ -53,10 +54,36 @@ fn a_player_flies_over_a_wall(
 }
 
 /// @agent claude-opus-5-6
+fn gliding_helmet() -> ItemStack {
+    altered("leather_helmet", |helmet| helmet.is_glider = true)
+}
+
+/// @agent claude-opus-5-6
 #[rstest]
-#[case(Some(12), BlockPos::new(20, 21, 12))]
-#[case(None, BlockPos::new(20, 20, 0))]
-fn a_glider_never_ends_under_water(#[case] island: Option<i32>, #[case] end: BlockPos) {
+#[case(
+    Some(12),
+    BlockPos::new(20, 21, 12),
+    stack("elytra", 1),
+    EquipmentSlot::Chest
+)]
+#[case(
+    None,
+    BlockPos::new(20, 20, 0),
+    stack("elytra", 1),
+    EquipmentSlot::Chest
+)]
+#[case(
+    Some(12),
+    BlockPos::new(20, 21, 12),
+    gliding_helmet(),
+    EquipmentSlot::Head
+)]
+fn a_glider_never_ends_under_water(
+    #[case] island: Option<i32>,
+    #[case] end: BlockPos,
+    #[case] glider: ItemStack,
+    #[case] slot: EquipmentSlot,
+) {
     let start = BlockPos::new(-20, 46, 0);
     let mut theater = Theater::new(start, |pos| {
         let is_island = island.is_some_and(|z| pos.z >= z) && pos.y <= 20;
@@ -73,7 +100,11 @@ fn a_glider_never_ends_under_water(#[case] island: Option<i32>, #[case] end: Blo
         ..MotionTraits::default()
     };
     theater.puppet(|puppet| puppet.motion = Motion::new(Mechanics::V26_4_1, traits));
-    theater.give(&[(EquipmentSlot::Chest.index(), "elytra", 1)]);
+    let armor = altered("iron_helmet", |armor| armor.slot = Some(slot));
+    theater.puppet(|puppet| {
+        puppet.set_slot(slot.index(), armor.clone());
+        puppet.set_slot(5, glider);
+    });
     let target = BlockPos::new(20, 15, 0);
     let fly = move |agent: Agent| async move { agent.fly_to(target).await };
     let run = theater.agent.start(fly);
@@ -90,6 +121,8 @@ fn a_glider_never_ends_under_water(#[case] island: Option<i32>, #[case] end: Blo
     for _ in 0..200 {
         theater.tick();
     }
+    let worn = theater.puppet(|puppet| puppet.inventory.get(slot.index()).clone());
+    assert_eq!(worn, armor);
     let player = theater.agent.player();
     assert!(!player.is_fall_flying);
     assert!(player.pos.y > 19.0, "{}", player.pos);

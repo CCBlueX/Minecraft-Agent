@@ -38,7 +38,6 @@ import net.ccbluex.agent.world.BlockHitResult
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.EndCrystal
 import net.ccbluex.agent.world.entity.Entity
-import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.entity.Player
@@ -170,7 +169,7 @@ internal class NativeFight(private val kotlin: BuiltInFight) : RuledFight, Playe
         val stacks = (0..Inventory.SLOT_OFFHAND).map(player.inventory::getItem)
         fun has(matches: (ItemStack) -> Boolean) = stacks.any(matches)
         return has { it.isSpear } || has { it.isOf(Items.TNT_MINECART) } && Skill.CART_BOMB in rules.skills ||
-            has { it.canGlideUsing(EquipmentSlot.CHEST) } && has { it.isOf(Items.FIREWORK_ROCKET) } &&
+            has { it.isGlider } && has { it.isOf(Items.FIREWORK_ROCKET) } &&
             Skill.ROCKET in rules.skills
     }
 

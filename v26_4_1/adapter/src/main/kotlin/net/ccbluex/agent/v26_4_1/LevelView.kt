@@ -43,10 +43,13 @@ import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.item.ItemStack
 import net.minecraft.core.SectionPos
+import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.Container
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.attribute.BedRule
 import net.minecraft.world.attribute.EnvironmentAttributes
+import net.minecraft.world.attribute.EnvironmentAttributes.SKY_LIGHT_LEVEL
+import net.minecraft.world.clock.ClockInstance
 import net.minecraft.world.item.BlockItem
 import net.minecraft.world.item.context.BlockPlaceContext
 import net.minecraft.world.level.BlockGetter
@@ -57,7 +60,9 @@ import net.minecraft.world.level.block.entity.SignTextSlot
 import net.minecraft.world.level.border.BorderStatus
 import net.minecraft.world.level.chunk.LevelChunkSection
 import net.minecraft.world.level.dimension.BuiltinDimensionTypes
+import net.minecraft.world.level.gamerules.GameRules
 import net.minecraft.world.phys.shapes.CollisionContext
+import net.minecraft.world.timeline.Timeline
 import java.util.concurrent.ConcurrentMap
 import net.minecraft.core.Direction as McDirection
 import net.minecraft.world.item.ItemStack as McItemStack
@@ -172,6 +177,44 @@ internal class LevelView(val handle: McLevel) : Level, GameBlocks, SharedLevel {
     override val isBrightOutside: Boolean get() = handle.isBrightOutside
 
     override val dayTime: Long get() = handle.defaultClockTime
+
+    /**
+     * The rules the clocks of this level follow, those of another one where a server keeps one clock for all.
+     */
+    private val ServerLevel.clockRules: GameRules
+        get() = if (clockManager() === server.clockManager()) server.globalGameRules else gameRules
+
+    /**
+     * The timeline the light of the sky follows; null where it never changes.
+     */
+    private val day: Timeline?
+        get() {
+            val type = handle.dimensionType()
+            if (type.hasFixedTime()) return null
+            return type.timelines().firstOrNull { SKY_LIGHT_LEVEL in it.value().attributes() }?.value()
+        }
+
+    override val isEvening: Boolean
+        get() {
+            val day = day
+            if (day == null || isDarkOutside) return false
+            val now = handle.clockManager().getInstance(day.clock())
+            val later = object : ClockInstance by now {
+                override fun totalTicks(): Long = now.totalTicks() + day.periodTicks().orElse(0) / 16
+            }
+            val brightest = handle.dimensionType().attributes()
+                .applyModifier(SKY_LIGHT_LEVEL, SKY_LIGHT_LEVEL.defaultValue())
+            return 15 - day.createTrackSampler(SKY_LIGHT_LEVEL) { later }.applyTimeBased(brightest, 0) >= 4
+        }
+
+    override val dayTicks: Int
+        get() {
+            val day = day ?: return 0
+            val clock = handle.clockManager().getInstance(day.clock())
+            val isRunning = !clock.isPaused && clock.rate() > 0f &&
+                (handle as? ServerLevel)?.clockRules?.get(GameRules.ADVANCE_TIME) != false
+            return if (isRunning) (day.periodTicks().orElse(0) / clock.rate()).toInt() else 0
+        }
 
     override fun getBlockCollisions(entity: Entity?, box: AABB): Iterable<VoxelShape> =
         handle.getBlockCollisions(entity?.toMinecraft(), box.toMinecraft()).map { it.toAgent() }

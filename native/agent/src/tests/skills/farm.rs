@@ -23,14 +23,14 @@ use crate::pathfinder::route::Cuboid;
 use crate::skills::{Farm, Work, next_work};
 use crate::tests::item::{catalog_with, item, stack};
 use crate::world::{
-    Block, BlockFlag, BlockFlags, BlockState, CELLS, Fluid, FluidState, Mechanics, Palette, Region,
-    Registry, VoxelShape, World,
+    Block, BlockFlag, BlockFlags, BlockKind, BlockKinds, BlockState, CELLS, Fluid, FluidState,
+    Mechanics, Palette, Region, Registry, VoxelShape, World,
 };
 use rstest::rstest;
 use rustc_hash::FxHashSet;
 use std::sync::Arc;
 
-const BLOCKS: [&str; 6] = ["air", "dirt", "farmland", "water", "wheat", "melon"];
+const BLOCKS: [&str; 6] = ["air", "loam", "furrow", "water", "wheat", "melon"];
 const AIR: u16 = 0;
 const DIRT: u16 = 1;
 const FARMLAND: u16 = 2;
@@ -77,7 +77,13 @@ fn field_of(cells: &[(BlockPos, u16)]) -> Region {
         },
     ];
     let shapes = vec![VoxelShape::empty(), VoxelShape::block()];
-    let blocks = vec![Block::default(); BLOCKS.len()];
+    let block = |kinds: &[BlockKind]| Block {
+        kinds: BlockKinds::of(kinds),
+        ..Block::default()
+    };
+    let mut blocks = vec![Block::default(); BLOCKS.len()];
+    blocks[usize::from(DIRT)] = block(&[BlockKind::TurnsIntoFarmland]);
+    blocks[usize::from(FARMLAND)] = block(&[BlockKind::SupportsCrops]);
     let registry = Registry::new(Mechanics::V26_4_1, blocks, states, shapes);
     let mut world = World::new(Arc::new(registry.expect("a registry")), 0, 16);
     let empty = Palette::Cells(Box::new([AIR; CELLS]));

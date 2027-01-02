@@ -19,10 +19,9 @@
 
 use super::Sample;
 use crate::math::DVec3;
-use crate::simulation::Ascent;
+use crate::simulation::Gait;
 
 const AIR_DRAG: f64 = 0.91f32 as f64;
-const VERTICAL_DRAG: f64 = 0.98f32 as f64;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug)]
@@ -63,8 +62,12 @@ pub(crate) fn drag(on_ground: bool) -> f64 {
 }
 
 /// @agent claude-opus-5-6
-pub(crate) fn push(on_ground: bool) -> f64 {
-    if on_ground { 0.1274 } else { 0.0255 }
+pub(crate) fn push(on_ground: bool, gait: &Gait) -> f64 {
+    if on_ground {
+        0.1274 * gait.pace()
+    } else {
+        0.0255
+    }
 }
 
 /// @agent claude-opus-5-6
@@ -74,29 +77,29 @@ fn is_rounded(pos: DVec3) -> bool {
 
 /// From LiquidBounce: [AutoBowMotionVelocity.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionVelocity.kt#L27-L221)
 /// @agent claude-opus-5-6
-fn after_jump(ascent: &Ascent, rise: f64, ticks: i64) -> f64 {
-    let (power, share) = (ascent.jump_power, ascent.jump_share());
-    let after_one = ascent.after(power);
-    let after_two = ascent.after(after_one);
+fn after_jump(gait: &Gait, rise: f64, ticks: i64) -> f64 {
+    let (power, share) = (gait.jump_power, gait.jump_share());
+    let after_one = gait.after(power);
+    let after_two = gait.after(after_one);
     match ticks {
-        1 => ascent.after(rise),
+        1 => gait.after(rise),
         2 if (rise - power).abs() < (rise - power - after_one).abs() => after_one,
         2 => after_two,
         3 if rise < 0.58 * share => after_one,
         3 if rise < 0.88 * share => after_two,
-        3 => ascent.after(after_two),
+        3 => gait.after(after_two),
         _ => rise / ticks as f64,
     }
 }
 
 /// From LiquidBounce: [AutoBowMotionVelocity.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionVelocity.kt#L27-L221)
 /// @agent claude-opus-5-6
-fn after_fall(ascent: &Ascent, rise: f64, ticks: i64) -> f64 {
-    let (gravity, drag) = match ascent.levitation {
-        Some(amplifier) => (-0.0125 * f64::from(amplifier + 1), 0.8 * VERTICAL_DRAG),
-        None => (ascent.gravity.at(rise), VERTICAL_DRAG),
+fn after_fall(gait: &Gait, rise: f64, ticks: i64) -> f64 {
+    let (gravity, drag) = match gait.levitation {
+        Some(amplifier) => (-0.0125 * f64::from(amplifier + 1), 0.8 * gait.drag),
+        None => (gait.gravity.at(rise), gait.drag),
     };
-    let after = |speed: f64| ascent.after(speed);
+    let after = |speed: f64| gait.after(speed);
     match ticks {
         1 => after(rise),
         2 => after(after((rise + gravity * drag) / (1.0 + drag))),
@@ -166,7 +169,7 @@ impl Momentum {
             steps.on_ground = from.on_ground && (tick == 0 || to.on_ground);
             steps.kept *= drag;
             steps.carried += steps.kept;
-            steps.gained = steps.gained * drag + push(steps.on_ground);
+            steps.gained = steps.gained * drag + push(steps.on_ground, &to.gait);
             steps.pushed += steps.gained;
         }
         steps
@@ -182,7 +185,7 @@ impl Momentum {
             let mut risen = 0.0;
             for _ in 0..ticks {
                 risen += velocity;
-                velocity = to.ascent.after(velocity);
+                velocity = to.gait.after(velocity);
             }
             let flat = self.delta * steps.carried + self.keys * steps.pushed;
             let expected = flat.with_y(if is_in_air { risen } else { way.y });
@@ -208,13 +211,13 @@ impl Momentum {
     }
 
     fn fall_after(&self, rise: f64, ticks: i64, to: &Sample) -> f64 {
-        let ascent = &to.ascent;
+        let gait = &to.gait;
         match rise {
             _ if to.on_ground && rise.abs() < 0.04 => 0.0,
-            _ if self.rise <= 0.04 && rise > 0.22 * ascent.jump_share() => {
-                after_jump(ascent, rise, ticks)
+            _ if self.rise <= 0.04 && rise > 0.22 * gait.jump_share() => {
+                after_jump(gait, rise, ticks)
             }
-            _ => after_fall(ascent, rise, ticks),
+            _ => after_fall(gait, rise, ticks),
         }
     }
 }

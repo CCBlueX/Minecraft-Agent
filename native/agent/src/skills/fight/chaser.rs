@@ -21,6 +21,7 @@ use super::scene::Scene;
 use crate::math::DVec3;
 use crate::simulation::{Input, Player};
 use crate::skills::AttackReach;
+use crate::skills::fight::Foe;
 use smallvec::SmallVec;
 
 /// @agent claude-opus-5-6
@@ -30,13 +31,14 @@ struct Chaser {
     motion: DVec3,
     hurt_time: u32,
     reach: AttackReach,
+    push: f64,
 }
 
 impl Chaser {
     fn follow(&mut self, way: DVec3, distance: f64) {
         self.motion = match self.hurt_time > 4 {
             true => self.motion * 0.91 + way * 0.026,
-            false => self.motion * 0.546 + way * 0.127,
+            false => self.motion * 0.546 + way * self.push,
         };
         self.motion.y = 0.0;
         self.hurt_time = self.hurt_time.saturating_sub(1);
@@ -52,11 +54,19 @@ pub(super) fn play(scene: &Scene, input: Input) -> (Player, f64) {
     let mut soon = player;
     let mut chasers: SmallVec<[Chaser; 9]> = scene
         .opponents()
-        .map(|other| Chaser {
-            pos: other.pos,
-            motion: other.motion,
-            hurt_time: u32::from(other.hurt_time),
-            reach: other.reach,
+        .map(|other| {
+            let push = if other.foe == Foe::Player {
+                0.127
+            } else {
+                0.098
+            };
+            Chaser {
+                pos: other.pos,
+                motion: other.motion,
+                hurt_time: u32::from(other.hurt_time),
+                reach: other.reach,
+                push: push * other.pace,
+            }
         })
         .collect();
     let is_alone = chasers.len() == 1;

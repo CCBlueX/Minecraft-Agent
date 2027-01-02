@@ -91,11 +91,7 @@ impl Targets {
                 && entity.pos.distance(pos) <= rules.range
                 && rules.is_inside(entity.pos)
                 && is_opponent(entity)
-                && has_line_of_sight(
-                    region,
-                    eye,
-                    entity.pos + DVec3::Y * (entity.bounds.size().y * 0.9),
-                )
+                && has_line_of_sight(region, eye, entity.eye())
         });
         let nearest = near.min_by(|one, other| distance(one).total_cmp(&distance(other)));
         let kept = current

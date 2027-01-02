@@ -28,9 +28,11 @@ import net.ccbluex.agent.skills.games.RoundSenses
 import net.ccbluex.agent.skills.games.RoundState
 import net.ccbluex.agent.skills.games.playerNamed
 import net.ccbluex.agent.skills.games.testAgent
+import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.entity.Entity
 import net.minecraft.world.entity.ai.attributes.Attributes
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 
@@ -80,5 +82,19 @@ class OutnumberedTest {
     fun `retreats below three fifths of its health until it has four fifths`() {
         check(20.0, steady = 12f, low = 11.5f, tired = 15.5f, healed = 16f)
         check(40.0, steady = 24f, low = 23.5f, tired = 31.5f, healed = 32f)
+    }
+
+    @Test
+    fun `runs only where its own body fits`() {
+        fun retreat(scale: Double): Vec3? {
+            val level = TestLevel(TestWorld.flat().fill(-20, 4, -20, 20, 4, 20))
+            val player = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5))
+            checkNotNull(player.getAttribute(Attributes.SCALE)).baseValue = scale
+            player.refreshDimensions()
+            val foes = listOf(level.playerNamed("Foe1", Vec3(4.5, 1.0, 0.5)).toAgent())
+            return Outnumbered(Targets(senses)).retreatPoint(testAgent(FakeAgentBody(player)), foes)
+        }
+        assertEquals(-7.5, retreat(1.0)?.x)
+        assertNull(retreat(2.0))
     }
 }

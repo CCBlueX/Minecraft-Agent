@@ -35,16 +35,20 @@ internal class Rollout(val ground: Ground, val kinematics: Kinematics, private v
     var x = kinematics.pos.x
     var y = kinematics.pos.y
     var z = kinematics.pos.z
+    val traits: MotionTraits = kinematics.sample.traits
     var vx = kinematics.momentum.delta.x
     var vy = kinematics.momentum.delta.y
     var vz = kinematics.momentum.delta.z
-    var keys = if (kinematics.isBridging) kinematics.average.scale(1.0 / PACE) else kinematics.momentum.keys
+    var keys = if (kinematics.isBridging) {
+        kinematics.average.scale(1.0 / (Momentum.push(true, traits) / (1.0 - Momentum.drag(true))))
+    } else {
+        kinematics.momentum.keys
+    }
     var onGround = kinematics.sample.onGround
     private var look = kinematics.look
-    private val drive = minOf(1.0, kinematics.speed / 0.2)
+    private val drive = minOf(1.0, kinematics.speed / (0.2 * traits.pace))
     private var wasOnGround = kinematics.momentum.wasOnGround
 
-    val traits: MotionTraits get() = kinematics.sample.traits
     val speed: Double get() = hypot(vx, vz)
 
     fun run(): Trajectory {
@@ -103,7 +107,7 @@ internal class Rollout(val ground: Ground, val kinematics: Kinematics, private v
             keys = mode.keysAfter(keys, look.scale(drive))
         }
         val drag = Momentum.drag(wasOnGround)
-        val push = Momentum.push(onGround)
+        val push = Momentum.push(onGround, traits)
         vx = vx * drag + keys.x * push
         vz = vz * drag + keys.z * push
         wasOnGround = onGround
@@ -156,12 +160,5 @@ internal class Rollout(val ground: Ground, val kinematics: Kinematics, private v
     fun brake(share: Double) {
         vx *= share
         vz *= share
-    }
-
-    private companion object {
-        /**
-         * How far who holds the keys all the time gets on the ground in a tick.
-         */
-        val PACE = Momentum.push(true) / (1.0 - Momentum.drag(true))
     }
 }

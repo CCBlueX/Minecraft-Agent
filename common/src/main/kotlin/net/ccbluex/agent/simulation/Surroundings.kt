@@ -20,6 +20,7 @@ package net.ccbluex.agent.simulation
 
 import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockKind
+import net.ccbluex.agent.world.block.BlockTags
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.block.Shapes.EPSILON
 import kotlin.math.abs
@@ -332,6 +333,6 @@ internal class Surroundings private constructor(
 
         private fun isPlain(block: Block) = block.friction == Block.DEFAULT_FRICTION && block.speedFactor == 1f &&
             block.jumpFactor == 1f && block.bounceRestitution == 0f && block.fallDistanceReduction == 0f &&
-            block !== Blocks.MAGMA_BLOCK && !isClimbableBlock(block) && !block.`is`(BlockKind.TRAPDOOR)
+            block !== Blocks.MAGMA_BLOCK && !block.`is`(BlockTags.CLIMBABLE) && !block.`is`(BlockKind.TRAPDOOR)
     }
 }

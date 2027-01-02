@@ -18,16 +18,16 @@
  */
 
 use super::AttributeValues;
-use crate::body::Hands;
 use crate::body::stacks::component;
+use crate::body::{Hands, can_glide_using};
 use azalea::entity::inventory::Inventory;
 use azalea::entity::{ActiveEffects, PlayerAbilities};
 use azalea::local_player::Hunger;
-use azalea::registry::builtin::{Attribute, ItemKind, MobEffect};
+use azalea::registry::builtin::{Attribute, EntityKind, ItemKind, MobEffect};
+use azalea::registry::holder::tags::TagContents;
 use azalea::registry::item::ItemStack;
-use azalea::registry::item::components::{
-    Damage, EquipmentSlot, Glider, MaxDamage, Unbreakable, UseEffects,
-};
+use azalea::registry::item::components::{EquipmentSlot, UseEffects};
+use azalea::registry::tags::entities as tags;
 use minecraft_agent::simulation::{ItemUse, MotionTraits};
 
 /// @agent claude-opus-5-6
@@ -43,17 +43,6 @@ fn item_use(used: &ItemStack) -> ItemUse {
         speed: effects.speed_multiplier,
         can_sprint: effects.can_sprint,
     })
-}
-
-/// @agent claude-opus-5-6
-fn can_glide(chest: &ItemStack) -> bool {
-    let most = component::<MaxDamage>(chest);
-    let damage = component::<Damage>(chest);
-    let is_worn = most.zip(damage).is_some_and(|(most, damage)| {
-        let is_unbreakable = component::<Unbreakable>(chest).is_some();
-        damage.amount >= most.amount - 1 && !is_unbreakable
-    });
-    component::<Glider>(chest).is_some() && !is_worn
 }
 
 impl AttributeValues {
@@ -80,6 +69,11 @@ impl AttributeValues {
             movement_efficiency: float(Attribute::MovementEfficiency, vanilla.movement_efficiency),
             bounciness: double(Attribute::Bounciness, vanilla.bounciness),
             scale: float(Attribute::Scale, vanilla.scale),
+            submerged_mining_speed: float(
+                Attribute::SubmergedMiningSpeed,
+                vanilla.submerged_mining_speed,
+            ),
+            air_per_tick: 1.0 / (float(Attribute::OxygenBonus, 0.0) + 1.0),
             ..vanilla
         }
         .with_speed(double(Attribute::MovementSpeed, 0.1f32.into()))
@@ -94,10 +88,21 @@ pub(super) fn traits(
     hunger: &Hunger,
     abilities: &PlayerAbilities,
     hands: &Hands,
+    sent: &TagContents,
 ) -> MotionTraits {
     let has = |effect: MobEffect| effects.get(effect).is_some();
     let boots = inventory.get_equipment(EquipmentSlot::Feet);
-    let chest = inventory.get_equipment(EquipmentSlot::Chest);
+    let walks_on_snow = sent[tags::POWDER_SNOW_WALKABLE_MOBS].contains(&EntityKind::Player);
+    let can_glide = |slot: &EquipmentSlot| {
+        let worn = inventory.get_equipment(*slot);
+        worn.is_some_and(|worn| can_glide_using(worn, *slot))
+    };
+    let breathes = abilities.invulnerable
+        || sent[tags::CAN_BREATHE_UNDER_WATER].contains(&EntityKind::Player)
+        || has(MobEffect::WaterBreathing)
+        || has(MobEffect::ConduitPower)
+        || has(MobEffect::BreathOfTheNautilus);
+    let own = attributes.traits();
     let has_energy = hunger.is_enough_to_sprint() || abilities.can_fly;
     MotionTraits {
         jump_boost: effects
@@ -107,12 +112,14 @@ pub(super) fn traits(
         has_slow_falling: has(MobEffect::SlowFalling),
         has_dolphins_grace: has(MobEffect::DolphinsGrace),
         has_weaving: has(MobEffect::Weaving),
-        walks_on_powder_snow: boots.is_some_and(|boots| boots.kind() == ItemKind::LeatherBoots),
+        walks_on_powder_snow: walks_on_snow
+            || boots.is_some_and(|boots| boots.kind() == ItemKind::LeatherBoots),
         can_fly: abilities.can_fly,
-        can_glide: chest.is_some_and(can_glide),
+        can_glide: EquipmentSlot::values().iter().any(can_glide),
+        air_per_tick: if breathes { 0.0 } else { own.air_per_tick },
         flying_speed: abilities.flying_speed,
         can_sprint: has_energy && !has(MobEffect::Blindness),
         item_use: hands.used().map(item_use),
-        ..attributes.traits()
+        ..own
     }
 }

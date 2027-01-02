@@ -167,13 +167,13 @@ impl Crystal {
         }
         let target = scene.target;
         if self.is_wary && target.is_blocking && faces(&target, pos) {
-            if scene.hold_shield_breaker() {
+            if target.can_be_stunned && scene.hold_shield_breaker() {
                 self.is_breaking_shield = true;
                 if scene.can_strike(&target) {
                     scene.strike(target.id);
                 }
             }
-            scene.look_at(target.eye(), Pace::Flick);
+            scene.look_at(target.eye, Pace::Flick);
             return true;
         }
         if !scene.is_aimed(aim, 12.0) {
@@ -193,7 +193,7 @@ impl Technique for Crystal {
     }
 
     fn can_use(&mut self, scene: &mut Scene) -> bool {
-        let is_safe = scene.off_hand() == ItemKind::Totem || scene.life() > 10.0;
+        let is_safe = scene.holds_totem() || scene.life() > 10.0;
         if !is_safe || scene.target.distance > 5.5 {
             return false;
         }
@@ -335,9 +335,8 @@ impl Technique for Anchor {
             return false;
         }
         let (target, life) = (scene.target, scene.life());
-        let is_safe = life > 10.0 || scene.off_hand() == ItemKind::Totem && life > 5.0;
-        let is_finishing =
-            scene.has_blade() && target.off_hand != ItemKind::Totem && target.life <= 8.0;
+        let is_safe = life > 10.0 || scene.holds_totem() && life > 5.0;
+        let is_finishing = scene.has_blade() && !target.has_totem && target.life <= 8.0;
         let is_ready =
             target.distance < 3.2 && target.hurt_time == 0 && scene.body.attack_strength() >= 0.65;
         if is_finishing || is_ready || life <= 5.0 {

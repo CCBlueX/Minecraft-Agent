@@ -96,7 +96,7 @@ internal class Momentum(
             onGround = from.onGround && (tick == 0 || to.onGround)
             kept *= drag
             carried += kept
-            gained = gained * drag + push(onGround)
+            gained = gained * drag + push(onGround, to.traits)
             pushed += gained
         }
         return Steps(kept, carried, gained, pushed, onGround)
@@ -147,7 +147,10 @@ internal class Momentum(
 
         fun drag(onGround: Boolean): Double = if (onGround) AIR_DRAG * PlayerMotion.PLAIN_FRICTION else AIR_DRAG
 
-        fun push(onGround: Boolean): Double = if (onGround) 0.1274 else 0.0255
+        /**
+         * @agent claude-opus-5-6
+         */
+        fun push(onGround: Boolean, traits: MotionTraits): Double = if (onGround) 0.1274 * traits.pace else 0.0255
 
         private fun isRounded(pos: Vec3) = isRounded(pos.x * 32.0) && isRounded(pos.z * 32.0)
 

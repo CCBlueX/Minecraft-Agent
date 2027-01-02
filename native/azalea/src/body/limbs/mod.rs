@@ -24,7 +24,7 @@ use super::bot::BotItem;
 use super::digging::{DestroySpeed, Digging, Dug, show};
 use super::hands::Hands;
 use super::packets::{Cooldowns, send};
-use super::stacks::{self, attack_reach, component};
+use super::stacks::{self, Context, attack_reach, component};
 use super::tools;
 use crate::blocks::registry;
 use crate::vec::{azalea_direction, azalea_pos, vec3};
@@ -83,6 +83,7 @@ pub(crate) struct Limbs {
     digging: Digging,
     destroy_speed: DestroySpeed,
     recipes: Arc<Recipes>,
+    context: Context,
     is_creative: bool,
     deaths: u32,
     dead_ticks: u8,
@@ -133,6 +134,7 @@ impl Default for Limbs {
             digging: Digging::default(),
             destroy_speed: DestroySpeed::default(),
             recipes: Arc::default(),
+            context: Context::default(),
             is_creative: false,
             deaths: 0,
             dead_ticks: 0,
@@ -177,8 +179,11 @@ pub(super) fn effects(effects: &ActiveEffects) -> Vec<Effect> {
 
 impl Limbs {
     pub fn begin(&mut self, bot: &mut BotItem) {
+        let context = Context::new(bot.enchantments, bot.blocks, Some(&*bot.attributes));
+        let is_same = self.context.is_same(&context);
+        self.context = context;
         let changed = bot.inventory.last_changed();
-        if self.orders.changes_inventory || self.inventory_tick != Some(changed) {
+        if self.orders.changes_inventory || !is_same || self.inventory_tick != Some(changed) {
             self.inventory = bot.inventory.clone();
             self.inventory_tick = Some(changed);
             self.show_inventory();
@@ -224,7 +229,8 @@ impl Limbs {
             last_hurt_by: bot.looks.and_then(|looks| looks.hurt_by),
         };
         let held = self.inventory.held_item();
-        self.destroy_speed = DestroySpeed::new(attributes, active, held, &self.player, bot.blocks);
+        self.destroy_speed =
+            DestroySpeed::new(attributes, active, held, &self.player, &self.context);
         self.recipes.clone_from(&bot.recipe_book.recipes);
         self.is_sneaking = bot.movement.trying_to_crouch;
         let range = component(self.inventory.held_item());
@@ -287,8 +293,8 @@ impl Limbs {
     }
 
     fn show_inventory(&mut self) {
-        self.menu = stacks::menu(&self.inventory);
-        self.items = stacks::slots(&self.inventory, &self.menu);
+        self.menu = stacks::menu(&self.inventory, &self.context);
+        self.items = stacks::slots(&self.inventory, &self.menu, &self.context);
     }
 
     fn send<P>(&mut self, packet: impl Packet<P>)

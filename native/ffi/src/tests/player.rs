@@ -77,13 +77,13 @@ fn keeps_the_layout_hosts_write() {
     assert_eq!(size_of::<Block>(), 32);
     assert_eq!(size_of::<BlockState>(), 20);
     assert_eq!(size_of::<Input>(), 16);
-    assert_eq!(size_of::<MotionTraits>(), 96);
+    assert_eq!(size_of::<MotionTraits>(), 104);
     assert_eq!(size_of::<Player>(), 96);
     assert_eq!(offset_of!(Block, friction), 8);
     assert_eq!(offset_of!(BlockState, block), 4);
     assert_eq!(offset_of!(BlockState, fluid), 14);
     assert_eq!(offset_of!(MotionTraits, walking_speed), 32);
-    assert_eq!(offset_of!(MotionTraits, has_levitation), 84);
+    assert_eq!(offset_of!(MotionTraits, has_levitation), 92);
     assert_eq!(offset_of!(Player, support), 56);
     assert_eq!(offset_of!(Player, has_support), 76);
 }

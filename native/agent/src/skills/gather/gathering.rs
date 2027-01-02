@@ -23,7 +23,7 @@ use crate::math::{BlockPos, Direction, IVec3};
 use crate::skills::obstacle::Obstacle;
 use crate::skills::{Agent, Scan, is_dry, is_exposed};
 use crate::tick::within;
-use crate::world::{BlockState, Region};
+use crate::world::{BlockKind, Region};
 use rustc_hash::FxHashSet;
 
 const MAX_FAILURES: u32 = 24;
@@ -40,8 +40,14 @@ impl Agent {
         allows: impl Fn(BlockPos) -> bool + Send + Sync,
     ) -> Result<(), Obstacle> {
         let catalog = self.catalog();
-        let drops = resource.drops(&catalog);
-        let blocks = catalog.blocks(|name| resource.is_block(name));
+        let (drops, blocks) = {
+            let terrain = self.terrain();
+            let registry = terrain.region().registry();
+            (
+                resource.drops(&catalog, registry),
+                resource.blocks(&catalog, registry),
+            )
+        };
         let state = self.state_of(resource);
         let wanted = self.read(|body| body.inventory().count(&drops)) + count;
         let mut skipped = FxHashSet::default();
@@ -82,9 +88,10 @@ impl Agent {
     }
 
     pub(in crate::skills) fn state_of(&self, resource: Resource) -> Option<u16> {
-        let blocks = self.catalog().blocks(|name| resource.is_block(name));
         let terrain = self.terrain();
-        let mut states = terrain.region().registry().states().iter();
+        let registry = terrain.region().registry();
+        let blocks = resource.blocks(&self.catalog(), registry);
+        let mut states = registry.states().iter();
         let state = states.position(|state| blocks.get(usize::from(state.block)) == Some(&true));
         state.map(|state| state as u16)
     }
@@ -123,7 +130,7 @@ impl Agent {
         allows: &impl Fn(BlockPos) -> bool,
     ) -> Option<BlockPos> {
         let terrain = self.terrain();
-        let (region, catalog) = (terrain.region(), self.catalog());
+        let region = terrain.region();
         let (radius, depth) = match resource {
             Resource::Stone => (8, 4),
             Resource::Logs | Resource::Grass => (48, 16),
@@ -136,14 +143,13 @@ impl Agent {
             depth,
         };
         scan.nearest(region, blocks, |pos| {
-            let is_tree = || is_tree(region, *pos, |state| catalog.block_name(state));
             let is_kept = skipped.contains(pos) || *pos == center - IVec3::Y;
             !is_kept
                 && allows(*pos)
                 && terrain.can_break(*pos)
                 && is_exposed(region, *pos)
                 && match resource {
-                    Resource::Logs => is_tree(),
+                    Resource::Logs => is_tree(region, *pos),
                     Resource::Grass | Resource::Sand => true,
                     _ => is_dry(region, *pos, 1),
                 }
@@ -152,17 +158,15 @@ impl Agent {
 }
 
 /// @agent claude-opus-5-6
-fn is_tree<'a>(region: &Region, pos: BlockPos, name_of: impl Fn(&BlockState) -> &'a str) -> bool {
-    let is_log = |pos: &BlockPos| Resource::Logs.is_block(name_of(region.block_state(*pos)));
-    let trunk = (0..24).map(|up| pos + IVec3::Y * up).take_while(is_log);
+fn is_tree(region: &Region, pos: BlockPos) -> bool {
+    let is = |pos: BlockPos, kind| region.block(pos).kinds.contains(kind);
+    let trunk = (0..24).map(|up| pos + IVec3::Y * up);
+    let trunk = trunk.take_while(|pos| is(*pos, BlockKind::NaturalLog));
     let Some(top) = trunk.last() else {
         return false;
     };
     let around = (-2..=2).flat_map(|x| (-2..=2).map(move |z| IVec3::new(x, 0, z)));
     around
         .flat_map(|step| [top + step, top + step + IVec3::Y])
-        .any(|pos| {
-            let name = name_of(region.block_state(pos));
-            name.ends_with("_leaves") || name.ends_with("wart_block")
-        })
+        .any(|pos| is(pos, BlockKind::Leaves))
 }

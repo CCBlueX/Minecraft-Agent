@@ -130,7 +130,7 @@ internal class NativeWalk(private val context: NavigationContext, private val ha
         this.follower = follower
         if (last == null || !wasWalking || index != from) follower.skipTo(from)
         (player as SharedPlayer).copyTo(moved.player)
-        if (!wasWalking || moved.surprises > 0 || ticks % 20 == 0) player.motionTraits().write(moved.traits)
+        player.motionTraits().write(moved.traits)
         val pace = (body.turning ?: Turning.linear(Turning.CALM_TURN)).walkingPace()
         val reach = player.blockInteractionRange()
         moved.setView(body.movementYRot, body.sentRotation.xRot, pace, body.viewStep, context.gaze.yRot, reach)

@@ -27,8 +27,8 @@ use azalea::core::identifier::Identifier;
 use azalea::protocol::packets::game::c_game_event::EventType;
 use azalea::protocol::packets::game::c_set_time::ClockState;
 use azalea::protocol::packets::game::{
-    ClientboundGameEvent, ClientboundGamePacket, ClientboundRespawn, ClientboundSetTime,
-    ClientboundUpdateTags,
+    ClientboundGameEvent, ClientboundGamePacket, ClientboundInitializeBorder, ClientboundRespawn,
+    ClientboundSetBorderSize, ClientboundSetTime, ClientboundUpdateTags,
 };
 use azalea::registry::Registry;
 use azalea::registry::builtin;
@@ -96,13 +96,14 @@ fn sky(ticks: u64, rain: f32, thunder: f32) -> Sky {
 
 /// @agent claude-opus-5-6
 #[rstest]
-#[case(DimensionKind::Overworld, false, [true, false, false])]
-#[case(DimensionKind::TheNether, true, [false, true, true])]
-#[case(DimensionKind::TheEnd, false, [false, false, false])]
+#[case(DimensionKind::Overworld, false, [true, false, false], 24_000)]
+#[case(DimensionKind::TheNether, true, [false, true, true], 0)]
+#[case(DimensionKind::TheEnd, false, [false, false, false], 0)]
 fn the_games_own_dimensions_need_no_attributes(
     #[case] kind: DimensionKind,
     #[case] has_fast_lava: bool,
     #[case] expected: [bool; 3],
+    #[case] day_ticks: u32,
 ) {
     let [can_sleep, respawn_anchor_works, water_evaporates] = expected;
     let dimension = dimension(&kind, None, &registries());
@@ -112,6 +113,7 @@ fn the_games_own_dimensions_need_no_attributes(
         can_sleep,
         respawn_anchor_works,
         water_evaporates,
+        day_ticks,
     };
     assert_eq!(
         dimension.environment(&sky(6000, 0.0, 0.0), || None),
@@ -396,4 +398,70 @@ fn a_bot_knows_the_dimension_it_is_in() {
     let nether = environment(&mut play);
     assert!(nether.respawn_anchor_works && !nether.can_sleep);
     assert!(!nether.water_evaporates);
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case(1.0, 24_000)]
+#[case(2.0, 12_000)]
+#[case(0.0, 0)]
+fn a_day_is_as_long_as_its_clock_says(#[case] rate: f32, #[case] day_ticks: u32) {
+    let dimension = dimension(&DimensionKind::Overworld, None, &registries());
+    let mut sky = Sky::default();
+    let mut packet = at(6000);
+    for clock in packet.clock_updates.values_mut() {
+        clock.rate = rate;
+    }
+    sky.set_time(&packet);
+    assert_eq!(dimension.environment(&sky, || None).day_ticks, day_ticks);
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn the_border_moves_with_the_ticks() {
+    let mut play = Play::new();
+    let mut border_after = |new_absolute_max_size, ticks| {
+        play.simulation.receive_packet(ClientboundInitializeBorder {
+            new_center_x: 0.0,
+            new_center_z: 0.0,
+            old_size: 200.0,
+            new_size: 100.0,
+            lerp_time: 50,
+            new_absolute_max_size,
+            warning_blocks: 5,
+            warning_time: 15,
+        });
+        play.ticks(ticks);
+        let world = play.simulation.component::<SharedWorld>();
+        let border = world.0.read().border;
+        (border.min_x, border.max_z)
+    };
+    let (min, max) = border_after(1000, 25);
+    assert!((-77.0..=-73.0).contains(&min) && max == -min, "{min}");
+    assert_eq!(border_after(1000, 55), (-50.0, 50.0));
+    assert_eq!(border_after(30, 55), (-30.0, 30.0));
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn border_packets_of_one_frame_add_up() {
+    let mut play = Play::new();
+    let border = ClientboundInitializeBorder {
+        new_center_x: 5000.0,
+        new_center_z: 0.0,
+        old_size: 200.0,
+        new_size: 200.0,
+        lerp_time: 0,
+        new_absolute_max_size: 29_999_984,
+        warning_blocks: 5,
+        warning_time: 15,
+    };
+    play.receive_at_once([
+        ClientboundGamePacket::InitializeBorder(border),
+        ClientboundGamePacket::SetBorderSize(ClientboundSetBorderSize { size: 50.0 }),
+    ]);
+    play.ticks(1);
+    let world = play.simulation.component::<SharedWorld>();
+    let border = world.0.read().border;
+    assert_eq!((border.min_x, border.max_x), (4975.0, 5025.0));
 }

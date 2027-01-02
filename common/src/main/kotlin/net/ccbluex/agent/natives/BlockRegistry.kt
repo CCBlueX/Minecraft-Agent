@@ -42,7 +42,7 @@ import java.lang.foreign.ValueLayout.JAVA_SHORT
 public enum class MovementRules { V1_8, V1_20_6, V26_3, V26_4_1 }
 
 /**
- * What the movement asks about a block beyond its [BlockKind]s, in the library's order.
+ * What movement and farming ask about a block beyond its [BlockKind]s, in the library's order.
  *
  * @agent claude-opus-5-6
  */
@@ -63,6 +63,10 @@ public enum class MovementKind {
     MAGMA,
     CAMPFIRE,
     WITHER_ROSE,
+    TURNS_INTO_FARMLAND,
+    SUPPORTS_CROPS,
+    SUPPORTS_NETHER_WART,
+    NATURAL_LOG, LEAVES,
 }
 
 /**

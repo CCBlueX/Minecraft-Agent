@@ -33,6 +33,7 @@ import kotlin.math.floor
  * The attributes and effects a player moves by, as the game computes them; [walkingSpeed] is without sprinting.
  * [jumpBoost] is the power the effect adds to a jump, [levitation] the amplifier of that effect, [itemUse] the item in
  * use. [sprintWindow] is how many ticks a second press of the forward key has to start a sprint, 0 for never.
+ * [airPerTick] is how much air a tick under water costs.
  * [mechanics] picks the game version's movement formula.
  *
  * From LiquidBounce: [PlayerMotion.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/main/kotlin/net/ccbluex/liquidbounce/utils/entity/PlayerMotion.kt#L537-L567)
@@ -56,6 +57,8 @@ public data class MotionTraits(
     public val movementEfficiency: Float = 0f,
     public val bounciness: Double = 0.0,
     public val scale: Float = 1f,
+    public val submergedMiningSpeed: Float = 0.2f,
+    public val airPerTick: Float = 1f,
     public val levitation: Int? = null,
     public val hasSlowFalling: Boolean = false,
     public val hasDolphinsGrace: Boolean = false,
@@ -134,6 +137,13 @@ public data class MotionTraits(
     }
 
     /**
+     * How fast a player walks out of a vanilla one.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal val pace: Double get() = pace(walkingSpeed)
+
+    /**
      * How much stronger than in vanilla a jump is.
      *
      * @agent claude-opus-5-6
@@ -197,22 +207,29 @@ public data class MotionTraits(
             .forEachIndexed { index, value -> to.setAtIndex(JAVA_DOUBLE, index.toLong(), value) }
         floatArrayOf(
             walkingSpeed, sprintingSpeed, sneakingSpeed, jumpStrength, jumpBoost, stepHeight, frictionModifier,
-            airDragModifier, waterEfficiency, movementEfficiency, scale, itemUse?.speed ?: 1f,
+            airDragModifier, waterEfficiency, movementEfficiency, scale, itemUse?.speed ?: 1f, submergedMiningSpeed,
+            airPerTick,
         ).forEachIndexed { index, value -> to.set(JAVA_FLOAT, 32L + index * Float.SIZE_BYTES, value) }
-        to.set(JAVA_INT, 80, levitation ?: 0)
+        to.set(JAVA_INT, 88, levitation ?: 0)
         booleanArrayOf(
             levitation != null, hasSlowFalling, hasDolphinsGrace, hasWeaving, walksOnPowderSnow, canSprint,
-        ).forEachIndexed { index, value -> to.set(JAVA_BYTE, 84L + index, if (value) 1 else 0) }
-        to.set(JAVA_BYTE, 90, sprintWindow.toByte())
-        to.set(JAVA_BYTE, 91, if (itemUse != null) 1 else 0)
-        to.set(JAVA_BYTE, 92, if (itemUse?.canSprint == true) 1 else 0)
+        ).forEachIndexed { index, value -> to.set(JAVA_BYTE, 92L + index, if (value) 1 else 0) }
+        to.set(JAVA_BYTE, 98, sprintWindow.toByte())
+        to.set(JAVA_BYTE, 99, if (itemUse != null) 1 else 0)
+        to.set(JAVA_BYTE, 100, if (itemUse?.canSprint == true) 1 else 0)
     }
 
     public companion object {
-        internal const val SIZE = 96L
+        internal const val SIZE = 104L
 
         @JvmField
         public val DEFAULT: MotionTraits = MotionTraits()
+
+        /**
+         * @agent claude-opus-5-6
+         */
+        internal fun pace(walkingSpeed: Float): Double =
+            (walkingSpeed.toDouble() / DEFAULT.walkingSpeed).coerceAtLeast(0.05)
     }
 
 }

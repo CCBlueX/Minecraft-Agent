@@ -29,14 +29,15 @@ use azalea::entity::LookDirection;
 use azalea::entity::metadata::PlayerMetadataBundle;
 use azalea::local_player::WorldHolder;
 use azalea::logging::LogPlugin;
+use azalea::packet::game::ReceiveGamePacketEvent;
 use azalea::player::GameProfileComponent;
 use azalea::protocol::account::Account;
 use azalea::protocol::common::movements::{PositionMoveRotation, RelativeMovements};
 use azalea::protocol::packets::ConnectionProtocol;
 use azalea::protocol::packets::config::ClientboundFinishConfiguration;
 use azalea::protocol::packets::game::{
-    ClientboundBlockUpdate, ClientboundContainerSetSlot, ClientboundPlayerPosition,
-    ServerboundGamePacket,
+    ClientboundBlockUpdate, ClientboundContainerSetSlot, ClientboundGamePacket,
+    ClientboundPlayerPosition, ServerboundGamePacket,
 };
 use azalea::registry::builtin::{BlockKind, ItemKind};
 use azalea::registry::item::ItemStack;
@@ -120,6 +121,14 @@ impl Play {
         let sections = (384 + 64) / 16;
         let chunk = make_basic_empty_chunk(ChunkPos::new(x, z), sections);
         self.simulation.receive_packet(chunk);
+    }
+
+    pub(crate) fn receive_at_once<const N: usize>(&mut self, packets: [ClientboundGamePacket; N]) {
+        let entity = self.simulation.entity;
+        let world = self.simulation.app.world_mut();
+        for packet in packets.map(Arc::new) {
+            world.write_message(ReceiveGamePacketEvent { entity, packet });
+        }
     }
 
     pub(crate) fn teleport(&mut self, pos: Vec3, y_rot: f32) {

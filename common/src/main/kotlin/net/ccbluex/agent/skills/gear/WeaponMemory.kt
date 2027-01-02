@@ -20,6 +20,7 @@
 package net.ccbluex.agent.skills.gear
 
 import net.ccbluex.agent.world.entity.LivingEntity
+import net.ccbluex.agent.world.entity.baseAttackSpeed
 import java.util.UUID
 
 /**
@@ -31,8 +32,9 @@ internal class WeaponMemory {
 
     private val seen = HashMap<UUID, Double>()
 
+    /** @agent claude-opus-5-6 */
     fun remember(entity: LivingEntity) {
-        val weapon = GearScore.weaponScore(entity.mainHandItem)
+        val weapon = GearScore.weaponScore(entity.mainHandItem, entity.baseAttackSpeed)
         if (weapon > 0.0) seen.merge(entity.uuid, weapon, ::maxOf)
     }
 

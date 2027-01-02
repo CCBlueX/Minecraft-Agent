@@ -20,7 +20,7 @@
 use super::floor::Size;
 use crate::item::{Catalog, ItemKind};
 use crate::math::{DVec3, block_pos};
-use crate::simulation::Ascent;
+use crate::simulation::Gait;
 use crate::skills::Entity;
 use crate::world::{BlockKind, Region};
 
@@ -39,7 +39,7 @@ pub struct Sample {
     pub is_holding_block: bool,
     pub is_slowed: bool,
     pub size: Size,
-    pub ascent: Ascent,
+    pub gait: Gait,
 }
 
 impl Sample {
@@ -62,7 +62,7 @@ impl Sample {
             is_using_item: living.is_some_and(|living| living.used_hand.is_some()),
             is_holding_block: hands.is_some_and(|hands| hands.into_iter().any(is_block)),
             size: (&entity.bounds).into(),
-            ascent: living.map_or_else(Ascent::default, |living| living.ascent),
+            gait: living.map_or_else(Gait::default, |living| living.gait),
             is_slowed: is_climbing || is_webbed || !region.fluid_state(feet).is_empty(),
         }
     }

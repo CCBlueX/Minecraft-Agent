@@ -95,7 +95,7 @@ impl MaceSmash {
 
     fn fall(&mut self, scene: &mut Scene) -> bool {
         let (player, target) = (scene.player, scene.target);
-        scene.look_at(target.eye(), Pace::Flick);
+        scene.look_at(target.eye, Pace::Flick);
         if player.on_ground {
             return false;
         }
@@ -105,7 +105,7 @@ impl MaceSmash {
         if player.fall_distance <= 1.5 || !is_ready || !scene.can_strike(&target) {
             return true;
         }
-        if target.is_blocking && scene.hold_shield_breaker() {
+        if target.can_be_stunned && scene.hold_shield_breaker() {
             scene.strike(target.id);
             return true;
         }

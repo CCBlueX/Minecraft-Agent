@@ -22,7 +22,6 @@ package net.ccbluex.agent.skills.craft
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.skills.Agent
-import net.ccbluex.agent.skills.CARRIED_SLOTS
 import net.ccbluex.agent.skills.keepBusy
 import net.ccbluex.agent.skills.standStill
 import net.ccbluex.agent.skills.useBlock
@@ -60,16 +59,18 @@ public suspend fun Agent.smelt(
     try {
         standStill()
         var taken = takeResult(menu)
-        val known = input.filterTo(HashSet()) { body.recipes.smelted(it) != null }
-        val smelting = prepareSmelt(menu, known, count, fuels)
+        val smelting = prepareSmelt(menu, input, count, fuels)
         if (smelting <= 0) return taken
         val ticks = smeltTicks(menu)
         if (ticks > 600) {
             menu = keepBusySmelting(furnace, menu, ticks, allows) ?: return taken
         }
-        taken += waitSmeltAndRefill(menu, fuels)
+        taken += waitSmelted(menu, fuels)
         waitTicks(2)
         taken += takeResult(menu)
+        if (body.containerMenu === menu && !menu.slots[FUEL].item.isEmpty) {
+            body.click(menu, FUEL, 0, ContainerInput.QUICK_MOVE)
+        }
         return taken
     } finally {
         (body.containerMenu as? FurnaceMenu)?.let(::clearCarried)
@@ -78,12 +79,14 @@ public suspend fun Agent.smelt(
 }
 
 /**
- * How long the furnace of [menu] takes for everything in it.
+ * How long a furnace takes for one [item], as long as for most where its recipe is not known.
  *
  * @agent claude-opus-5-6
  */
-private fun Agent.smeltTicks(menu: FurnaceMenu): Int =
-    menu.slots[INPUT].item.let { (body.recipes.smelted(it.item)?.ticks ?: 0) * it.count }
+private fun Agent.smeltTicks(item: Item): Int = body.recipes.smelted(item)?.ticks ?: 200
+
+/** @agent claude-opus-5-6 */
+private fun Agent.smeltTicks(menu: FurnaceMenu): Int = menu.slots[INPUT].item.let { smeltTicks(it.item) * it.count }
 
 /**
  * The first of [fuels] the agent carries for what lies in [menu].
@@ -91,10 +94,9 @@ private fun Agent.smeltTicks(menu: FurnaceMenu): Int =
  * @agent claude-opus-5-6
  */
 private fun Agent.fuel(menu: FurnaceMenu, fuels: List<Item>): ItemStack? {
-    val inventory = body.player.inventory
     val result = body.recipes.smelted(menu.slots[INPUT].item.item)?.result
     return fuels.filter { it != result }.firstNotNullOfOrNull { fuel ->
-        CARRIED_SLOTS.map(inventory::getItem).firstOrNull { it.`is`(fuel) && it.burnTicks > 0 }
+        carried(menu).map { it.item }.firstOrNull { it.`is`(fuel) && it.burnTicks > 0 }
     }
 }
 
@@ -146,33 +148,50 @@ private suspend fun Agent.keepBusySmelting(
  *
  * @agent claude-opus-5-6
  */
-private suspend fun Agent.waitSmeltAndRefill(menu: FurnaceMenu, fuels: List<Item>): Int {
-    var taken = 0
-    while (body.player.isAlive && body.containerMenu === menu && !menu.slots[INPUT].item.isEmpty) {
-        if (menu.slots[RESULT].item.count >= 32) {
-            taken += takeResult(menu)
-            waitTicks(1)
-        }
-        val remaining = menu.slots[INPUT].item.count
-        val beforeResult = menu.slots[RESULT].item.count
-        val timedOut = tickConditional(smeltTicks(menu) / remaining + 100) {
-            takeMovement()
-            !body.player.isAlive ||
-                body.containerMenu !== menu ||
-                menu.slots[INPUT].item.count < remaining ||
-                menu.slots[RESULT].item.count > beforeResult
-        }
-        if (!body.player.isAlive || body.containerMenu !== menu || menu.slots[INPUT].item.isEmpty) break
-        if (menu.slots[FUEL].item.isEmpty) {
-            val extra = fuel(menu, fuels)
-            if (extra != null) {
-                moveInto(menu, setOf(extra.item), FUEL, Math.ceilDiv(smeltTicks(menu), extra.burnTicks))
-                continue
-            }
-        }
-        if (timedOut) break
+private suspend fun Agent.waitSmelted(menu: FurnaceMenu, fuels: List<Item>): Int {
+    var taken = takeResult(menu)
+    var isStuck = false
+    while (isSmelting(menu) && !isStuck) {
+        val isOut = !waitForNext(menu)
+        val result = menu.slots[RESULT].item
+        if (result.count * 2 >= result.maxStackSize) taken += takeResult(menu)
+        isStuck = !refuel(menu, fuels) && isOut
     }
     return taken
+}
+
+/**
+ * Whether the agent waits by the open [menu] for something in it that still has room for its result.
+ *
+ * @agent claude-opus-5-6
+ */
+private fun Agent.isSmelting(menu: FurnaceMenu): Boolean = body.player.isAlive && body.containerMenu === menu &&
+    !menu.slots[INPUT].item.isEmpty && menu.slots[RESULT].item.let { it.isEmpty || it.count < it.maxStackSize }
+
+/**
+ * Waits for the next result in [menu]; false when none came in time.
+ *
+ * @agent claude-opus-5-6
+ */
+private suspend fun Agent.waitForNext(menu: FurnaceMenu): Boolean {
+    val smelting = menu.slots[INPUT].item
+    val remaining = smelting.count
+    val results = menu.slots[RESULT].item.count
+    return !tickConditional(smeltTicks(smelting.item) + 100) {
+        takeMovement()
+        !isSmelting(menu) || menu.slots[INPUT].item.count < remaining || menu.slots[RESULT].item.count > results
+    }
+}
+
+/**
+ * Puts more of [fuels] into [menu] once the last piece burns; whether it did.
+ *
+ * @agent claude-opus-5-6
+ */
+private fun Agent.refuel(menu: FurnaceMenu, fuels: List<Item>): Boolean {
+    if (!isSmelting(menu) || !menu.slots[FUEL].item.isEmpty) return false
+    val fuel = fuel(menu, fuels) ?: return false
+    return moveInto(menu, setOf(fuel.item), FUEL, Math.ceilDiv(smeltTicks(menu), fuel.burnTicks)) > 0
 }
 
 /**
@@ -199,12 +218,16 @@ private fun Agent.moveInto(menu: ContainerMenu, items: Set<Item>, target: Int, a
     return amount - left
 }
 
+/**
+ * How many results went into the inventory.
+ *
+ * @agent claude-opus-5-6
+ */
 private fun Agent.takeResult(menu: FurnaceMenu): Int {
-    val result = menu.slots[RESULT].item
-    if (result.isEmpty) return 0
-    val count = result.count
-    body.click(menu, RESULT, 0, ContainerInput.QUICK_MOVE)
-    return count
+    if (body.containerMenu !== menu) return 0
+    val count = menu.slots[RESULT].item.count
+    if (count > 0) body.click(menu, RESULT, 0, ContainerInput.QUICK_MOVE)
+    return count - menu.slots[RESULT].item.count
 }
 
 private const val INPUT = 0

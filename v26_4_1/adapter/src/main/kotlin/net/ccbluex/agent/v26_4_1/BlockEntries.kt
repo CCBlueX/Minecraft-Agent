@@ -29,11 +29,14 @@ import net.ccbluex.agent.natives.BlockShape
 import net.ccbluex.agent.natives.BlockStateEntry
 import net.ccbluex.agent.natives.MovementKind
 import net.ccbluex.agent.natives.MovementRules
+import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.block.Fluid
 import net.ccbluex.agent.world.block.FluidState
 import net.minecraft.core.Direction.Axis
 import net.minecraft.core.registries.BuiltInRegistries
+import net.minecraft.tags.BlockItemTags
 import net.minecraft.tags.BlockTags
+import net.minecraft.tags.ItemTags
 import net.minecraft.world.level.EmptyBlockGetter
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
@@ -111,10 +114,7 @@ public fun lastingRegistry(): BlockRegistry = BlockEntries.registry()
  */
 internal object BlockEntries {
 
-    private val tags = listOf(
-        BlockTags.CLIMBABLE, BlockTags.SUPPRESSES_BOUNCE, BlockTags.BLOCKS_FLUID_FLOW,
-        BlockTags.FALL_DAMAGE_RESETTING,
-    )
+    private val tags = KINDS.values + MOVEMENT_KINDS.keys
     private val registries = BlockRegistries(::blockRegistry)
 
     /**
@@ -123,16 +123,34 @@ internal object BlockEntries {
     val last: BlockRegistry? get() = registries.last
 
     fun registry(): BlockRegistry =
-        registries.registry(tags.map { BuiltInRegistries.BLOCK.getTagOrEmpty(it).toList() })
+        registries.registry(
+            tags.map { BuiltInRegistries.BLOCK.getTagOrEmpty(it).toList() } +
+                listOf(BuiltInRegistries.ITEM.getTagOrEmpty(ItemTags.ARROWS).toList()),
+        )
 }
 
+private val KINDS = mapOf(BlockKind.FENCE to BlockTags.FENCES, BlockKind.WALL to BlockTags.WALLS)
+private val MOVEMENT_KINDS = mapOf(
+    BlockTags.CLIMBABLE to MovementKind.CLIMBABLE,
+    BlockTags.SUPPRESSES_BOUNCE to MovementKind.SUPPRESSES_BOUNCE,
+    BlockTags.BLOCKS_FLUID_FLOW to MovementKind.BLOCKS_FLUID_FLOW,
+    BlockTags.FALL_DAMAGE_RESETTING to MovementKind.RESETS_FALL_DISTANCE,
+    BlockTags.TURNS_INTO_FARMLAND to MovementKind.TURNS_INTO_FARMLAND,
+    BlockTags.SUPPORTS_CROPS to MovementKind.SUPPORTS_CROPS,
+    BlockTags.SUPPORTS_NETHER_WART to MovementKind.SUPPORTS_NETHER_WART,
+    BlockTags.OVERWORLD_NATURAL_LOGS to MovementKind.NATURAL_LOG,
+    BlockItemTags.CRIMSON_STEMS.block() to MovementKind.NATURAL_LOG,
+    BlockItemTags.WARPED_STEMS.block() to MovementKind.NATURAL_LOG,
+    BlockTags.LEAVES to MovementKind.LEAVES,
+    BlockTags.WART_BLOCKS to MovementKind.LEAVES,
+)
 private val OPEN = BlockStateProperties.OPEN
 
 /**
  * @agent claude-opus-5-6
  */
 internal fun blockEntry(block: Block) = BlockEntry(
-    kinds = block.toAgent().kinds,
+    kinds = block.toAgent().kinds - KINDS.keys + KINDS.filterValues(block.builtInRegistryHolder()::`is`).keys,
     movementKinds = movementKinds(block),
     friction = block.friction,
     speedFactor = block.speedFactor,
@@ -159,11 +177,7 @@ private fun movementKinds(block: Block): Set<MovementKind> = buildSet {
         is ScaffoldingBlock -> add(MovementKind.SCAFFOLDING)
         is SoulSandBlock -> add(MovementKind.SOUL_SAND)
     }
-    val holder = block.builtInRegistryHolder()
-    if (holder.`is`(BlockTags.CLIMBABLE)) add(MovementKind.CLIMBABLE)
-    if (holder.`is`(BlockTags.SUPPRESSES_BOUNCE)) add(MovementKind.SUPPRESSES_BOUNCE)
-    if (holder.`is`(BlockTags.BLOCKS_FLUID_FLOW)) add(MovementKind.BLOCKS_FLUID_FLOW)
-    if (holder.`is`(BlockTags.FALL_DAMAGE_RESETTING)) add(MovementKind.RESETS_FALL_DISTANCE)
+    addAll(MOVEMENT_KINDS.filterKeys(block.builtInRegistryHolder()::`is`).values)
 }
 
 /**

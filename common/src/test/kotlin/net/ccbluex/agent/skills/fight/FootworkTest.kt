@@ -54,6 +54,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import net.minecraft.core.component.DataComponents
+import net.minecraft.world.InteractionHand
+import net.minecraft.world.item.ItemStack as McItemStack
+import net.minecraft.world.item.Items as McItems
 
 /**
  * A kiter holds back only for a bow or rod it carries and could use on the target: without one it closes in.
@@ -155,11 +159,33 @@ class FootworkTest {
      */
     @Test
     fun `crit jumps are suppressed while a flanker is within melee reach`() {
+        assertFalse(jumps(McItemStack.EMPTY, flanker = true), "Expected no crit jump while flanked within melee reach")
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a stab never crits, so nobody jumps for one`() {
+        val sword = McItemStack(McItems.IRON_SWORD)
+        assertTrue(jumps(sword))
+        sword.set(DataComponents.PIERCING_WEAPON, McItemStack(McItems.IRON_SPEAR).get(DataComponents.PIERCING_WEAPON))
+        assertFalse(jumps(sword))
+    }
+
+    /**
+     * Whether a fighter with [weapon] jumps within a second in front of its target.
+     *
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
+    private fun jumps(weapon: McItemStack, flanker: Boolean = false): Boolean {
         val world = TestWorld.flat()
         val level = TestLevel(world)
         val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply { yRot = 0f; setOnGround(true) }
+        me.setItemInHand(InteractionHand.MAIN_HAND, weapon)
         val target = level.playerNamed("Target", Vec3(0.5, 1.0, 3.0))
-        level.playerNamed("Flanker", Vec3(-2.0, 1.0, 0.5))
+        if (flanker) level.playerNamed("Flanker", Vec3(-2.0, 1.0, 0.5))
         val body = FakeAgentBody(me).apply {
             instantLook = true
             attackStrength = 1f
@@ -175,7 +201,7 @@ class FootworkTest {
             if (fight.jump) jumped = true
         }
 
-        assertFalse(jumped, "Expected no crit jump while flanked within melee reach")
+        return jumped
     }
 
     /**

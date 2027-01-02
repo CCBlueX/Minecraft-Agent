@@ -30,7 +30,7 @@ use minecraft_agent::math;
 use minecraft_agent::navigation::{self, Hit, Rotation};
 use minecraft_agent::simulation::{Input, LedgeStop, Motion, Player};
 use minecraft_agent::skills::Body;
-use std::mem;
+use std::{iter, mem};
 
 impl navigation::Body for Limbs {
     fn player(&self) -> &Player {
@@ -71,6 +71,12 @@ impl navigation::Body for Limbs {
         }
         let hotbar = tools::hotbar(&self.inventory);
         let held = usize::from(self.inventory.selected_hotbar_slot);
+        if self.is_creative {
+            let mut slots = iter::once(held).chain(0..hotbar.len());
+            let able = slots.find(|slot| tools::can_destroy_in_creative(&hotbar[*slot]));
+            self.select(able.unwrap_or(held));
+            return;
+        }
         self.select(tools::best_slot(
             &hotbar,
             held,
@@ -96,7 +102,8 @@ impl navigation::Body for Limbs {
                     self.send_dig(Action::AbortDestroyBlock, pos, hit.side, 0);
                 }
                 let seq = self.predictions.start_predicting();
-                if is_broken {
+                let item = self.inventory.held_item();
+                if is_broken && (!self.is_creative || tools::can_destroy_in_creative(item)) {
                     self.destroy_block(hit.pos, seq);
                 }
                 self.send_dig(Action::StartDestroyBlock, hit.pos, hit.side, seq);

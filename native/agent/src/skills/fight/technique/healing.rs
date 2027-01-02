@@ -19,7 +19,7 @@
 
 use super::placing::wall;
 use super::{Profile, Skill, Technique};
-use crate::item::{EffectKind, HOTBAR, ItemKind, MAIN};
+use crate::item::{EffectKind, HOTBAR, ItemKind, ItemStack, MAIN};
 use crate::math::DVec3;
 use crate::navigation::Rotation;
 use crate::skills::Pace;
@@ -63,6 +63,11 @@ enum Step {
 }
 
 /// @agent claude-opus-5-6
+fn splashes(kind: ItemKind, stack: &ItemStack, effect: EffectKind) -> bool {
+    kind == ItemKind::SplashPotion && stack.has_effect(effect)
+}
+
+/// @agent claude-opus-5-6
 fn is_clear(scene: &Scene, opponent: &Opponent, distance: f64) -> bool {
     opponent.distance >= distance || !scene.sees(opponent)
 }
@@ -76,12 +81,12 @@ impl GoldenApple {
     }
 
     fn is_rushed(&self, scene: &Scene) -> bool {
-        let (target, elapsed) = (&scene.target, scene.tick - self.since);
-        let vitals = scene.body.vitals();
-        let is_critical = vitals.health <= 4.0 && elapsed >= 14;
+        let (target, vitals) = (&scene.target, scene.body.vitals());
+        let over_at = self.since + u64::from(scene.held().consume_ticks);
+        let is_critical = vitals.health <= 4.0 && scene.tick + 18 >= over_at;
         scene.sees(target)
             && (vitals.health_share() >= 0.7 && target.distance < 4.2
-                || !is_critical && target.distance < 3.2 && elapsed < 22)
+                || !is_critical && target.distance < 3.2 && scene.tick + 10 < over_at)
     }
 }
 
@@ -99,7 +104,7 @@ impl Technique for GoldenApple {
         }
         let (target, vitals) = (&scene.target, scene.body.vitals());
         let (health, absorption) = (vitals.health, vitals.absorption);
-        let is_safe_bet = scene.off_hand() == ItemKind::Totem || health > 6.0;
+        let is_safe_bet = scene.holds_totem() || health > 6.0;
         if target.life <= 6.0 && target.distance < 9.0 && is_safe_bet {
             return false;
         }
@@ -180,12 +185,16 @@ impl Splash {
     }
 
     fn wanted(&self, scene: &Scene) -> Option<EffectKind> {
-        let has = |kind: EffectKind| scene.find(|_, stack| stack.has_effect(kind)).is_some();
+        let has = |effect: EffectKind| {
+            let slot = scene.find(|kind, stack| splashes(kind, stack, effect));
+            slot.is_some()
+        };
         if self.profile.heals {
             let inventory = scene.body.inventory();
-            let stacks = MAIN.map(|slot| inventory.get(slot));
-            let potions = stacks.filter(|stack| stack.has_effect(EffectKind::InstantHealth));
-            let count: u32 = potions.map(|stack| stack.count).sum();
+            let stacks = MAIN.map(|slot| (scene.kind(slot), inventory.get(slot)));
+            let potions =
+                stacks.filter(|(kind, stack)| splashes(*kind, stack, EffectKind::InstantHealth));
+            let count: u32 = potions.map(|(_, stack)| stack.count).sum();
             let low = if count >= 3 { 0.56 } else { 0.5 };
             return (count > 0 && scene.is_low(low)).then_some(EffectKind::InstantHealth);
         }
@@ -261,9 +270,8 @@ impl Technique for Splash {
         if !scene.is_aimed(aim, 6.0) && scene.tick - self.since < 6 {
             return true;
         }
-        let effect = self.effect;
-        let slot = scene.find(|_, stack| effect.is_some_and(|effect| stack.has_effect(effect)));
-        if let Some(slot) = slot {
+        let find = |effect| scene.find(|kind, stack| splashes(kind, stack, effect));
+        if let Some(slot) = self.effect.and_then(find) {
             scene.hold_slot(slot);
             scene.use_held();
         }

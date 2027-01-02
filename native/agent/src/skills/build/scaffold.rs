@@ -110,12 +110,16 @@ impl Agent {
     }
 
     pub(super) fn scaffolding(&self, can_break: bool, site: &Site) -> Options {
-        let (health, safe) =
-            self.read(|body| (body.vitals().health, body.motion().traits().safe_fall()));
+        let (health, max_fall) = self.read(|body| {
+            let traits = body.motion().traits();
+            let hurting = (2.0 / traits.fall_damage_multiplier) as i32;
+            let max_fall = traits.safe_fall().saturating_add(hurting);
+            (body.vitals().health, max_fall.min(1024))
+        });
         Options {
             can_break,
             can_place: true,
-            max_fall: (health > 10.0).then_some(safe + 2),
+            max_fall: (health > 10.0).then_some(max_fall),
             reserved: Arc::clone(&site.reserved),
             ..self.options()
         }

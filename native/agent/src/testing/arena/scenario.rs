@@ -225,6 +225,7 @@ impl Scenario {
                 can_sleep: true,
                 respawn_anchor_works: false,
                 water_evaporates: false,
+                day_ticks: 24_000,
             },
         }
     }

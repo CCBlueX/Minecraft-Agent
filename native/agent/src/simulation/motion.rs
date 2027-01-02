@@ -54,7 +54,7 @@ impl Motion {
             Pose::FallFlying,
         ];
         let friction = modified(0.6, traits.friction_modifier);
-        let air_drag = modified(0.91, traits.air_drag_modifier);
+        let air_drag = traits.air_drag();
         Self {
             half_width: f64::from(0.6 * traits.scale / 2.0),
             heights: poses.map(|pose| f64::from(pose.height() * traits.scale)),
@@ -70,7 +70,7 @@ impl Motion {
                 sprint: grip(traits.sprinting_speed, friction),
                 ground_drag: f64::from(friction * air_drag),
                 air_drag: f64::from(1.0 * air_drag),
-                vertical_drag: f64::from(modified(0.98, traits.air_drag_modifier)),
+                vertical_drag: f64::from(traits.fall_drag()),
             },
             mechanics,
             traits,

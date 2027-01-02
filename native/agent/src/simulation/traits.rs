@@ -17,6 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use super::motion::modified;
 use crate::math::floor;
 
 /// @agent claude-opus-5-6
@@ -58,32 +59,36 @@ impl Gravity {
     }
 }
 
+/// How a body walks, jumps and falls. `walking_speed` is that of a player who walks as fast.
+///
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Ascent {
+pub struct Gait {
+    pub walking_speed: f64,
     pub jump_power: f64,
     pub step_height: f64,
     pub gravity: Gravity,
+    pub drag: f64,
     pub levitation: Option<i32>,
 }
 
-impl Default for Ascent {
+impl Default for Gait {
     fn default() -> Self {
-        MotionTraits::default().ascent()
+        MotionTraits::default().gait()
     }
 }
 
-impl Ascent {
+impl Gait {
     pub fn after(&self, speed: f64) -> f64 {
         let Some(amplifier) = self.levitation else {
             return self.falling(speed);
         };
         let lift = 0.05 * f64::from(amplifier + 1) - speed;
-        (speed + lift * 0.2) * f64::from(0.98f32)
+        (speed + lift * 0.2) * self.drag
     }
 
     fn falling(&self, speed: f64) -> f64 {
-        (speed - self.gravity.at(speed)) * f64::from(0.98f32)
+        (speed - self.gravity.at(speed)) * self.drag
     }
 
     pub fn jump_height(&self) -> f64 {
@@ -96,6 +101,13 @@ impl Ascent {
             speed = self.falling(speed);
         }
         height
+    }
+
+    /// The walking speed out of that of a vanilla player.
+    ///
+    /// @agent claude-opus-5-6
+    pub fn pace(&self) -> f64 {
+        (self.walking_speed / f64::from(MotionTraits::default().walking_speed)).max(0.05)
     }
 
     pub fn jump_share(&self) -> f64 {
@@ -125,6 +137,8 @@ pub struct MotionTraits {
     pub movement_efficiency: f32,
     pub bounciness: f64,
     pub scale: f32,
+    pub submerged_mining_speed: f32,
+    pub air_per_tick: f32,
     pub levitation: Option<i32>,
     pub has_slow_falling: bool,
     pub has_dolphins_grace: bool,
@@ -155,6 +169,14 @@ impl MotionTraits {
         }
     }
 
+    pub fn air_drag(&self) -> f32 {
+        modified(0.91, self.air_drag_modifier)
+    }
+
+    pub fn fall_drag(&self) -> f32 {
+        modified(0.98, self.air_drag_modifier)
+    }
+
     pub fn gravities(&self) -> Gravity {
         Gravity {
             rising: self.effective_gravity(1.0),
@@ -174,11 +196,13 @@ impl MotionTraits {
         f64::from(self.jump_strength + self.jump_boost)
     }
 
-    pub fn ascent(&self) -> Ascent {
-        Ascent {
+    pub fn gait(&self) -> Gait {
+        Gait {
+            walking_speed: self.walking_speed.into(),
             jump_power: self.jump_power(),
             step_height: self.step_height.into(),
             gravity: self.gravities(),
+            drag: self.fall_drag().into(),
             levitation: self.levitation,
         }
     }
@@ -210,6 +234,8 @@ impl Default for MotionTraits {
             movement_efficiency: 0.0,
             bounciness: 0.0,
             scale: 1.0,
+            submerged_mining_speed: 0.2,
+            air_per_tick: 1.0,
             levitation: None,
             has_slow_falling: false,
             has_dolphins_grace: false,

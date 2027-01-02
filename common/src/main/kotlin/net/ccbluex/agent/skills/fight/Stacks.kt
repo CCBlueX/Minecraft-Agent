@@ -20,11 +20,11 @@
 package net.ccbluex.agent.skills.fight
 
 import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.skills.attackSpeed
 import net.ccbluex.agent.skills.isWeapon
 import net.ccbluex.agent.world.EmptyBlockGetter
 import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.block.Blocks
+import net.ccbluex.agent.world.entity.Attributes
 import net.ccbluex.agent.world.entity.MobEffect
 import net.ccbluex.agent.world.item.Enchantment
 import net.ccbluex.agent.world.item.Item
@@ -40,14 +40,20 @@ private val NOT_FOR_BUILDING = setOf(Blocks.OBSIDIAN, Blocks.RESPAWN_ANCHOR, Blo
 
 internal val ItemStack.isSword: Boolean get() = `is`(ItemTags.SWORDS)
 internal val ItemStack.isAxe: Boolean get() = `is`(ItemTags.AXES)
-internal val ItemStack.isSpear: Boolean get() = `is`(ItemTags.SPEARS)
 
 /**
- * Whether it hits harder than a bare hand without being a spear, a mace or a tool for something else.
+ * Whether it stabs, and charges when held out.
  *
  * @agent claude-opus-5-6
  */
-internal val ItemStack.isBlade: Boolean get() = isWeapon && !isSpear && !`is`(Items.MACE)
+internal val ItemStack.isSpear: Boolean get() = isKinetic && isPiercing
+
+/**
+ * Whether it hits harder than a bare hand without stabbing, being a mace or a tool for something else.
+ *
+ * @agent claude-opus-5-6
+ */
+internal val ItemStack.isBlade: Boolean get() = isWeapon && !isPiercing && !`is`(Items.MACE)
 
 /**
  * A full block without gravity to bridge, wall and pillar with.
@@ -86,11 +92,11 @@ internal val ItemStack.weaponRank: Int
     }
 
 /**
- * Damage per second of charged hits with this item under 1.9 rules: a wooden sword's 6.4 loses to a stone axe's 7.2,
- * a diamond sword's 11.2 beats a diamond axe's 9.
+ * Damage per second of charged hits with this item under 1.9 rules for who attacks [attackSpeed] times a second with
+ * a bare hand: a wooden sword's 6.4 loses to a stone axe's 7.2, a diamond sword's 11.2 beats a diamond axe's 9.
  *
  * @agent claude-opus-5-5
  * @agent claude-opus-5-6
  */
-internal val ItemStack.damagePerSecond: Double
-    get() = attackDamage * attackSpeed
+internal fun ItemStack.damagePerSecond(attackSpeed: Double = Attributes.DEFAULT_ATTACK_SPEED): Double =
+    attackDamage * attackSpeed(attackSpeed)

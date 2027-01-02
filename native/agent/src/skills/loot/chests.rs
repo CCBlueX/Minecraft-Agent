@@ -20,7 +20,7 @@
 use crate::item::Catalog;
 use crate::math::BlockPos;
 use crate::skills::Scan;
-use crate::world::Region;
+use crate::world::{BlockKind, Region};
 use rustc_hash::FxHashMap;
 
 /// @agent claude-opus-5-6
@@ -33,10 +33,10 @@ impl Chests {
     }
 
     pub fn scan(&mut self, region: &Region, catalog: &Catalog, scan: Scan) {
-        let chests = catalog.blocks(|name| {
-            let is_box = name.ends_with("shulker_box");
-            is_box || matches!(name, "chest" | "trapped_chest" | "barrel")
-        });
+        let mut chests = catalog.blocks(|name| name.ends_with("shulker_box") || name == "barrel");
+        for (is_chest, block) in chests.iter_mut().zip(region.registry().blocks()) {
+            *is_chest |= block.is(BlockKind::Chest);
+        }
         for pos in scan.all(region, &chests) {
             self.add(pos);
         }

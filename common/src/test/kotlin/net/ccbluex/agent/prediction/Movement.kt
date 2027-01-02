@@ -22,6 +22,7 @@ package net.ccbluex.agent.prediction
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.HALF_WIDTH
 import net.ccbluex.agent.skills.shoot.HitMap
 import net.ccbluex.agent.v26_4_1.toAgent
@@ -55,12 +56,13 @@ internal class Movement {
     var isSettled = true
     var isBuilding = false
     var opponentDistance = Double.POSITIVE_INFINITY
+    var traits = MotionTraits.DEFAULT
 
     fun kinematics(): Kinematics {
         val isOnGround = flags and Sample.ON_GROUND != 0
-        val held = delta.horizontal().scale((1.0 - Momentum.drag(isOnGround)) / Momentum.push(isOnGround))
+        val held = delta.horizontal().scale((1.0 - Momentum.drag(isOnGround)) / Momentum.push(isOnGround, traits))
         return Kinematics(
-            sample = Sample(tick = 40, pos = pos, yRot = yRot, xRot = xRot, flags = flags),
+            sample = Sample(tick = 40, pos = pos, yRot = yRot, xRot = xRot, flags = flags, traits = traits),
             momentum = Momentum(delta, keys ?: held, wasOnGround = isOnGround),
             staleTicks = staleTicks,
             jumps = jumps,

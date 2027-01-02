@@ -124,7 +124,9 @@ pub fn next_work(
                 let name = catalog.block_name(state);
                 let is_free = region.block_state(pos + IVec3::Y).is(BlockFlag::Air);
                 let is_young = Crop::of_block(name).is_some() && !state.is(BlockFlag::MaxAge);
-                let sown = seeds.iter().find(|(crop, _)| crop.soil() == name);
+                let sown = seeds
+                    .iter()
+                    .find(|(crop, _)| region.block(pos).is(crop.soil()));
                 let work = match sown {
                     _ if is_ripe(region, catalog, pos) => (0, Work::Harvest(pos)),
                     Some((_, seed))
@@ -141,7 +143,7 @@ pub fn next_work(
                     _ if can_till
                         && (!seeds.is_empty()
                             || farm.in_rows && has_crop(region, catalog, pos, &AROUND))
-                        && is_tillable(region, catalog, pos) =>
+                        && is_tillable(region, pos) =>
                     {
                         (2, Work::Till(pos))
                     }

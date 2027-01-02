@@ -164,6 +164,10 @@ internal class Eating : Eat {
     /** @agent claude-opus-5-6 */
     private fun continueHoldMeal(agent: Agent, age: Long) {
         val body = agent.body
+        if (item.consumeTicks == 0) {
+            finish(agent, eaten = body.useItem(InteractionHand.MAIN_HAND))
+            return
+        }
         if (body.isUsingItem) {
             started = true
         } else if (started) {

@@ -24,6 +24,7 @@ import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.Recipes
 import net.ccbluex.agent.world.item.SmeltingRecipe
 import net.minecraft.server.v1_8_R3.CraftingManager
+import net.minecraft.server.v1_8_R3.ItemBlock
 import net.minecraft.server.v1_8_R3.RecipesFurnace
 import net.minecraft.server.v1_8_R3.TileEntityFurnace
 import org.bukkit.Bukkit
@@ -42,7 +43,7 @@ private var known: Pair<List<Any?>, Recipes>? = null
 
 /**
  * What the server crafts and smelts; what the game makes by its own code, as dyed armor, is left out, and so are items
- * with a name, lore or enchantments of their own.
+ * with a name, lore or enchantments of their own and what takes one variant of an item only.
  *
  * @agent claude-opus-5-6
  */
@@ -54,25 +55,57 @@ internal fun serverRecipes(): Recipes {
     val ticks = TileEntityFurnace().a(null as McItemStack?)
     val smelting = all.filterIsInstance<FurnaceRecipe>()
         .map { SmeltingRecipe(setOf(it.input.agentItem), it.result.agentItem, it.result.amount, ticks) }
-    return Recipes(all.mapNotNull(::crafting).distinct(), smelting).also { known = source to it }
+    return Recipes(crafting(all), smelting).also { known = source to it }
 }
+
+/**
+ * The recipes of the grid that work with every variant of what they take, as an item here stands for all of them: not
+ * the fence made of the planks of one tree, but planks, which any log makes.
+ *
+ * @agent claude-opus-5-6
+ */
+private fun crafting(recipes: List<Recipe>): List<GridRecipe> = recipes.groupBy(::gridRecipe)
+    .filterValues { same ->
+        same.flatMap { it.ingredients }.filterNotNull().groupBy { it.agentItem }.values.all { stacks ->
+            stacks.flatMapTo(HashSet()) { it.variants(it.durability) } == stacks[0].variants(Short.MAX_VALUE)
+        }
+    }
+    .keys.filterNotNull()
 
 /**
  * @agent claude-opus-5-6
  */
-private fun crafting(recipe: Recipe): GridRecipe? {
+private fun gridRecipe(recipe: Recipe): GridRecipe? {
     val result = recipe.result
+    val cells = recipe.ingredients.map { stack -> stack?.let { setOf(it.agentItem) } }
     return when (recipe) {
-        is ShapedRecipe -> {
-            val ingredients = recipe.ingredientMap.filterValues { it != null }.mapValues { setOf(it.value.agentItem) }
-            val cells = recipe.shape.flatMap { row -> row.map(ingredients::get) }
-            GridRecipe(result.agentItem, result.amount, recipe.shape[0].length, cells)
-        }
-        is ShapelessRecipe -> GridRecipe.shapeless(
-            result.agentItem, result.amount, recipe.ingredientList.map { setOf(it.agentItem) },
-        )
+        is ShapedRecipe -> GridRecipe(result.agentItem, result.amount, recipe.shape[0].length, cells)
+        is ShapelessRecipe -> GridRecipe.shapeless(result.agentItem, result.amount, cells.filterNotNull())
         else -> null
     }
+}
+
+private val Recipe.ingredients: List<ItemStack?>
+    get() = when (this) {
+        is ShapedRecipe -> ingredientMap.let { taken -> shape.flatMap { row -> row.map(taken::get) } }
+        is ShapelessRecipe -> ingredientList
+        else -> emptyList()
+    }
+
+/**
+ * The names of what an ingredient with this [data] takes, where the largest one takes any.
+ *
+ * @agent claude-opus-5-6
+ */
+private fun ItemStack.variants(data: Short): Set<String> {
+    val item = CraftItemStack.asNMSCopy(this)?.item ?: return emptySet()
+    val block = (item as? ItemBlock)?.d()
+    val taken: Iterable<Int> = when {
+        data != Short.MAX_VALUE -> data..data
+        block != null -> block.P().a().map(block::getDropData)
+        else -> 0..15
+    }
+    return taken.mapTo(HashSet()) { item.e_(McItemStack(item, 1, it)) }
 }
 
 private val ItemStack.agentItem: Item get() = StackView.of(CraftItemStack.asNMSCopy(this)).item

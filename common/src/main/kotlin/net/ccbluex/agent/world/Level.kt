@@ -133,12 +133,14 @@ public interface Level : BlockGetter {
     public val dayTime: Long
 
     /**
-     * Whether the sun is nearing the horizon so a villager begins heading to bed (11000..13500 ticks of the day).
-     *
-     * @agent gemini-4-neon
+     * Whether it is still light but dark within about a sixteenth of a day.
      */
     public val isEvening: Boolean
-        get() = Math.floorMod(dayTime, TICKS_PER_DAY) in 11000L..13500L
+
+    /**
+     * How many ticks a whole day takes; 0 while the time stands still.
+     */
+    public val dayTicks: Int
 
     /**
      * The collision shapes of the blocks [box] touches, moved to where they are, as [entity] meets them.
@@ -186,13 +188,6 @@ public interface Level : BlockGetter {
         public const val OVERWORLD: String = "minecraft:overworld"
         public const val NETHER: String = "minecraft:the_nether"
         public const val END: String = "minecraft:the_end"
-
-        /**
-         * Game ticks in one full Minecraft day-night cycle.
-         *
-         * @agent gemini-4-neon
-         */
-        public const val TICKS_PER_DAY: Long = 24000L
     }
 }
 

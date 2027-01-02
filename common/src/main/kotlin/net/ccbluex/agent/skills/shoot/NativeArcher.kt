@@ -32,6 +32,7 @@ import net.ccbluex.agent.natives.PlayerSenses
 import net.ccbluex.agent.natives.SharedLevel
 import net.ccbluex.agent.natives.SharedPlayer
 import net.ccbluex.agent.natives.Stance
+import net.ccbluex.agent.navigation.latencyTicks
 import net.ccbluex.agent.prediction.Mixture
 import net.ccbluex.agent.simulation.Shot
 import net.ccbluex.agent.skills.AgentBody
@@ -74,7 +75,7 @@ internal class NativeArcher(private val body: AgentBody, private val options: Ar
             (player as SharedPlayer).copyTo(shooter.body.player)
             traits.write(shooter.body.traits)
             shooter.body.setView(body.sentRotation, body.inputYRot, 0.0)
-            lag = body.latencyMillis / 50.0
+            lag = body.latencyTicks
             shooter.tick(terrain, lag)
             watched++
             this.blocks = blocks
@@ -112,7 +113,7 @@ internal class NativeArcher(private val body: AgentBody, private val options: Ar
     }
 
     fun positionInTicks(target: Player, ticks: Double): Vec3? =
-        shooter?.positionInTicks(target.id, ticks + body.latencyMillis / 50.0 - lag)
+        shooter?.positionInTicks(target.id, ticks + body.latencyTicks - lag)
 
     fun aimAt(target: Player, shot: Shot, clearance: Clearance, delay: Int, mixture: Mixture?): Aim? =
         weighing(mixture) { aimAt(target.id, shot, stance(), clearance, delay, mixture) }
