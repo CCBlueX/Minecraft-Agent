@@ -17,183 +17,27 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use crate::AgentPlugins;
+use super::play::{FLOOR, Play, look_of, names};
 use crate::motion::PlayerState;
-use crate::navigation::Navigation;
-use crate::timer::TimerPlugin;
-use azalea::app::{App, PluginGroup};
-use azalea::auth::game_profile::GameProfile;
-use azalea::block::BlockState;
-use azalea::connection::RawConnection;
 use azalea::core::entity_id::MinecraftEntityId;
-use azalea::core::position::ChunkPos;
 use azalea::entity::LookDirection;
-use azalea::entity::metadata::PlayerMetadataBundle;
-use azalea::local_player::WorldHolder;
-use azalea::logging::LogPlugin;
-use azalea::player::GameProfileComponent;
-use azalea::protocol::account::Account;
-use azalea::protocol::common::movements::{PositionMoveRotation, RelativeMovements};
-use azalea::protocol::packets::ConnectionProtocol;
-use azalea::protocol::packets::config::ClientboundFinishConfiguration;
 use azalea::protocol::packets::game::c_entity_position_sync::PositionPath;
+use azalea::protocol::packets::game::c_update_attributes::AttributeSnapshot;
 use azalea::protocol::packets::game::s_player_action::Action;
 use azalea::protocol::packets::game::{
-    ClientboundBlockChangedAck, ClientboundBlockUpdate, ClientboundContainerSetSlot,
-    ClientboundEntityPositionSync, ClientboundPlayerPosition, ServerboundGamePacket,
+    ClientboundBlockChangedAck, ClientboundContainerSetSlot, ClientboundEntityPositionSync,
+    ClientboundUpdateAttributes, ServerboundGamePacket,
 };
-use azalea::registry::builtin::{BlockKind, EntityKind, ItemKind};
+use azalea::registry::builtin::{Attribute, BlockKind, EntityKind, ItemKind};
 use azalea::registry::data::DimensionKind;
 use azalea::registry::item::ItemStack;
-use azalea::test_utils::simulation::{
-    SentPackets, Simulation, default_login_packet, make_basic_add_entity, make_basic_empty_chunk,
-    make_basic_respawn_packet, receive_default_registries,
-};
-use azalea::world::World;
-use azalea::{BlockPos, ClientInformation, InConfigState, LocalPlayerBundle, Vec3};
+use azalea::test_utils::simulation::{make_basic_add_entity, make_basic_respawn_packet};
+use azalea::{BlockPos, Vec3};
 use minecraft_agent::math;
 use minecraft_agent::math::Direction;
 use minecraft_agent::simulation::{Input, ItemUse};
-use minecraft_agent::skills::{Agent, Hand};
+use minecraft_agent::skills::Hand;
 use minecraft_agent::tick::{next_tick, wait_ticks};
-use parking_lot::RwLock;
-use std::sync::Arc;
-use tokio::runtime::Runtime;
-
-const FLOOR: i32 = 1;
-
-/// @agent claude-opus-5-6
-struct Play {
-    simulation: Simulation,
-    sent: SentPackets,
-}
-
-impl Play {
-    fn new() -> Self {
-        let mut app = App::new();
-        app.add_plugins(
-            AgentPlugins
-                .build()
-                .disable::<LogPlugin>()
-                .disable::<TimerPlugin>(),
-        );
-        let entity = app.world_mut().spawn_empty().id();
-        let world = Arc::new(RwLock::new(World::default()));
-        app.world_mut().entity_mut(entity).insert((
-            LocalPlayerBundle {
-                raw_connection: RawConnection::new_networkless(ConnectionProtocol::Configuration),
-                world_holder: WorldHolder::new(entity, world),
-                metadata: PlayerMetadataBundle::default(),
-            },
-            ClientInformation::default(),
-        ));
-        let rt = Runtime::new().expect("a runtime");
-        let mut simulation = Simulation { app, entity, rt };
-        simulation.tick();
-        let uuid = Account::offline("bot0").uuid();
-        let profile = GameProfile::new(uuid, "bot0".to_owned());
-        let mut bot = simulation.app.world_mut().entity_mut(entity);
-        bot.insert((InConfigState, GameProfileComponent(profile)));
-        simulation.tick();
-        receive_default_registries(&mut simulation);
-        simulation.receive_packet(ClientboundFinishConfiguration);
-        simulation.tick();
-        simulation.receive_packet(default_login_packet());
-        simulation.tick();
-        let sent = SentPackets::new(&mut simulation);
-        let mut play = Self { simulation, sent };
-        play.stand_on_floor();
-        play
-    }
-
-    fn stand_on_floor(&mut self) {
-        let sections = (384 + 64) / 16;
-        let chunk = make_basic_empty_chunk(ChunkPos::new(0, 0), sections);
-        self.simulation.receive_packet(chunk);
-        for x in 0..16 {
-            for z in 0..16 {
-                self.set_block(BlockPos::new(x, FLOOR, z), BlockKind::Bedrock);
-            }
-        }
-        self.teleport(Vec3::new(8.5, f64::from(FLOOR) + 1.0, 8.5), 0.0);
-        self.ticks(5);
-    }
-
-    fn teleport(&mut self, pos: Vec3, y_rot: f32) {
-        self.simulation.receive_packet(ClientboundPlayerPosition {
-            id: 1,
-            change: PositionMoveRotation {
-                pos,
-                delta: Vec3::ZERO,
-                look_direction: LookDirection::new(y_rot, 0.0),
-            },
-            relative: RelativeMovements::all_absolute(),
-        });
-    }
-
-    fn set_block(&mut self, pos: BlockPos, kind: BlockKind) {
-        let block_state = BlockState::from(kind);
-        let update = ClientboundBlockUpdate { pos, block_state };
-        self.simulation.receive_packet(update);
-    }
-
-    fn hold(&mut self, hotbar: u16, item: ItemKind) {
-        self.simulation.receive_packet(ClientboundContainerSetSlot {
-            container_id: 0,
-            state_id: 0,
-            slot: 36 + hotbar,
-            item_stack: ItemStack::new(item, 1),
-        });
-    }
-
-    fn agent(&self) -> Agent {
-        let world = self.simulation.app.world();
-        let navigation = world.get::<Navigation>(self.simulation.entity);
-        navigation.expect("a bot").agent().clone()
-    }
-
-    fn ticks(&mut self, ticks: usize) -> Vec<Vec<ServerboundGamePacket>> {
-        (0..ticks)
-            .map(|_| {
-                self.sent.clear();
-                self.simulation.tick();
-                self.sent.list.lock().drain(..).collect()
-            })
-            .collect()
-    }
-}
-
-/// @agent claude-opus-5-6
-fn name(packet: &ServerboundGamePacket) -> Option<String> {
-    Some(match packet {
-        ServerboundGamePacket::PlayerAction(dig) => format!("{:?} {}", dig.action, dig.pos.z),
-        ServerboundGamePacket::Punch(_) => "Punch".to_owned(),
-        ServerboundGamePacket::UseItem(_) => "UseItem".to_owned(),
-        ServerboundGamePacket::UseItemOn(_) => "UseItemOn".to_owned(),
-        ServerboundGamePacket::Attack(_) => "Attack".to_owned(),
-        ServerboundGamePacket::Interact(_) => "Interact".to_owned(),
-        ServerboundGamePacket::SetCarriedItem(packet) => format!("Slot {}", packet.slot),
-        ServerboundGamePacket::PlayerCommand(command) => format!("{:?}", command.action),
-        _ => return None,
-    })
-}
-
-/// @agent claude-opus-5-6
-fn names(ticks: &[Vec<ServerboundGamePacket>]) -> Vec<Vec<String>> {
-    let named = |tick: &Vec<ServerboundGamePacket>| tick.iter().filter_map(name).collect();
-    ticks.iter().map(named).collect()
-}
-
-/// @agent claude-opus-5-6
-fn look_of(packet: &ServerboundGamePacket) -> Option<(f32, f32)> {
-    let look = match packet {
-        ServerboundGamePacket::MovePlayerRot(packet) => packet.look_direction,
-        ServerboundGamePacket::MovePlayerPosRot(packet) => packet.look_direction,
-        ServerboundGamePacket::UseItem(packet) => return Some((packet.y_rot, packet.x_rot)),
-        _ => return None,
-    };
-    Some((look.y_rot(), look.x_rot()))
-}
 
 /// @agent claude-opus-5-6
 #[test]
@@ -431,6 +275,42 @@ fn others_move_over_three_ticks() {
         .collect();
     drop(run);
     assert_eq!(heights, [0, 100, 200, 300, 300]);
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn the_server_takes_the_boost_of_a_sprint() {
+    let mut play = Play::new();
+    let id = play.simulation.minecraft_entity_id();
+    let run = play.agent().start(|agent| async move {
+        loop {
+            agent.press(Input {
+                forward: 1,
+                sprint: true,
+                ..Input::default()
+            });
+            next_tick().await;
+        }
+    });
+    play.ticks(6);
+    let speed = |play: &mut Play| {
+        play.ticks(1);
+        let state = play.simulation.component::<PlayerState>();
+        assert!(state.player.is_sprinting);
+        state.player.delta_movement.length()
+    };
+    let before = speed(&mut play);
+    play.simulation.receive_packet(ClientboundUpdateAttributes {
+        entity_id: id,
+        values: vec![AttributeSnapshot {
+            attribute: Attribute::MovementSpeed,
+            base: f64::from(0.1f32),
+            modifiers: Vec::new(),
+        }],
+    });
+    let after = speed(&mut play);
+    drop(run);
+    assert!(after < before - 0.005, "{before} {after}");
 }
 
 /// @agent claude-opus-5-6

@@ -90,7 +90,7 @@ pub(crate) struct Bot {
     movement: &'static ClientMovementState,
     sleeping: &'static SleepingPos,
     traits: (
-        &'static AttributeValues,
+        &'static mut AttributeValues,
         &'static ActiveEffects,
         &'static Inventory,
         &'static Hunger,
@@ -161,9 +161,10 @@ impl BotItem<'_, '_> {
     }
 
     fn adopt(&mut self) {
-        let (attributes, effects, inventory, hunger, hands) = self.traits;
+        let (attributes, effects, inventory, hunger, hands) = &self.traits;
         let abilities = &self.abilities;
-        let traits = traits(attributes, effects, inventory, hunger, abilities, hands);
+        let mut traits = traits(attributes, effects, inventory, hunger, abilities, hands);
+        attributes.boost(&mut traits, **self.sprinting);
         if *self.state.motion.traits() != traits {
             self.state.motion = Motion::new(Mechanics::V26_4_1, traits);
         }
@@ -248,7 +249,9 @@ impl BotItem<'_, '_> {
         let bounds = player.bounds(motion);
         physics.bounding_box.min = vec3(bounds.min);
         physics.bounding_box.max = vec3(bounds.max);
-        self.sprinting.set_if_neq(Sprinting(player.is_sprinting));
+        if self.sprinting.set_if_neq(Sprinting(player.is_sprinting)) {
+            self.traits.0.set_sprinting(player.is_sprinting);
+        }
         self.swimming.set_if_neq(Swimming(player.is_swimming));
         let is_crouching = player.pose == Pose::Crouching;
         if **self.crouching != is_crouching {
