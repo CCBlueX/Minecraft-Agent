@@ -356,7 +356,8 @@ internal class Follower(
             ?.shortcut(route.index, position, Terrain.live(level))
         val aim = overshoot.forwardAim(position, shortcut ?: hops.aim ?: step.feet, step, ::pointAhead)
 
-        keys.directionalInput = centerInput(position, aim, frameYRot)
+        keys.directionalInput = step.pastPanel(player, level)?.let { getDirectionalInputTowards(it, frameYRot) }
+            ?: centerInput(position, aim, frameYRot)
         keys.sneak = step.shift
         val hopping = aim !== step.feet && !leadsOntoStairs(step, level) && hops.starts(position, aim)
         keys.jump = shouldJump(step, player, hopping)
