@@ -27,7 +27,7 @@ import net.ccbluex.agent.natives.NativeLibrary
 import net.ccbluex.agent.natives.PlayerActions
 import net.ccbluex.agent.natives.PlayerInput
 import net.ccbluex.agent.natives.PlayerSenses
-import net.ccbluex.agent.natives.RescueControl
+import net.ccbluex.agent.natives.RescueHandle
 import net.ccbluex.agent.natives.SharedLevel
 import net.ccbluex.agent.natives.SharedPlayer
 import net.ccbluex.agent.natives.UseItemResult
@@ -47,7 +47,7 @@ import net.ccbluex.agent.world.entity.Inventory
  */
 internal class NativeVoidRescue(private val kotlin: VoidSafety) : VoidRescue, PlayerActions {
     private var registry: BlockRegistry? = null
-    private var rescuer: RescueControl? = null
+    private var rescuer: RescueHandle? = null
     private var isWatching = false
     private var isFalling = false
     private var hasFailed = false
@@ -92,10 +92,10 @@ internal class NativeVoidRescue(private val kotlin: VoidSafety) : VoidRescue, Pl
         return if (canWatch) (body.level as? SharedLevel)?.liveBlocks else null
     }
 
-    private fun rescuer(registry: BlockRegistry): RescueControl {
+    private fun rescuer(registry: BlockRegistry): RescueHandle {
         rescuer?.takeIf { this.registry === registry }?.let { return it }
         this.registry = registry
-        return RescueControl(PlayerSenses(registry), this).also { rescuer = it }
+        return RescueHandle(PlayerSenses(registry), this).also { rescuer = it }
     }
 
     private fun watch(agent: Agent, blocks: LiveBlocks) {

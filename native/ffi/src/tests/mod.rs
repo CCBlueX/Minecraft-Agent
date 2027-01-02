@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-mod archer;
+mod aim_control;
 mod fight;
 mod flight;
 mod follower;

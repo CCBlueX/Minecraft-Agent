@@ -22,7 +22,7 @@ package net.ccbluex.agent.skills.fight
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.skills.Throws
 import net.ccbluex.agent.skills.isGoldenApple
-import net.ccbluex.agent.skills.shoot.Archer
+import net.ccbluex.agent.skills.shoot.AimControl
 import net.ccbluex.agent.skills.shoot.Clearance
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.LivingEntity
@@ -51,8 +51,8 @@ internal object Ranged {
 
 /**
  * Draws the bow on a target out of melee range and shoots where it will be, once the body has turned that way. A shot
- * at a player also waits until the [Archer] of the fight is sure where to aim, as long as the fighter has the patience.
- * It does not wait for a likely hit, which would cost more hits than it brings.
+ * at a player also waits until the [AimControl] of the fight is sure where to aim, as long as the fighter has the
+ * patience. It does not wait for a likely hit, which would cost more hits than it brings.
  *
  * @agent claude-opus-5-5
  */
@@ -109,7 +109,7 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
         val overdrawnTicks = elapsed - draw
         val isWaiting = overdrawnTicks < 0 || isWorthWaiting(fight, target, overdrawnTicks)
         val aim = (target as? Player)?.takeIf { overdrawnTicks >= -AIM_TICKS }
-            ?.let { fight.archer?.aimAt(it, draw, Clearance.ANY) }
+            ?.let { fight.aimControl?.aimAt(it, draw, Clearance.ANY) }
         val wanted = aim?.rotation ?: lead(fight, target, elapsed)
         view = wanted
         fight.lookAt(wanted, 2.0)
@@ -150,10 +150,10 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
         if (overdrawnTicks >= PATIENCE || !fight.body.isUsingItem) return false
         val view = view
         if (view == null || !fight.aimed(view, tolerance = 1.0 + 3.0 * fight.skillLevel.noise)) return true
-        val archer = fight.archer
-        return archer != null && target is Player && archer.canPredict(target) &&
+        val aimControl = fight.aimControl
+        return aimControl != null && target is Player && aimControl.canPredict(target) &&
             overdrawnTicks < PATIENCE * fight.personality.patience &&
-            !archer.isSteady(target, draw, overdrawnTicks, view)
+            !aimControl.isSteady(target, draw, overdrawnTicks, view)
     }
 
     override fun end(fight: BuiltInFight) {
@@ -168,8 +168,8 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
         const val AIM_HEIGHT = 1.2
 
         /**
-         * How many ticks before the bow is drawn the [Archer] is asked where to aim, which takes it far longer than a
-         * parabola.
+         * How many ticks before the bow is drawn the [AimControl] is asked where to aim, which takes it far longer than
+         * a parabola.
          */
         const val AIM_TICKS = 3
 

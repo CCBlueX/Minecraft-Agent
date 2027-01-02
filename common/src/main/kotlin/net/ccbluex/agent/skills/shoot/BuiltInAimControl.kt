@@ -33,13 +33,13 @@ import net.ccbluex.agent.world.entity.Player
 import java.util.UUID
 
 /**
- * The [Archer] in Kotlin, for what the native library cannot see.
+ * The [AimControl] in Kotlin, for what the native library cannot see.
  *
  * From LiquidBounce: [AutoBowPrediction.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowPrediction.kt#L57-L231)
  *
  * @agent claude-opus-5-6
  */
-internal class BuiltInArcher(private val body: AgentBody, private val options: ArcherOptions) {
+internal class BuiltInAimControl(private val body: AgentBody, private val options: AimOptions) {
     private val trails = Trails()
     private val sources = AnchoredMixture.trust()
     private val release = Release(options.requiredHitChance)
@@ -108,7 +108,7 @@ internal class BuiltInArcher(private val body: AgentBody, private val options: A
         }
         val lead = prediction?.let(::lead) ?: (latencyTicks + (mixture?.staleTicks ?: 0))
         return AimSearch(
-            target = Target(
+            target = AimTarget(
                 pos = target.serverPosition,
                 height = target.bbHeight.toDouble(),
                 halfWidth = target.bbWidth / 2.0,

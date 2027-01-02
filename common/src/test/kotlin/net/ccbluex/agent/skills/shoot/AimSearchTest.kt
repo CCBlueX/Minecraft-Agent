@@ -58,7 +58,7 @@ class AimSearchTest {
         feet: Vec3 = FEET,
     ): Found? {
         val mixture = Ways(feet, *ways, age = age).anchored(feet.add(moved), world)
-        val target = Target(feet.add(moved), height = 1.8, HALF_WIDTH, lead = 0.0, prediction = null, mixture)
+        val target = AimTarget(feet.add(moved), height = 1.8, HALF_WIDTH, lead = 0.0, prediction = null, mixture)
         return AimSearch(target, launch(world), aimHeight = null).find(clearance)
     }
 

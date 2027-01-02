@@ -41,7 +41,7 @@ pub use technique::{Skill, Technique, Techniques};
 
 pub(super) use ground::{VOID_DEPTH, has_floor, is_solid};
 
-use super::shoot::{Archer, Launcher};
+use super::shoot::{AimControl, Launcher};
 use super::{Agent, Body, Entity, FightingStyle, Pace, Personality, SkillLevel, Task, Walk};
 use crate::item::{ItemKind, MAIN, OFFHAND};
 use crate::math::{DVec3, gaussian};
@@ -82,7 +82,7 @@ pub struct Fight {
     pub rules: Rules,
     pub tactics: Tactics,
     pub techniques: Techniques,
-    pub archer: Archer,
+    pub aim_control: AimControl,
     targets: Targets,
     footwork: Footwork,
     striking: Striking,
@@ -107,7 +107,7 @@ impl Fight {
             rules: Rules::default(),
             tactics: Tactics::default(),
             techniques: Techniques::vanilla(),
-            archer: Archer::default(),
+            aim_control: AimControl::default(),
             targets: Targets::default(),
             footwork: Footwork::default(),
             striking: Striking::new(&skill_level),
@@ -229,7 +229,7 @@ impl Fight {
             proficiency: self.skill_level.proficiency(self.rules.blast_weight),
             random: &mut self.random,
             striking: &mut self.striking,
-            archer: &mut self.archer,
+            aim_control: &mut self.aim_control,
             popped_at: self.popped_at,
             active: self.techniques.active().map(|active| active.skill),
             look: None,
@@ -309,7 +309,7 @@ impl Fight {
             kind == ItemKind::EnderPearl || Launcher::of(kind).is_some()
         });
         if throws {
-            self.archer.tick(body, region);
+            self.aim_control.tick(body, region);
         }
     }
 
@@ -333,7 +333,7 @@ impl Fight {
         self.focus = None;
         self.techniques.forget();
         self.footwork.stop();
-        self.archer.clear();
+        self.aim_control.clear();
         if body.is_using_item() {
             body.release_item();
         }

@@ -29,7 +29,7 @@ import net.ccbluex.agent.skills.AgentBody
 import net.ccbluex.agent.skills.FightingStyle
 import net.ccbluex.agent.skills.Personality
 import net.ccbluex.agent.skills.SkillLevel
-import net.ccbluex.agent.skills.shoot.Archer
+import net.ccbluex.agent.skills.shoot.AimControl
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.entity.Player
@@ -72,7 +72,7 @@ internal class BuiltInFight(
     /**
      * Watches the target and who is close to it for the [Bow]; null when the rules take that away.
      */
-    val archer: Archer? = if (Skill.BOW in rules.skills) Archer(body) else null
+    val aimControl: AimControl? = if (Skill.BOW in rules.skills) AimControl(body) else null
     val tally = Tally()
 
     /**
@@ -227,7 +227,7 @@ internal class BuiltInFight(
         refreshHands()
         seen++
         recordTrail(target.position())
-        archer?.let { watch(target, it) }
+        aimControl?.let { watch(target, it) }
 
         val reacted = seen > reaction
         if (hit) footwork.reactToHit()
@@ -276,12 +276,12 @@ internal class BuiltInFight(
         return found
     }
 
-    private fun watch(target: LivingEntity, archer: Archer) {
+    private fun watch(target: LivingEntity, aimControl: AimControl) {
         if (Ranged.bowLoaded(this)) {
             val players = body.players().filter { it.distanceToSqr(target) < NEARBY * NEARBY }
-            archer.tick(if (target is Player && target !in players) players + target else players)
+            aimControl.tick(if (target is Player && target !in players) players + target else players)
         } else {
-            archer.clear()
+            aimControl.clear()
         }
     }
 
@@ -367,7 +367,7 @@ internal class BuiltInFight(
         recentAttackers.clear()
         runner.end(this)
         if (body.isUsingItem) body.releaseUsingItem()
-        archer?.clear()
+        aimControl?.clear()
         footwork.stop()
         hands.release()
     }

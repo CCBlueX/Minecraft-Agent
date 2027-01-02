@@ -22,7 +22,7 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.natives.BlockRegistry
 import net.ccbluex.agent.natives.Candidate
-import net.ccbluex.agent.natives.FightControl
+import net.ccbluex.agent.natives.FightHandle
 import net.ccbluex.agent.natives.FightStep
 import net.ccbluex.agent.natives.LiveBlocks
 import net.ccbluex.agent.natives.NativeException
@@ -63,7 +63,7 @@ internal class NativeFight(private val kotlin: BuiltInFight) : RuledFight, Playe
 
     private var engaged: LivingEntity? = null
     private var registry: BlockRegistry? = null
-    private var fighter: FightControl? = null
+    private var fighter: FightHandle? = null
     private var isFighting = false
     private var isHurt = false
     private var hurtAt = Long.MIN_VALUE / 2
@@ -211,18 +211,18 @@ internal class NativeFight(private val kotlin: BuiltInFight) : RuledFight, Playe
         if (!isEating) held?.let(body::selectHotbarSlot)
     }
 
-    private fun press(agent: Agent, fighter: FightControl) {
+    private fun press(agent: Agent, fighter: FightHandle) {
         agent.press(fighter.body.input(body.inputYRot), exact = false)
         val purpose = if (fighter.body.isFlick) LookPurpose.STEER else LookPurpose.AIM
         fighter.body.look?.let { body.look(it, purpose) }
     }
 
-    private fun fighter(registry: BlockRegistry): FightControl {
+    private fun fighter(registry: BlockRegistry): FightHandle {
         fighter?.takeIf { this.registry === registry }?.let { return it }
         this.registry = registry
         val rules = rules.copy(oldCombat = kotlin.cpsMode)
         val seed = kotlin.random.nextLong()
-        return FightControl(PlayerSenses(registry), this, kotlin.skillLevel, kotlin.personality, rules, seed).also {
+        return FightHandle(PlayerSenses(registry), this, kotlin.skillLevel, kotlin.personality, rules, seed).also {
             lists.weigh(it)
             fighter = it
         }

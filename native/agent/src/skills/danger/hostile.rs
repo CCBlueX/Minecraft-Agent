@@ -27,7 +27,7 @@ use crate::world::Region;
 pub enum Menace {
     Brawler,
     Spider,
-    Archer,
+    Ranged,
     Creeper,
 }
 
@@ -50,7 +50,7 @@ impl Menace {
             }
             "spider" | "cave_spider" => Self::Spider,
             "skeleton" | "stray" | "bogged" | "parched" | "pillager" | "witch" | "evoker"
-            | "breeze" => Self::Archer,
+            | "breeze" => Self::Ranged,
             "creeper" => Self::Creeper,
             _ => return None,
         })
@@ -61,7 +61,7 @@ impl Menace {
             Self::Brawler => 8.0,
             Self::Spider if is_night => 8.0,
             Self::Spider => 3.0,
-            Self::Archer => 16.0,
+            Self::Ranged => 16.0,
             Self::Creeper => 7.0,
         }
     }

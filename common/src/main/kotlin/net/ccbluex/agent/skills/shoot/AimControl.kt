@@ -36,12 +36,12 @@ import net.ccbluex.agent.world.entity.Player
  *
  * @agent claude-opus-5-6
  */
-public class Archer @JvmOverloads constructor(
+public class AimControl @JvmOverloads constructor(
     private val body: AgentBody,
-    private val options: ArcherOptions = ArcherOptions.DEFAULT,
+    private val options: AimOptions = AimOptions.DEFAULT,
 ) {
-    private val builtIn = BuiltInArcher(body, options)
-    private val native = NativeArcher(body, options)
+    private val builtIn = BuiltInAimControl(body, options)
+    private val native = NativeAimControl(body, options)
 
     /**
      * Looks at [players], all who may be shot at or are close to them; once a tick, before anything else is asked.
@@ -142,7 +142,7 @@ public class Archer @JvmOverloads constructor(
     /**
      * Has the library answer about [target] when it has seen as much of it as Kotlin.
      */
-    private fun <T> ask(target: Player, native: NativeArcher.() -> T, builtIn: BuiltInArcher.() -> T): T {
+    private fun <T> ask(target: Player, native: NativeAimControl.() -> T, builtIn: BuiltInAimControl.() -> T): T {
         if (this.native.sees(target) && canPredict(target)) {
             try {
                 return this.native.native()

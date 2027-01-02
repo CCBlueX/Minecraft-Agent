@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-mod archer;
+mod aim_control;
 mod catalog;
 mod entity;
 mod error;
@@ -49,5 +49,5 @@ mod tests;
 /// @agent claude-opus-5-6
 #[unsafe(no_mangle)]
 pub extern "C" fn ma_abi_version() -> u32 {
-    12
+    13
 }

@@ -34,7 +34,7 @@ import java.lang.foreign.ValueLayout.JAVA_INT
 import java.lang.foreign.ValueLayout.JAVA_LONG
 
 /**
- * What a tick of a [FightControl] asks for, in the library's order.
+ * What a tick of a [FightHandle] asks for, in the library's order.
  *
  * @agent claude-opus-5-6
  */
@@ -45,7 +45,7 @@ internal enum class FightStep { STAND, PRESS, CHASE }
  *
  * @agent claude-opus-5-6
  */
-internal class FightControl(
+internal class FightHandle(
     val senses: PlayerSenses,
     private val actions: PlayerActions,
     skillLevel: SkillLevel,

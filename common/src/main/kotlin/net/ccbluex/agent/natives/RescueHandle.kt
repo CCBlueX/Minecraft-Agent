@@ -30,7 +30,7 @@ import java.lang.foreign.ValueLayout.JAVA_DOUBLE
  *
  * @agent claude-opus-5-6
  */
-internal class RescueControl(val senses: PlayerSenses, private val actions: PlayerActions) {
+internal class RescueHandle(val senses: PlayerSenses, private val actions: PlayerActions) {
     private val arena = Arena.ofAuto()
     private val home = arena.allocate(JAVA_DOUBLE, 3)
     private val keys = arena.allocate(PlayerInput.SIZE, Int.SIZE_BYTES.toLong())

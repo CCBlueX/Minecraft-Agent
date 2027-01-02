@@ -21,7 +21,7 @@ use super::{Fighter, Scenario};
 use crate::math::{BlockPos, DVec3};
 use crate::navigation::{Body, Rotation, clip};
 use crate::simulation::Input;
-use crate::skills::shoot::{Archer, Clearance, Launcher};
+use crate::skills::shoot::{AimControl, Clearance, Launcher};
 use crate::testing::{AIR, STONE, world};
 use crate::world::{Mechanics, Region};
 use fastrand::Rng;
@@ -62,7 +62,7 @@ impl Runner {
     fn new(doing: Doing, pos: DVec3, mut random: Rng) -> Self {
         Self {
             doing,
-            fighter: archer(1, pos),
+            fighter: bow_fighter(1, pos),
             aim: Rotation::default(),
             side: if random.bool() { 90.0 } else { -90.0 },
             turn: 0.0,
@@ -135,7 +135,7 @@ impl Runner {
 }
 
 /// @agent claude-opus-5-6
-fn archer(id: i32, pos: DVec3) -> Fighter {
+fn bow_fighter(id: i32, pos: DVec3) -> Fighter {
     let pos = pos + DVec3::new(0.5, 0.0, 0.5);
     let scenario = Scenario::ALL[0];
     Fighter::new(id, &scenario, pos, Rotation::default(), Rng::with_seed(0))
@@ -154,19 +154,19 @@ fn ground(doing: Doing, distance: u32) -> Region {
 /// @agent claude-opus-5-6
 fn is_hit(region: &Region, launcher: Launcher, doing: Doing, distance: u32, seed: u64) -> bool {
     let mut random = Rng::with_seed(seed << 8 | u64::from(distance));
-    let mut shooter = archer(0, DVec3::Y);
+    let mut shooter = bow_fighter(0, DVec3::Y);
     let start = DVec3::new(0.0, 1.0, f64::from(distance));
     let mut target = Runner::new(doing, start, random.fork());
-    let mut archer = Archer::default();
+    let mut aim_control = AimControl::default();
     let shot = launcher.shot(20).expect("the bow is drawn");
     let mut aim = None;
     for tick in 0..40 {
         target.tick(region, tick);
         shooter.entities.clear();
         shooter.entities.push(target.fighter.seen());
-        archer.tick(&shooter, region);
+        aim_control.tick(&shooter, region);
         if tick >= 20 {
-            aim = archer.aim_at(&shooter, region, 1, shot, Clearance::Any);
+            aim = aim_control.aim_at(&shooter, region, 1, shot, Clearance::Any);
         }
     }
     target.tick(region, 40);

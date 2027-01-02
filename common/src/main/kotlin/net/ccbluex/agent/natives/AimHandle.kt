@@ -47,7 +47,7 @@ internal class Stance(val eye: Vec3, val step: Vec3, val movement: Vec3)
  *
  * @agent claude-opus-5-6
  */
-internal class AimControl(val senses: PlayerSenses, private val host: PlayerActions, aimHeight: Double?) {
+internal class AimHandle(val senses: PlayerSenses, private val host: PlayerActions, aimHeight: Double?) {
     private val arena = Arena.ofAuto()
     private val request = arena.allocate(REQUEST, Long.SIZE_BYTES.toLong())
     private val mixture = arena.allocate(MIXTURE, Long.SIZE_BYTES.toLong())
@@ -162,20 +162,20 @@ internal class AimControl(val senses: PlayerSenses, private val host: PlayerActi
         const val REQUEST = 120L
         const val MIXTURE = 32L
         const val AIM = 24L
-        val NEW = NativeLibrary.function("ma_archer_new", ADDRESS, ADDRESS, JAVA_DOUBLE, ADDRESS)
-        val FREE = NativeLibrary.function("ma_archer_free", ADDRESS)
+        val NEW = NativeLibrary.function("ma_aim_control_new", ADDRESS, ADDRESS, JAVA_DOUBLE, ADDRESS)
+        val FREE = NativeLibrary.function("ma_aim_control_free", ADDRESS)
         val TICK = NativeLibrary.function(
-            "ma_archer_tick", ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS, JAVA_DOUBLE,
+            "ma_aim_control_tick", ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS, JAVA_DOUBLE,
         )
-        val BLOCK_PLACED = NativeLibrary.critical("ma_archer_block_placed", ADDRESS, ADDRESS)
-        val CLEAR = NativeLibrary.function("ma_archer_clear", ADDRESS)
-        val EXPECT = NativeLibrary.function("ma_archer_expect", ADDRESS, ADDRESS, JAVA_INT, JAVA_DOUBLE, ADDRESS)
-        val AIM_AT = NativeLibrary.function("ma_archer_aim", ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS)
+        val BLOCK_PLACED = NativeLibrary.critical("ma_aim_control_block_placed", ADDRESS, ADDRESS)
+        val CLEAR = NativeLibrary.function("ma_aim_control_clear", ADDRESS)
+        val EXPECT = NativeLibrary.function("ma_aim_control_expect", ADDRESS, ADDRESS, JAVA_INT, JAVA_DOUBLE, ADDRESS)
+        val AIM_AT = NativeLibrary.function("ma_aim_control_aim", ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS)
         val SHOULD_SHOOT = NativeLibrary.function(
-            "ma_archer_should_shoot", ADDRESS, ADDRESS, ADDRESS, ADDRESS, JAVA_FLOAT, JAVA_FLOAT, JAVA_INT,
+            "ma_aim_control_should_shoot", ADDRESS, ADDRESS, ADDRESS, ADDRESS, JAVA_FLOAT, JAVA_FLOAT, JAVA_INT,
         )
         val IS_STEADY = NativeLibrary.function(
-            "ma_archer_is_steady", ADDRESS, ADDRESS, ADDRESS, JAVA_FLOAT, JAVA_FLOAT, JAVA_INT,
+            "ma_aim_control_is_steady", ADDRESS, ADDRESS, ADDRESS, JAVA_FLOAT, JAVA_FLOAT, JAVA_INT,
         )
     }
 }

@@ -234,7 +234,7 @@ fn two_that_only_wait_are_attacked_in_the_end() {
 
 /// @agent claude-opus-5-6
 #[test]
-fn an_archer_hits_with_single_shots() {
+fn single_shots_hit() {
     let scenario = Scenario::named("uhc_1v1").expect("the scenario exists");
     let arena = &mut Arena::new(scenario, 1);
     for agent in arena.agents() {

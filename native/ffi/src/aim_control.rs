@@ -84,8 +84,8 @@ pub struct Aim {
 }
 
 /// @agent claude-opus-5-6
-pub struct Archer {
-    archer: shoot::Archer,
+pub struct AimControl {
+    aim_control: shoot::AimControl,
     puppet: Puppet,
     terrain: Option<Arc<Terrain>>,
 }
@@ -137,23 +137,23 @@ impl shoot::Mixture for HostMixture {
 
 /// @agent claude-opus-5-6
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ma_archer_new(
+pub unsafe extern "C" fn ma_aim_control_new(
     senses: *const Senses,
     actions: *const Actions,
     aim_height: f64,
-    out: *mut *mut Archer,
+    out: *mut *mut AimControl,
 ) -> i32 {
     guard(|| unsafe {
-        let out = get_mut(out, "the archer")?;
+        let out = get_mut(out, "the aim control")?;
         let catalog = Arc::clone(&get(senses, "the senses")?.catalog);
-        let mut archer = shoot::Archer::default();
+        let mut aim_control = shoot::AimControl::default();
         let actions = *get(actions, "the actions")?;
-        archer.aim_height = (!aim_height.is_nan()).then_some(aim_height);
-        archer.are_allies = Box::new(move |one, other| actions.are_allies(one, other));
-        archer.required_hit_chance =
+        aim_control.aim_height = (!aim_height.is_nan()).then_some(aim_height);
+        aim_control.are_allies = Box::new(move |one, other| actions.are_allies(one, other));
+        aim_control.required_hit_chance =
             Box::new(move |distance, overdrawn| actions.required_hit_chance(distance, overdrawn));
-        *out = Box::into_raw(Box::new(Archer {
-            archer,
+        *out = Box::into_raw(Box::new(AimControl {
+            aim_control,
             puppet: Puppet::new(actions, catalog),
             terrain: None,
         }));
@@ -163,8 +163,8 @@ pub unsafe extern "C" fn ma_archer_new(
 
 /// @agent claude-opus-5-6
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ma_archer_tick(
-    archer: *mut Archer,
+pub unsafe extern "C" fn ma_aim_control_tick(
+    aim_control: *mut AimControl,
     senses: *mut Senses,
     terrain: *const Arc<Terrain>,
     traits: *const MotionTraits,
@@ -173,17 +173,17 @@ pub unsafe extern "C" fn ma_archer_tick(
     lag: f64,
 ) -> i32 {
     guard(|| unsafe {
-        let Archer {
-            archer,
+        let AimControl {
+            aim_control,
             puppet,
             terrain: known,
-        } = get_mut(archer, "the archer")?;
+        } = get_mut(aim_control, "the aim control")?;
         let senses = get_mut(senses, "the senses")?;
         let terrain = known.insert(Arc::clone(get(terrain, "the terrain")?));
         puppet.place(terrain.region().mechanics(), traits, player, view)?;
-        archer.lag = lag.max(0.0).clamp(0.0, 40.0);
+        aim_control.lag = lag.max(0.0).clamp(0.0, 40.0);
         mem::swap(&mut puppet.senses, senses);
-        archer.tick(puppet, terrain.region());
+        aim_control.tick(puppet, terrain.region());
         mem::swap(&mut puppet.senses, senses);
         Ok(0)
     })
@@ -191,27 +191,32 @@ pub unsafe extern "C" fn ma_archer_tick(
 
 /// @agent claude-opus-5-6
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ma_archer_block_placed(archer: *mut Archer, pos: *const [i32; 3]) -> i32 {
+pub unsafe extern "C" fn ma_aim_control_block_placed(
+    aim_control: *mut AimControl,
+    pos: *const [i32; 3],
+) -> i32 {
     guard(|| unsafe {
         let pos = BlockPos::from_array(*get(pos, "the block")?);
-        get_mut(archer, "the archer")?.archer.block_placed(pos);
+        get_mut(aim_control, "the aim control")?
+            .aim_control
+            .block_placed(pos);
         Ok(0)
     })
 }
 
 /// @agent claude-opus-5-6
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ma_archer_clear(archer: *mut Archer) -> i32 {
+pub unsafe extern "C" fn ma_aim_control_clear(aim_control: *mut AimControl) -> i32 {
     guard(|| unsafe {
-        get_mut(archer, "the archer")?.archer.clear();
+        get_mut(aim_control, "the aim control")?.aim_control.clear();
         Ok(0)
     })
 }
 
 /// @agent claude-opus-5-6
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ma_archer_expect(
-    archer: *mut Archer,
+pub unsafe extern "C" fn ma_aim_control_expect(
+    aim_control: *mut AimControl,
     senses: *mut Senses,
     target: i32,
     ticks: f64,
@@ -221,9 +226,10 @@ pub unsafe extern "C" fn ma_archer_expect(
         let out = get_mut(out, "the position")?;
         let senses = get_mut(senses, "the senses")?;
         let ticks = ticks.max(0.0).clamp(0.0, 200.0);
-        let pos = get_mut(archer, "the archer")?.see(senses, |archer, puppet, terrain| {
-            archer.expect(puppet, terrain.region(), target, ticks)
-        });
+        let pos =
+            get_mut(aim_control, "the aim control")?.see(senses, |aim_control, puppet, terrain| {
+                aim_control.expect(puppet, terrain.region(), target, ticks)
+            });
         if let Some(pos) = pos {
             *out = pos.to_array();
         }
@@ -233,8 +239,8 @@ pub unsafe extern "C" fn ma_archer_expect(
 
 /// @agent claude-opus-5-6
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ma_archer_aim(
-    archer: *mut Archer,
+pub unsafe extern "C" fn ma_aim_control_aim(
+    aim_control: *mut AimControl,
     senses: *mut Senses,
     request: *const Request,
     mixture: *const Mixture,
@@ -242,12 +248,14 @@ pub unsafe extern "C" fn ma_archer_aim(
 ) -> i32 {
     guard(|| unsafe {
         let out = get_mut(out, "the aim")?;
-        let archer = get_mut(archer, "the archer")?;
-        let aim = archer.ask(
+        let aim_control = get_mut(aim_control, "the aim control")?;
+        let aim = aim_control.ask(
             senses,
             request,
             mixture,
-            |archer, puppet, terrain, request| archer.aim(puppet, terrain.region(), request),
+            |aim_control, puppet, terrain, request| {
+                aim_control.aim(puppet, terrain.region(), request)
+            },
         )?;
         if let Some(aim) = aim {
             *out = Aim {
@@ -262,8 +270,8 @@ pub unsafe extern "C" fn ma_archer_aim(
 
 /// @agent claude-opus-5-6
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ma_archer_should_shoot(
-    archer: *mut Archer,
+pub unsafe extern "C" fn ma_aim_control_should_shoot(
+    aim_control: *mut AimControl,
     senses: *mut Senses,
     request: *const Request,
     mixture: *const Mixture,
@@ -272,14 +280,14 @@ pub unsafe extern "C" fn ma_archer_should_shoot(
     overdrawn: u32,
 ) -> i32 {
     guard(|| unsafe {
-        let archer = get_mut(archer, "the archer")?;
+        let aim_control = get_mut(aim_control, "the aim control")?;
         let view = Rotation { y_rot, x_rot };
-        let is_due = archer.ask(
+        let is_due = aim_control.ask(
             senses,
             request,
             mixture,
-            |archer, puppet, terrain, request| {
-                let is_due = archer.is_due(puppet, terrain.region(), request, overdrawn, view);
+            |aim_control, puppet, terrain, request| {
+                let is_due = aim_control.is_due(puppet, terrain.region(), request, overdrawn, view);
                 is_due.then_some(())
             },
         )?;
@@ -289,8 +297,8 @@ pub unsafe extern "C" fn ma_archer_should_shoot(
 
 /// @agent claude-opus-5-6
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ma_archer_is_steady(
-    archer: *mut Archer,
+pub unsafe extern "C" fn ma_aim_control_is_steady(
+    aim_control: *mut AimControl,
     senses: *mut Senses,
     request: *const Request,
     y_rot: f32,
@@ -298,15 +306,15 @@ pub unsafe extern "C" fn ma_archer_is_steady(
     overdrawn: u32,
 ) -> i32 {
     guard(|| unsafe {
-        let archer = get_mut(archer, "the archer")?;
+        let aim_control = get_mut(aim_control, "the aim control")?;
         let view = Rotation { y_rot, x_rot };
-        let is_steady = archer.ask(
+        let is_steady = aim_control.ask(
             senses,
             request,
             null(),
-            |archer, puppet, terrain, request| {
+            |aim_control, puppet, terrain, request| {
                 let is_steady =
-                    archer.is_steady(puppet, terrain.region(), request, overdrawn, view);
+                    aim_control.is_steady(puppet, terrain.region(), request, overdrawn, view);
                 is_steady.then_some(())
             },
         )?;
@@ -316,17 +324,17 @@ pub unsafe extern "C" fn ma_archer_is_steady(
 
 /// @agent claude-opus-5-6
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ma_archer_free(archer: *mut Archer) -> i32 {
-    unsafe { free(archer) }
+pub unsafe extern "C" fn ma_aim_control_free(aim_control: *mut AimControl) -> i32 {
+    unsafe { free(aim_control) }
 }
 
-impl Archer {
+impl AimControl {
     unsafe fn ask<T>(
         &mut self,
         senses: *mut Senses,
         request: *const Request,
         mixture: *const Mixture,
-        ask: impl FnOnce(&mut shoot::Archer, &Puppet, &Terrain, &shoot::Request) -> Option<T>,
+        ask: impl FnOnce(&mut shoot::AimControl, &Puppet, &Terrain, &shoot::Request) -> Option<T>,
     ) -> Result<Option<T>, Error> {
         let (senses, request) =
             unsafe { (get_mut(senses, "the senses")?, get(request, "the request")?) };
@@ -349,19 +357,19 @@ impl Archer {
                 movement: movement(request.movement),
             }),
         };
-        Ok(self.see(senses, |archer, puppet, terrain| {
-            ask(archer, puppet, terrain, &request)
+        Ok(self.see(senses, |aim_control, puppet, terrain| {
+            ask(aim_control, puppet, terrain, &request)
         }))
     }
 
     fn see<T>(
         &mut self,
         senses: &mut Senses,
-        ask: impl FnOnce(&mut shoot::Archer, &Puppet, &Terrain) -> Option<T>,
+        ask: impl FnOnce(&mut shoot::AimControl, &Puppet, &Terrain) -> Option<T>,
     ) -> Option<T> {
         let terrain = self.terrain.as_ref()?;
         mem::swap(&mut self.puppet.senses, senses);
-        let answer = ask(&mut self.archer, &self.puppet, terrain);
+        let answer = ask(&mut self.aim_control, &self.puppet, terrain);
         mem::swap(&mut self.puppet.senses, senses);
         answer
     }

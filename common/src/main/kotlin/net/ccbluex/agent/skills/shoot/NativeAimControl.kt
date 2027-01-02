@@ -22,7 +22,7 @@ package net.ccbluex.agent.skills.shoot
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
-import net.ccbluex.agent.natives.AimControl
+import net.ccbluex.agent.natives.AimHandle
 import net.ccbluex.agent.natives.BlockRegistry
 import net.ccbluex.agent.natives.LiveBlocks
 import net.ccbluex.agent.natives.NativeException
@@ -39,14 +39,14 @@ import net.ccbluex.agent.world.entity.Player
 import org.slf4j.LoggerFactory
 
 /**
- * The [Archer] of the native library, once the blocks around [body] are copied and it has watched for as long as
+ * The [AimControl] of the native library, once the blocks around [body] are copied and it has watched for as long as
  * matters.
  *
  * @agent claude-opus-5-6
  */
-internal class NativeArcher(private val body: AgentBody, private val options: ArcherOptions) : PlayerActions {
+internal class NativeAimControl(private val body: AgentBody, private val options: AimOptions) : PlayerActions {
     private var registry: BlockRegistry? = null
-    private var shooter: AimControl? = null
+    private var handle: AimHandle? = null
     private var blocks: LiveBlocks? = null
     private var hasFailed = false
     private var players = emptyMap<Int, Player>()
@@ -65,18 +65,18 @@ internal class NativeArcher(private val body: AgentBody, private val options: Ar
             return
         }
         try {
-            val shooter = shooter(blocks.registry)
-            if (watched == 0) shooter.clear()
+            val handle = handle(blocks.registry)
+            if (watched == 0) handle.clear()
             this.players = players.associateBy { it.id }
             val player = body.player
-            shooter.senses.show(player, players.filter { it !== player }, isAsSent = true)
+            handle.senses.show(player, players.filter { it !== player }, isAsSent = true)
             (player as SharedPlayer).let {
-                it.copyTo(shooter.body.player)
-                it.playerTraits().write(shooter.body.traits)
+                it.copyTo(handle.body.player)
+                it.playerTraits().write(handle.body.traits)
             }
-            shooter.body.setView(body.sentRotation, body.inputYRot, 0.0)
+            handle.body.setView(body.sentRotation, body.inputYRot, 0.0)
             lag = body.latencyMillis / 50.0
-            shooter.tick(terrain, lag)
+            handle.tick(terrain, lag)
             watched++
             this.blocks = blocks
         } catch (e: NativeException) {
@@ -86,11 +86,11 @@ internal class NativeArcher(private val body: AgentBody, private val options: Ar
 
     private fun canAim() = !hasFailed && NativeLibrary.isAvailable && body.player is SharedPlayer
 
-    private fun shooter(registry: BlockRegistry): AimControl {
-        shooter?.takeIf { this.registry === registry }?.let { return it }
+    private fun handle(registry: BlockRegistry): AimHandle {
+        handle?.takeIf { this.registry === registry }?.let { return it }
         this.registry = registry
         watched = 0
-        return AimControl(PlayerSenses(registry), this, options.aimHeight).also { shooter = it }
+        return AimHandle(PlayerSenses(registry), this, options.aimHeight).also { handle = it }
     }
 
     fun stop(e: NativeException) {
@@ -103,7 +103,7 @@ internal class NativeArcher(private val body: AgentBody, private val options: Ar
         blocks?.hasCopied(body.player.blockPosition(), target.blockPosition()) == true
 
     fun blockPlaced(pos: BlockPos) {
-        if (blocks != null) shooter?.blockPlaced(pos)
+        if (blocks != null) handle?.blockPlaced(pos)
     }
 
     fun clear() {
@@ -113,7 +113,7 @@ internal class NativeArcher(private val body: AgentBody, private val options: Ar
     }
 
     fun positionInTicks(target: Player, ticks: Double): Vec3? =
-        shooter?.positionInTicks(target.id, ticks + body.latencyMillis / 50.0 - lag)
+        handle?.positionInTicks(target.id, ticks + body.latencyMillis / 50.0 - lag)
 
     fun aimAt(target: Player, shot: Shot, clearance: Clearance, delay: Int, mixture: Mixture?): Aim? =
         weighing(mixture) { aimAt(target.id, shot, stance(), clearance, delay, mixture) }
@@ -124,12 +124,12 @@ internal class NativeArcher(private val body: AgentBody, private val options: Ar
         }
 
     fun isSteady(target: Player, shot: Shot, overdrawnTicks: Int, view: ViewRotation): Boolean =
-        shooter?.isSteady(target.id, shot, stance(), view, overdrawnTicks) == true
+        handle?.isSteady(target.id, shot, stance(), view, overdrawnTicks) == true
 
-    private fun <T> weighing(mixture: Mixture?, aim: AimControl.() -> T): T? {
+    private fun <T> weighing(mixture: Mixture?, aim: AimHandle.() -> T): T? {
         this.mixture = mixture
         return try {
-            shooter?.aim()
+            handle?.aim()
         } finally {
             this.mixture = null
         }
@@ -154,6 +154,6 @@ internal class NativeArcher(private val body: AgentBody, private val options: Ar
          * As many ticks as the library remembers of anyone.
          */
         const val MEMORY = 45
-        val LOGGER = LoggerFactory.getLogger(NativeArcher::class.java)
+        val LOGGER = LoggerFactory.getLogger(NativeAimControl::class.java)
     }
 }

@@ -27,7 +27,7 @@ use rstest::rstest;
 #[rstest]
 #[case("zombie", Some(Menace::Brawler))]
 #[case("creeper", Some(Menace::Creeper))]
-#[case("skeleton", Some(Menace::Archer))]
+#[case("skeleton", Some(Menace::Ranged))]
 #[case("enderman", None)]
 #[case("cow", None)]
 fn names_tell_what_attacks(#[case] name: &str, #[case] menace: Option<Menace>) {

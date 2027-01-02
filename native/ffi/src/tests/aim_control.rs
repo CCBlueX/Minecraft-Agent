@@ -21,9 +21,10 @@ use super::fight::{Seen, actions, opponent};
 use super::last_error;
 use super::search::{TRAITS, walled_terrain};
 use super::senses::{senses, show};
-use crate::archer::{
-    Aim, Archer, Mixture, Request, Shot, ma_archer_aim, ma_archer_block_placed, ma_archer_clear,
-    ma_archer_expect, ma_archer_free, ma_archer_new, ma_archer_should_shoot, ma_archer_tick,
+use crate::aim_control::{
+    Aim, AimControl, Mixture, Request, Shot, ma_aim_control_aim, ma_aim_control_block_placed,
+    ma_aim_control_clear, ma_aim_control_expect, ma_aim_control_free, ma_aim_control_new,
+    ma_aim_control_should_shoot, ma_aim_control_tick,
 };
 use crate::follower::View;
 use crate::item::ItemStack;
@@ -59,23 +60,24 @@ const REQUEST: Request = Request {
 
 /// @agent claude-opus-5-6
 struct Bow {
-    archer: *mut Archer,
+    aim_control: *mut AimControl,
     senses: *mut Senses,
     terrain: *mut Arc<Terrain>,
 }
 
 impl Bow {
     fn new() -> Self {
-        let (senses, mut archer) = (senses(), ptr::null_mut());
+        let (senses, mut aim_control) = (senses(), ptr::null_mut());
         let actions = actions(&mut Seen::default());
         let stacks = [ItemStack::default(); 47];
         assert_eq!(show(senses, &[opponent()], &stacks, 1), 0);
-        let status =
-            unsafe { ma_archer_new(senses, &raw const actions, f64::NAN, &raw mut archer) };
+        let status = unsafe {
+            ma_aim_control_new(senses, &raw const actions, f64::NAN, &raw mut aim_control)
+        };
         assert_eq!(status, 0);
         let terrain = walled_terrain(&[]);
         Self {
-            archer,
+            aim_control,
             senses,
             terrain,
         }
@@ -89,8 +91,8 @@ impl Bow {
             ..View::default()
         };
         let status = unsafe {
-            ma_archer_tick(
-                self.archer,
+            ma_aim_control_tick(
+                self.aim_control,
                 self.senses,
                 self.terrain,
                 &TRAITS,
@@ -105,28 +107,46 @@ impl Bow {
     fn aim(&self, request: &Request, mixture: Option<&Mixture>) -> (i32, Aim) {
         let mut aim = Aim::default();
         let mixture = mixture.map_or(ptr::null(), ptr::from_ref);
-        let status =
-            unsafe { ma_archer_aim(self.archer, self.senses, request, mixture, &raw mut aim) };
+        let status = unsafe {
+            ma_aim_control_aim(
+                self.aim_control,
+                self.senses,
+                request,
+                mixture,
+                &raw mut aim,
+            )
+        };
         (status, aim)
     }
 
     fn expect(&self, target: i32, ticks: f64) -> (i32, [f64; 3]) {
         let mut pos = [0.0; 3];
-        let status =
-            unsafe { ma_archer_expect(self.archer, self.senses, target, ticks, &raw mut pos) };
+        let status = unsafe {
+            ma_aim_control_expect(self.aim_control, self.senses, target, ticks, &raw mut pos)
+        };
         (status, pos)
     }
 
     fn should_shoot(&self, request: &Request) -> i32 {
         let mixture = ptr::null();
-        unsafe { ma_archer_should_shoot(self.archer, self.senses, request, mixture, 0.0, 0.0, 0) }
+        unsafe {
+            ma_aim_control_should_shoot(
+                self.aim_control,
+                self.senses,
+                request,
+                mixture,
+                0.0,
+                0.0,
+                0,
+            )
+        }
     }
 }
 
 impl Drop for Bow {
     fn drop(&mut self) {
         unsafe {
-            assert_eq!(ma_archer_free(self.archer), 0);
+            assert_eq!(ma_aim_control_free(self.aim_control), 0);
             assert_eq!(ma_senses_free(self.senses), 0);
             assert_eq!(ma_terrain_free(self.terrain), 0);
         }
@@ -163,8 +183,8 @@ fn aims_at_who_stands_still() {
     };
     assert_eq!((bow.aim(&nobody, None).0, bow.expect(8, 5.0).0), (0, 0));
     unsafe {
-        assert_eq!(ma_archer_block_placed(bow.archer, &[3, 1, 1]), 0);
-        assert_eq!(ma_archer_clear(bow.archer), 0);
+        assert_eq!(ma_aim_control_block_placed(bow.aim_control, &[3, 1, 1]), 0);
+        assert_eq!(ma_aim_control_clear(bow.aim_control), 0);
     }
     assert_eq!(bow.expect(7, 5.0).0, 0);
 }

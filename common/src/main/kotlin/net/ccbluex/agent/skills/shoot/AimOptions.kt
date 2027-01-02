@@ -22,11 +22,11 @@ package net.ccbluex.agent.skills.shoot
 import net.ccbluex.agent.prediction.Teams
 
 /**
- * How an [Archer] aims and when it shoots. Each `with` function returns a copy.
+ * How an [AimControl] aims and when it shoots. Each `with` function returns a copy.
  *
  * @agent claude-opus-5-6
  */
-public class ArcherOptions private constructor(
+public class AimOptions private constructor(
     public val teams: Teams,
     public val aimHeight: Double?,
     public val requiredHitChance: RequiredHitChance,
@@ -34,20 +34,20 @@ public class ArcherOptions private constructor(
     /**
      * Who is on the same side, so that standing next to each other is no fight.
      */
-    public fun withTeams(teams: Teams): ArcherOptions = ArcherOptions(teams, aimHeight, requiredHitChance)
+    public fun withTeams(teams: Teams): AimOptions = AimOptions(teams, aimHeight, requiredHitChance)
 
     /**
      * Aims at this height of the body, from 0 at the feet to 1 at the top of the head; null for where an arrow hits
      * most likely.
      */
-    public fun withAimHeight(aimHeight: Double?): ArcherOptions = ArcherOptions(teams, aimHeight, requiredHitChance)
+    public fun withAimHeight(aimHeight: Double?): AimOptions = AimOptions(teams, aimHeight, requiredHitChance)
 
-    public fun withRequiredHitChance(requiredHitChance: RequiredHitChance): ArcherOptions =
-        ArcherOptions(teams, aimHeight, requiredHitChance)
+    public fun withRequiredHitChance(requiredHitChance: RequiredHitChance): AimOptions =
+        AimOptions(teams, aimHeight, requiredHitChance)
 
     public companion object {
         @JvmField
-        public val DEFAULT: ArcherOptions = ArcherOptions(Teams.BY_ARMOR_COLOR, null, RequiredHitChance.BY_DISTANCE)
+        public val DEFAULT: AimOptions = AimOptions(Teams.BY_ARMOR_COLOR, null, RequiredHitChance.BY_DISTANCE)
     }
 }
 

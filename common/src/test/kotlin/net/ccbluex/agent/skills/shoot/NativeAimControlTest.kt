@@ -27,7 +27,7 @@ import kotlin.test.BeforeTest
 /**
  * @agent claude-opus-5-6
  */
-class NativeArcherTest : ArcherTest() {
+class NativeAimControlTest : AimControlTest() {
 
     override val isNative = true
 

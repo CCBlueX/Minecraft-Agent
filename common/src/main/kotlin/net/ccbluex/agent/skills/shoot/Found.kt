@@ -28,7 +28,7 @@ import net.ccbluex.agent.math.ViewRotation
  */
 internal class Found(
     val launch: Launch,
-    val target: Target,
+    val target: AimTarget,
     private val hitMap: HitMap,
     val flight: Flight,
 ) {

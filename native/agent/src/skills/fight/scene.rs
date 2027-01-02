@@ -29,7 +29,7 @@ use crate::item::{Click, Enchantment, HOTBAR, ItemKind, ItemStack, MAIN, OFFHAND
 use crate::math::{Aabb, BlockPos, DVec3, Direction, gaussian};
 use crate::navigation::{Hit, Rotation, can_hit, has_line_of_sight, pick};
 use crate::simulation::{Input, Player};
-use crate::skills::shoot::Archer;
+use crate::skills::shoot::AimControl;
 use crate::skills::{Body, FightingStyle, Hand, Pace, Proficiency, SkillLevel};
 use crate::world::Region;
 use fastrand::Rng;
@@ -69,7 +69,7 @@ pub struct Scene<'a> {
     pub proficiency: Proficiency,
     pub random: &'a mut Rng,
     pub striking: &'a mut Striking,
-    pub archer: &'a mut Archer,
+    pub aim_control: &'a mut AimControl,
     pub popped_at: Option<u64>,
     pub active: Option<Skill>,
     pub keys: Input,

@@ -41,7 +41,7 @@ import kotlin.test.assertTrue
 /**
  * @agent claude-opus-5-6
  */
-class AimControlTest {
+class AimHandleTest {
 
     private object Host : PlayerActions {
         override fun requiredHitChance(distance: Double, overdrawnTicks: Int) = 0.3
@@ -64,7 +64,7 @@ class AimControlTest {
             it.copyAtOnce()
             assertNotNull((it as SharedLevel).liveBlocks)
         }
-        val shooter = AimControl(PlayerSenses(blocks.registry), Host, aimHeight = null)
+        val shooter = AimHandle(PlayerSenses(blocks.registry), Host, aimHeight = null)
         private val stance get() = Stance(me.eyePosition, Vec3.ZERO, Vec3.ZERO)
         private var view = ViewRotation.ZERO
 
