@@ -96,10 +96,16 @@ public class RunSearch internal constructor(
 
     /**
      * Ends the search with the best [run] so far.
+     *
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
      */
     public fun cancel() {
-        search.cancel()
-        isDone = true
+        if (!isDone) {
+            run = route?.best
+            search.cancel()
+            isDone = true
+        }
     }
 
     internal fun blockChanged(pos: BlockPos) {

@@ -42,7 +42,11 @@ import net.minecraft.world.item.Items
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
+import java.util.concurrent.TimeUnit
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -206,5 +210,26 @@ internal class RunningTest {
         val ticks = host.tickUntil("started", moved) { host.hasStarted }
         assertTrue(ticks < 20, "Stood for $ticks ticks")
         host.tickUntil("arrived", moved) { host.position.closerThan(moved, RADIUS) }
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `cancel keeps a run found before the next tick`() {
+        val host = Host()
+        val search = host.navigator.searchRun(TestWorld.feet(-1, 1, 0), RADIUS, Speedrun().withBudget(100_000))
+        val limit = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (search.progress < 1f && search.run == null && System.nanoTime() - limit < 0L) {
+            search.tick()
+            val slice = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(200)
+            while (search.progress < 1f && System.nanoTime() - slice < 0L) {
+                Thread.sleep(5)
+            }
+        }
+        assertEquals(1f, search.progress)
+        assertNull(search.run)
+        search.cancel()
+        assertNotNull(search.run)
     }
 }
