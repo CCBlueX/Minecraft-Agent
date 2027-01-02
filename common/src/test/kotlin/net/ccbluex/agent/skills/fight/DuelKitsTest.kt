@@ -166,7 +166,7 @@ internal class DuelKitsTest {
     /** @agent claude-opus-5-6 */
     @Test
     fun `gapple finishes an apple that is nearly eaten when the opponent comes close`() {
-        fun isEatingWhenRushed(health: Float, eatTicks: Int): Boolean {
+        fun isEatingWhenRushed(health: Float, eatTicks: Int, unconfirmedTicks: Int = 0): Boolean {
             val level = TestLevel(TestWorld.flat())
             val apple = ItemStack(Items.GOLDEN_APPLE)
             apple.set(DataComponents.CONSUMABLE, Consumable.builder().consumeSeconds(eatTicks / 20f).build())
@@ -195,6 +195,7 @@ internal class DuelKitsTest {
             fight.tick(agent)
             assertTrue(me.isUsingItem, "Expected Gapple to start eating")
 
+            repeat(unconfirmedTicks) { me.pass() }
             rival.setPos(0.5, 1.0, 3.3)
             fight.tick(agent)
             return me.isUsingItem
@@ -204,6 +205,8 @@ internal class DuelKitsTest {
         assertTrue(isEatingWhenRushed(health = 6f, eatTicks = 10))
         assertFalse(isEatingWhenRushed(health = 3f, eatTicks = 32))
         assertTrue(isEatingWhenRushed(health = 3f, eatTicks = 18))
+        assertTrue(isEatingWhenRushed(health = 6f, eatTicks = 2, unconfirmedTicks = 2))
+        assertTrue(isEatingWhenRushed(health = 6f, eatTicks = 2, unconfirmedTicks = 5))
     }
 
     @Test

@@ -116,7 +116,8 @@ internal class Gapple : Technique(Skill.GAPPLE, 70, 60) {
         val target = fight.target ?: return false
         if (!fight.hasLineOfSight(target)) return false
         val dist = fight.distance()
-        val isNearlyEaten = fight.player.useItemRemainingTicks in 1..if (fight.player.health <= 4f) 18 else 10
+        val isNearlyEaten = fight.body.isUsingItem &&
+            fight.player.useItemRemainingTicks <= if (fight.player.health <= 4f) 18 else 10
         return fight.player.health >= 14f && dist < 4.2 || !isNearlyEaten && dist < 3.2
     }
 

@@ -172,7 +172,8 @@ public interface LivingEntity : Entity {
     public val useItem: ItemStack
 
     /**
-     * The ticks until [useItem] is used up, such as an apple eaten; 0 while nothing is used.
+     * The ticks until [useItem] is used up, such as an apple eaten; 0 while nothing is used. On a client it falls
+     * below 0 until the server confirms the end.
      *
      * @agent claude-opus-5-6
      */
