@@ -19,12 +19,18 @@
 
 package net.ccbluex.agent.skills.fight
 
+import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.entity.LivingEntity
 
-/** @agent claude-opus-5-6 */
+/**
+ * Keys the fighter could press this tick and the [position] they lead to, as [Tactics.moves] scores them.
+ *
+ * @agent claude-opus-5-6
+ */
+@ExperimentalAgentApi
 public class Move internal constructor(
     public val forward: Int,
     public val strafe: Int,
@@ -37,7 +43,12 @@ public class Move internal constructor(
         Aiming.horizontal(position, entity.position()) - entity.bbWidth / 2
 }
 
-/** @agent claude-opus-5-6 */
+/**
+ * What the fighter sees around it this tick while it chooses a [Move].
+ *
+ * @agent claude-opus-5-6
+ */
+@ExperimentalAgentApi
 public class Situation internal constructor(
     public val level: Level,
     public val rules: Rules,

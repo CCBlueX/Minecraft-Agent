@@ -19,11 +19,17 @@
 
 package net.ccbluex.agent.skills.fight
 
+import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.world.entity.LivingEntity
 
-/** @agent claude-opus-5-6 */
+/**
+ * Somebody the fighter could hit next, as [Tactics.targets] scores them.
+ *
+ * @agent claude-opus-5-6
+ */
+@ExperimentalAgentApi
 public class Opponent internal constructor(
     public val entity: LivingEntity,
     public val distance: Double,

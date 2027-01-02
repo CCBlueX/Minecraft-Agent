@@ -19,11 +19,17 @@
 
 package net.ccbluex.agent.skills.fight
 
+import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.world.entity.LivingEntity
 
-/** @agent claude-opus-5-6 */
+/**
+ * An explosion the fighter could set off at [position], as [Tactics.blasts] scores it.
+ *
+ * @agent claude-opus-5-6
+ */
+@ExperimentalAgentApi
 public class Blast internal constructor(
     public val position: Vec3,
     public val target: LivingEntity,

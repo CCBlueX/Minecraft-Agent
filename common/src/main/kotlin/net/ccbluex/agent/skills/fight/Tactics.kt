@@ -19,7 +19,14 @@
 
 package net.ccbluex.agent.skills.fight
 
-/** @agent claude-opus-5-6 */
+import net.ccbluex.agent.ExperimentalAgentApi
+
+/**
+ * What the built-in fighter scores its moves, targets and blasts by.
+ *
+ * @agent claude-opus-5-6
+ */
+@ExperimentalAgentApi
 public class Tactics private constructor(
     public val moves: List<Score<Move>>,
     public val targets: List<Score<Opponent>>,

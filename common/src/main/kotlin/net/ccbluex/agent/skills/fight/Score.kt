@@ -19,9 +19,15 @@
 
 package net.ccbluex.agent.skills.fight
 
+import net.ccbluex.agent.ExperimentalAgentApi
 import java.util.function.ToDoubleFunction
 
-/** @agent claude-opus-5-6 */
+/**
+ * One thing an option is judged by: its value times [weight]. The option with the highest sum is chosen.
+ *
+ * @agent claude-opus-5-6
+ */
+@ExperimentalAgentApi
 public class Score<T>(
     public val name: String,
     public val weight: Double,
