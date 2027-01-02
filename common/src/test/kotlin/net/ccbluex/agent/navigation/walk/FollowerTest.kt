@@ -239,6 +239,26 @@ internal class FollowerTest {
         assertTrue(shouldJump(step, inWater, hopping = false))
     }
 
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `floats at a level step but does not swim up a waterfall on it`() {
+        val feet = TestWorld.feet(1, 1, 0)
+        val step = Step(
+            from = BlockPos(0, 1, 0),
+            to = BlockPos(1, 1, 0),
+            move = Move.TRAVERSE,
+            feet = feet,
+            breaks = emptyList(),
+            places = emptyList(),
+            opens = emptyList(),
+            cost = 1.0,
+        )
+        assertTrue(wantsJump(step, feet, stable = false, inWater = true))
+        assertFalse(wantsJump(step, feet.add(0.0, 1.5, 0.0), stable = false, inWater = true))
+    }
+
     @Test
     fun `shouldJump uses partial rise clearance for step-ups and full block clearance for hopping`() {
         val world = TestWorld.flat().set(0, 4, 0, TestWorld.STONE)

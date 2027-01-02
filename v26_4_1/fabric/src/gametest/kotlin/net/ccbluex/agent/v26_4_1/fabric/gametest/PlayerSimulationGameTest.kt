@@ -84,6 +84,8 @@ public class PlayerSimulationGameTest : ServerGameTest(playerSimulation)
  */
 private fun GameTestScope.assertLevelStaysUntouched(ground: Int) {
     val lane = Lane(this, ground)
+    run("tp $playerName ${LANE_START - 6}.5 $ground $LANE_Z.5 -90 0")
+    ticks(10)
     lane.fill(
         fromX = LANE_START - 2,
         fromHeight = 0,

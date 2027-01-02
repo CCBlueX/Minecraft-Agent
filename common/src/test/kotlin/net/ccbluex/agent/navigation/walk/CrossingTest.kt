@@ -115,7 +115,7 @@ internal class CrossingTest {
         var sprintTrigger = 3
         var wasForward = true
         repeat(40) { tick ->
-            stride.tick(context.body.player)
+            stride.tick(context.body.player, context.body.player.isSprinting)
             assertTrue(crossing.takes(steps, 0))
             val keys = MovementKeys()
             crossing.tick(keys, player.yRot, steps, 0)
@@ -186,7 +186,7 @@ internal class CrossingTest {
             if (index >= steps.size) return
             while (index < steps.size && check.isReached(steps[index], steps.getOrNull(index + 1))) index++
             if (index >= steps.size) return
-            stride.tick(context.body.player)
+            stride.tick(context.body.player, pressedSprint = false)
             actions.tick()
             actions.aim()
             assertTrue(crossing.takes(steps, index))

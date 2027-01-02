@@ -28,7 +28,6 @@ import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.world.entity.Attributes
 import net.ccbluex.agent.world.entity.Entity.Companion.BASE_SAFE_FALL_DISTANCE
 import net.ccbluex.agent.world.entity.Inventory
-import net.ccbluex.agent.world.item.ItemStack
 import java.util.function.ToDoubleFunction
 import kotlin.math.floor
 import kotlin.math.max
@@ -59,7 +58,7 @@ internal fun NavigationContext.captureWalk(avoid: LongSet, unbreakable: LongSet)
         safeFall = safeFall(),
         waterFall = WATER_FALL,
         breakTicks = if (options.canBreak) {
-            val ticks = BreakTimes.capture(hotbar().filterNot { it.isEmpty })
+            val ticks = BreakTimes.capture((0 until Inventory.INVENTORY_SIZE).map(player.inventory::getItem))
             val breakable = options.breakableBlocks
             ToDoubleFunction { state ->
                 if (breakable.isBreakable(state)) ticks.applyAsDouble(state) else Double.POSITIVE_INFINITY
@@ -98,18 +97,11 @@ internal fun NavigationContext.safeFall(): Int {
 }
 
 /**
- * @agent claude-opus-5-5
- */
-internal fun NavigationContext.hotbar(): List<ItemStack> {
-    val inventory = body.player.inventory
-    return (0 until Inventory.getSelectionSize()).map(inventory::getItem)
-}
-
-/**
  * @agent claude-fable-5-2
  */
 private fun NavigationContext.countPlaceableBlocks(): Int {
     val blocks = options().placeableBlocks
-    val offhand = body.player.inventory.getItem(Inventory.SLOT_OFFHAND)
-    return (listOf(offhand) + hotbar()).sumOf { stack -> if (blocks.isPlaceable(stack)) stack.count else 0 }
+    val inventory = body.player.inventory
+    return ((0 until Inventory.SELECTION_SIZE) + Inventory.SLOT_OFFHAND).map(inventory::getItem)
+        .sumOf { stack -> if (blocks.isPlaceable(stack)) stack.count else 0 }
 }
