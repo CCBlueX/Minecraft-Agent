@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.skills.market
 
+import kotlin.test.assertNotEquals
 import kotlinx.coroutines.launch
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.navigation.Navigator
@@ -74,8 +75,8 @@ class MenuScannerTest {
 
         scope.launch {
             val spec = MenuSpec(maxPages = 8, pageDelayTicks = 2, prices = samplePrices)
-            result = harness.agent.scanMenu({ harness.openCircularAuctionMenu() }, spec) { menu, page ->
-                MenuScanner(spec).listings(menu, ListingSource.AUCTION, page = page)
+            result = harness.agent.scanMenu({ harness.openCircularAuctionMenu() }, spec) { menu, _ ->
+                MenuScanner(spec).listings(menu, ListingSource.AUCTION)
             }
         }
         harness.runTicks(scope, 80)
@@ -101,8 +102,8 @@ class MenuScannerTest {
 
         scope.launch {
             val spec = MenuSpec(maxPages = 5, pageDelayTicks = 2)
-            orderResult = harness.agent.scanMenu({ harness.openPagedOrders() }, spec) { menu, page ->
-                MenuScanner(spec).buyOrders(menu, page)
+            orderResult = harness.agent.scanMenu({ harness.openPagedOrders() }, spec) { menu, _ ->
+                MenuScanner(spec).buyOrders(menu)
             }
             quoteResult = harness.agent.scanMenu({ harness.openShopQuotes() }, spec) { menu, _ ->
                 MenuScanner(spec).sellQuotes(menu, "crops")
@@ -147,6 +148,23 @@ class MenuScannerTest {
         assertEquals(16, harness.agent.body.player.inventory.countItem(Items.DIAMOND))
         assertEquals(0, harness.agent.body.player.inventory.countItem(Items.COBBLESTONE))
         assertNull(harness.body.containerMenu)
+    }
+
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun `an offer has its own id, wherever in the menu it stands`() {
+        val harness = ScannerHarness()
+        val scanner = MenuScanner(MenuSpec(prices = samplePrices))
+        fun listing(slot: Int, seller: String, price: String) =
+            scanner.listings(harness.open(slot, "§aPrice: §f$price", "§7Seller: §e$seller")).single().id
+        fun order(slot: Int, buyer: String, delivered: Int) = scanner.buyOrders(
+            harness.open(slot, "§aEach: §f$260", "§7Delivered: §e$delivered/128", "§7Buyer: §f$buyer"),
+        ).single().id
+
+        assertNotEquals(listing(10, "Ann", "$1,000"), listing(10, "Ben", "$900"))
+        assertEquals(listing(10, "Ann", "$1,000"), listing(12, "Ann", "$1,000"))
+        assertNotEquals(order(10, "Ann", 0), order(10, "Ben", 0))
+        assertEquals(order(10, "Ann", 0), order(11, "Ann", 64), "delivering made it another order")
     }
 
     private class ScannerHarness {
@@ -210,6 +228,13 @@ class MenuScannerTest {
             top[10] = stack(Items.SUGAR_CANE, 1, "§aSugar Cane", listOf("§eSell: §f$18 each"))
             top[11] = stack(Items.BAMBOO_BLOCK, 1, "§eBamboo Block", listOf("§aBuy: §f$120", "§eSell: §f$50 each"))
             openCurrentMenu()
+        }
+
+        fun open(slot: Int, vararg lore: String): ContainerMenu {
+            top = Array(27) { ItemStack.EMPTY }
+            top[slot] = stack(Items.DRIED_KELP_BLOCK, 16, "§aKelp", lore.toList())
+            openCurrentMenu()
+            return checkNotNull(body.containerMenu)
         }
 
         fun openStashChest() {

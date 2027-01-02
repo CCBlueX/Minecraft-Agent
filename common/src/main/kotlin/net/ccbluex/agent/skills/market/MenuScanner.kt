@@ -55,26 +55,25 @@ public class MenuScanner @JvmOverloads constructor(private val spec: MenuSpec = 
         menu: ContainerMenu,
         source: ListingSource = ListingSource.AUCTION,
         category: String? = null,
-        page: Int = 1,
-    ): List<Listing> = offers(menu) { slot, stack ->
-        spec.prices.toListing(stack, "${source.name.lowercase(Locale.ROOT)}-${id(slot, page)}", source, category)
+    ): List<Listing> = offers(menu) { stack ->
+        spec.prices.toListing(stack, "", source, category)?.let {
+            it.copy(id = "${source.name.lowercase(Locale.ROOT)}-${it.seller}-${it.price}-${stack.count}-${stack.item}")
+        }
+    }
+
+    public fun buyOrders(menu: ContainerMenu): List<BuyOrder> = offers(menu) { stack ->
+        spec.prices.toBuyOrder(stack, "")?.let { it.copy(id = "order-${it.buyer}-${it.unitPrice}-${it.item}") }
     }
 
     @JvmOverloads
-    public fun buyOrders(menu: ContainerMenu, page: Int = 1): List<BuyOrder> =
-        offers(menu) { slot, stack -> spec.prices.toBuyOrder(stack, "order-${id(slot, page)}") }
-
-    @JvmOverloads
     public fun sellQuotes(menu: ContainerMenu, category: String = "default"): List<SellQuote> =
-        offers(menu) { _, stack -> spec.prices.toSellQuote(stack, category) }
+        offers(menu) { stack -> spec.prices.toSellQuote(stack, category) }
 
-    private fun <T : Any> offers(menu: ContainerMenu, read: (Slot, ItemStack) -> T?): List<T> = menu.slots
+    private fun <T : Any> offers(menu: ContainerMenu, read: (ItemStack) -> T?): List<T> = menu.slots
         .filter { slot -> slot.isOffered && !isPane(slot) && buttons.none { it.matches(slot, spec.prices) } }
-        .mapNotNull { read(it, it.item) }
+        .mapNotNull { read(it.item) }
 
     private fun isPane(slot: Slot) = slot.item.item.id.endsWith("glass_pane")
-
-    private fun id(slot: Slot, page: Int) = "p$page-s${slot.index}-${slot.item.item.id}"
 }
 
 /**

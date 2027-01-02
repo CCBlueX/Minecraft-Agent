@@ -5003,13 +5003,10 @@ public final class net/ccbluex/agent/skills/market/MenuScanner {
 	public fun <init> (Lnet/ccbluex/agent/skills/market/MenuSpec;)V
 	public synthetic fun <init> (Lnet/ccbluex/agent/skills/market/MenuSpec;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun buyOrders (Lnet/ccbluex/agent/world/ContainerMenu;)Ljava/util/List;
-	public final fun buyOrders (Lnet/ccbluex/agent/world/ContainerMenu;I)Ljava/util/List;
-	public static synthetic fun buyOrders$default (Lnet/ccbluex/agent/skills/market/MenuScanner;Lnet/ccbluex/agent/world/ContainerMenu;IILjava/lang/Object;)Ljava/util/List;
 	public final fun listings (Lnet/ccbluex/agent/world/ContainerMenu;)Ljava/util/List;
 	public final fun listings (Lnet/ccbluex/agent/world/ContainerMenu;Lnet/ccbluex/agent/skills/market/ListingSource;)Ljava/util/List;
 	public final fun listings (Lnet/ccbluex/agent/world/ContainerMenu;Lnet/ccbluex/agent/skills/market/ListingSource;Ljava/lang/String;)Ljava/util/List;
-	public final fun listings (Lnet/ccbluex/agent/world/ContainerMenu;Lnet/ccbluex/agent/skills/market/ListingSource;Ljava/lang/String;I)Ljava/util/List;
-	public static synthetic fun listings$default (Lnet/ccbluex/agent/skills/market/MenuScanner;Lnet/ccbluex/agent/world/ContainerMenu;Lnet/ccbluex/agent/skills/market/ListingSource;Ljava/lang/String;IILjava/lang/Object;)Ljava/util/List;
+	public static synthetic fun listings$default (Lnet/ccbluex/agent/skills/market/MenuScanner;Lnet/ccbluex/agent/world/ContainerMenu;Lnet/ccbluex/agent/skills/market/ListingSource;Ljava/lang/String;ILjava/lang/Object;)Ljava/util/List;
 	public final fun sellQuotes (Lnet/ccbluex/agent/world/ContainerMenu;)Ljava/util/List;
 	public final fun sellQuotes (Lnet/ccbluex/agent/world/ContainerMenu;Ljava/lang/String;)Ljava/util/List;
 	public static synthetic fun sellQuotes$default (Lnet/ccbluex/agent/skills/market/MenuScanner;Lnet/ccbluex/agent/world/ContainerMenu;Ljava/lang/String;ILjava/lang/Object;)Ljava/util/List;

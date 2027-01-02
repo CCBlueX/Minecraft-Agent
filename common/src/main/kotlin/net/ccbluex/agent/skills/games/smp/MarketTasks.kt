@@ -54,11 +54,11 @@ internal val scanMarket = task(
 ) {
     val market = senses.commands.market
     val shopMenu = options.economy.shopMenu
-    val auctions = scan(market.auction, shopMenu) { menu, page ->
-        MenuScanner(shopMenu).listings(menu, ListingSource.AUCTION, page = page)
+    val auctions = scan(market.auction, shopMenu) { menu, _ ->
+        MenuScanner(shopMenu).listings(menu, ListingSource.AUCTION)
     }
-    val orders = scan(market.orders, options.economy.orderMenu) { menu, page ->
-        MenuScanner(options.economy.orderMenu).buyOrders(menu, page)
+    val orders = scan(market.orders, options.economy.orderMenu) { menu, _ ->
+        MenuScanner(options.economy.orderMenu).buyOrders(menu)
     }
     val quotes = scan(market.shop, shopMenu) { menu, _ -> MenuScanner(shopMenu).sellQuotes(menu) }
     trader.market.scanned(auctions, orders, quotes)
