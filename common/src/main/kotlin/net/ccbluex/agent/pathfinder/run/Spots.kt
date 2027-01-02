@@ -128,10 +128,10 @@ internal class Spots(
             x = x, y = y, z = z, at = at, climbable = climbable, allowedWater = allowedWater, magma = magma,
         )
         if (top.isNaN()) return if (!water && at.fluidState.isEmpty) overhangLedge(x, y, z) else NONE
-        val flags = packFlags(
-            climbable = climbable, water = water, surfaceWater = surfaceWater, bubbleUp = bubbleUp, magma = magma,
+        val medium = Medium(
+            isClimbable = climbable, isWater = water, isSurfaceWater = surfaceWater, isBubbleUp = bubbleUp, isMagma = magma,
         )
-        return buildSpot(x = x, y = y, z = z, at = at, top = top, flags = flags, anchor = null)
+        return buildSpot(x = x, y = y, z = z, at = at, top = top, medium = medium, anchor = null)
     }
 
     private class Anchor(val supportX: Int, val supportZ: Int, val centerX: Double, val centerZ: Double)
@@ -160,22 +160,23 @@ internal class Spots(
         val cz = z + 0.5 + dz * OVERHANG_SHIFT
         if (!terrain.isClear(terrain.box(cx, top, cz)) || !terrain.isSupported(Vec3(cx, top, cz))) return NONE
         return buildSpot(
-            x = x, y = y, z = z, at = terrain.state(x, y, z), top = top, flags = 0,
+            x = x, y = y, z = z, at = terrain.state(x, y, z), top = top, medium = Medium(),
             anchor = Anchor(nx, nz, cx, cz),
         )
     }
 
-    private fun packFlags(
-        climbable: Boolean,
-        water: Boolean,
-        surfaceWater: Boolean,
-        bubbleUp: Boolean,
-        magma: Boolean,
-    ): Int = (if (climbable) 1 else 0) or
-        (if (water) 2 else 0) or
-        (if (surfaceWater) 4 else 0) or
-        (if (bubbleUp) 8 else 0) or
-        (if (magma) 16 else 0)
+    /**
+     * What the player is in at a spot, or stands on and has to sneak.
+     *
+     * @agent claude-opus-5-6
+     */
+    private class Medium(
+        val isClimbable: Boolean = false,
+        val isWater: Boolean = false,
+        val isSurfaceWater: Boolean = false,
+        val isBubbleUp: Boolean = false,
+        val isMagma: Boolean = false,
+    )
 
     private fun buildSpot(
         x: Int,
@@ -183,14 +184,9 @@ internal class Spots(
         z: Int,
         at: BlockState,
         top: Double,
-        flags: Int,
+        medium: Medium,
         anchor: Anchor?,
     ): Spot {
-        val climbable = (flags and 1) != 0
-        val water = (flags and 2) != 0
-        val surfaceWater = (flags and 4) != 0
-        val bubbleUp = (flags and 8) != 0
-        val magma = (flags and 16) != 0
         val supportX = anchor?.supportX ?: x
         val supportZ = anchor?.supportZ ?: z
         val belowY = Mth.floor(top - DELTA_AFFECTED_BY_BLOCKS_BELOW_0_5)
@@ -198,11 +194,11 @@ internal class Spots(
         val legacy = terrain.state(supportX, Mth.floor(top - DELTA_AFFECTED_BY_BLOCKS_BELOW_0_2), supportZ).block
         val speed = minOf(
             at.block.speedFactor,
-            if (water) 0.30f else below.speedFactor,
-            if (climbable) 0.42f else 1f,
-            if (magma) 0.30f else 1f,
+            if (medium.isWater) 0.30f else below.speedFactor,
+            if (medium.isClimbable) 0.42f else 1f,
+            if (medium.isMagma) 0.30f else 1f,
         )
-        val fallScale = if (climbable || water || legacy.`is`(BlockKind.SLIME)) {
+        val fallScale = if (medium.isClimbable || medium.isWater || legacy.`is`(BlockKind.SLIME)) {
             0f
         } else {
             1f - legacy.fallDistanceReduction
@@ -212,12 +208,13 @@ internal class Spots(
         val canIceBoost = launchFriction > PlayerMotion.PLAIN_FRICTION && hasIceHeadhitter(x, y, z, top, room)
         val spot = Spot(
             x = x, y = y, z = z, top = top, room = room, friction = below.friction, speedFactor = speed,
-            bounce = legacy.bounceRestitution, fallScale = fallScale, isClimbable = climbable,
-            isWater = water, isSurfaceWater = surfaceWater, isBubbleUp = bubbleUp, isMagma = magma,
+            bounce = legacy.bounceRestitution, fallScale = fallScale, isClimbable = medium.isClimbable,
+            isWater = medium.isWater, isSurfaceWater = medium.isSurfaceWater, isBubbleUp = medium.isBubbleUp,
+            isMagma = medium.isMagma,
             launchFriction = launchFriction, canIceBoost = canIceBoost,
             centerX = anchor?.centerX ?: (x + 0.5), centerZ = anchor?.centerZ ?: (z + 0.5),
         )
-        if (fallScale < 1f && (!water || surfaceWater)) cushions.register(spot)
+        if (fallScale < 1f && (!medium.isWater || medium.isSurfaceWater)) cushions.register(spot)
         return spot
     }
 
