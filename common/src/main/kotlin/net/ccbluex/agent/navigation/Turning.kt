@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.navigation
 
+import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.ViewRotation
 import kotlin.math.abs
@@ -122,3 +123,12 @@ public fun interface Turning {
         }
     }
 }
+
+/**
+ * How many degrees a [LookPurpose.STEER] look turns in a tick, at most [Turning.FLICK_TURN].
+ *
+ * @agent claude-opus-5-6
+ */
+@InternalAgentApi
+public fun Turning.flickSpeed(): Float =
+    turn(ViewRotation(0f, 0f), ViewRotation(179f, 0f), LookPurpose.STEER).yRot.coerceAtMost(Turning.FLICK_TURN)

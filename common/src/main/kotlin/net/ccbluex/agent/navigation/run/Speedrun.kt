@@ -46,7 +46,7 @@ public class Speedrun private constructor(private val values: Values) {
     public val threads: Int get() = values.threads
 
     /**
-     * How far the view turns in a tick, in degrees; null for what the body can, 90 on a client and 40 for a bot.
+     * How far the view turns in a tick, in degrees; null for the [net.ccbluex.agent.navigation.Body.turnSpeed].
      */
     public val turnSpeed: Float? get() = values.turnSpeed
 

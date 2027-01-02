@@ -72,7 +72,7 @@ public class RunSearch internal constructor(
         val traits = MotionTraits.capture(body.player)
         val maxFall = context.safeFall()
         val viewStep = body.viewStep
-        val maxTurn = speedrun.turnSpeed ?: if (body.traits.navigatesInMovementTick) CLIENT_TURN else BOT_TURN
+        val maxTurn = speedrun.turnSpeed ?: body.turnSpeed
         val destination = NearDestination(goal, radius)
         val region = destination.region(start, context.options().maxLength, VERTICAL_MARGIN)
         val started = System.nanoTime()
@@ -140,12 +140,5 @@ public class RunSearch internal constructor(
         val POOL = ForkJoinPool((Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1))
         const val MILLIS_PER_TICK = 50L
         const val VERTICAL_MARGIN = 16
-
-        /**
-         * How far the view turns in a tick: on a client as far as quick players turn it, a bot on a server turns
-         * slower.
-         */
-        const val CLIENT_TURN = 90f
-        const val BOT_TURN = 40f
     }
 }
