@@ -55,6 +55,8 @@ public class Session internal constructor(
     public var ticks: Long = 0L
         private set
 
+    internal val marketTicks: Long get() = config.ledger?.ticks ?: ticks
+
     public var phase: String = "Waiting"
         private set
 
@@ -137,6 +139,7 @@ public class Session internal constructor(
 
     internal fun tick() {
         ticks++
+        config.ledger?.tick(name)
         val player = agent.body.player
         if (senses.state != RoundState.PLAYING || senses.isSpectator) {
             dropJob()

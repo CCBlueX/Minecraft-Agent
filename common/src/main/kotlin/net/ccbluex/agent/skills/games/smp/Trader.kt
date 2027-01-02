@@ -90,7 +90,7 @@ internal class Trader(private val session: Session) {
         market.onEvent(event)
         when (event) {
             is ServerEvent.AuctionSold ->
-                book.sold(event.amount)?.let { fairValue.recordSale(it.item, session.ticks) }
+                book.sold(event.amount)?.let { fairValue.recordSale(it.item, session.marketTicks) }
             is ServerEvent.PostedOrderFilled -> filledOrders++
             is ServerEvent.AuctionExpired -> book.expireOldest()
             else -> Unit
@@ -105,7 +105,7 @@ internal class Trader(private val session: Session) {
         (book.committed.entries + costs.entries).groupingBy { it.key }.fold(0.0) { sum, entry -> sum + entry.value }
 
     private fun canAfford(item: Item, price: Double): Boolean = ledger == null ||
-        price <= options.exposure.budgetFor(item, ledger.cash, 0.0, ledger.committed(session.ticks))
+        price <= options.exposure.budgetFor(item, ledger.cash, 0.0, ledger.committed(session.marketTicks))
 
     fun unitPrice(item: Item): Double {
         val economy = session.economy ?: return 0.0
@@ -134,7 +134,7 @@ internal class Trader(private val session: Session) {
     fun bestSnipe(): Snipe? {
         val economy = session.economy ?: return null
         if (commands.market.auction == null || !canAuction && commands.sellAuction(1L) != null) return null
-        return fairValue.snipes(economy, options, session.name, allCommitted(), session.ticks)
+        return fairValue.snipes(economy, options, session.name, allCommitted(), session.marketTicks)
             .firstOrNull { canAfford(it.listing.stack.item, it.listing.price) }
     }
 
@@ -146,7 +146,7 @@ internal class Trader(private val session: Session) {
             .firstOrNull { hasCommandFor(it.plan.sale) && canAfford(it.listing.stack.item, it.listing.price) }
     }
 
-    private fun allCommitted() = ledger?.committed(session.ticks) ?: committed()
+    private fun allCommitted() = ledger?.committed(session.marketTicks) ?: committed()
 
     private fun hasCommandFor(sale: Sale): Boolean = when (sale.channel) {
         SaleChannel.BUY_ORDER -> commands.market.orders != null

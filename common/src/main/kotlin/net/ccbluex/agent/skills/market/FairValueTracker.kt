@@ -102,7 +102,8 @@ public class FairValueTracker @JvmOverloads constructor(
 
     private val books = LinkedHashMap<Item, FairValueBook>()
     private val baits = HashSet<String>()
-    private var now = 0L
+    internal var now: Long = 0L
+        private set
 
     public val trackedItems: Int get() = books.size
 
@@ -199,7 +200,7 @@ public class FairValueTracker @JvmOverloads constructor(
     public fun restore(histories: Map<String, History>) {
         for ((id, history) in histories) {
             books[Item.of(id)] = FairValueBook(options, history)
-            now = maxOf(now, history.samples.maxOfOrNull { it.tick } ?: 0L)
+            now = maxOf(now, history.ewmaTick, history.samples.maxOfOrNull { it.tick } ?: 0L)
         }
     }
 

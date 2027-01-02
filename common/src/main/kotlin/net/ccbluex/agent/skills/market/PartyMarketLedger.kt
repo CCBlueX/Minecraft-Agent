@@ -22,6 +22,7 @@ package net.ccbluex.agent.skills.market
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.world.item.Item
 import java.util.TreeMap
+import java.util.TreeSet
 
 /**
  * What a team of bots on one market shares, so that they never bid for the same listing, buy from each other or put
@@ -51,6 +52,23 @@ public class PartyMarketLedger @JvmOverloads constructor(
     private val members = TreeMap<String, Member>(String.CASE_INSENSITIVE_ORDER)
     private val claims = HashMap<String, Claim>()
     private val blockedUntil = HashMap<String, Long>()
+    private val ticked = TreeSet<String>(String.CASE_INSENSITIVE_ORDER)
+    private var clock = 0L
+
+    internal val ticks: Long get() = maxOf(clock, fairValue.now)
+
+    /**
+     * Advances the clock the members share once all of them have ticked, whenever each of them joined.
+     *
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
+    internal fun tick(member: String) {
+        if (ticked.isNotEmpty() && ticked.add(member)) return
+        ticked.clear()
+        ticked.add(member)
+        clock = ticks + 1
+    }
 
     private val collisions = HashSet<String>()
 

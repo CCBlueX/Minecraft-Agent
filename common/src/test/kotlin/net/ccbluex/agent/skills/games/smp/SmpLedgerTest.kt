@@ -74,6 +74,54 @@ class SmpLedgerTest {
         assertTrue(together.profit() > alone.profit(), "${together.profit()} over ${alone.profit()}")
     }
 
+    @Test
+    fun `shares ledger blocks, claims and fair values when bots start at different times`() {
+        val fairValueOptions = FairValueOptions(minSamples = 3, minDistinctSellers = 3, halfLifeTicks = 40L)
+        val ledger = PartyMarketLedger(FairValueTracker(fairValueOptions))
+        val early = homeServer(2_000.0)
+        early.listings += listOf(
+            auction("d-1", Items.DIAMOND, 1, 400.0, "SellerA"),
+            auction("d-2", Items.DIAMOND, 1, 410.0, "SellerB"),
+            auction("d-3", Items.DIAMOND, 1, 390.0, "SellerC"),
+            auction("raced", Items.EMERALD, 1, 500.0, "Rival"),
+        )
+        val earlySmp = smpOf(
+            senses = early.senses,
+            options = quickOptions(fairValue = fairValueOptions),
+            stash = StashState(HOME),
+            party = PartyOptions(Role.TRADER, setOf("LateBot")),
+            ledger = ledger,
+        )
+        early.runFor(earlySmp, 700)
+
+        val late = homeServer(2_000.0, SharedWorldEnv(early.world, early.level, early.chests, "LateBot"))
+        late.listings += listOf(
+            auction("e-1", Items.EMERALD, 1, 500.0, "SellerD"),
+            auction("e-2", Items.EMERALD, 1, 510.0, "SellerE"),
+            auction("e-3", Items.EMERALD, 1, 490.0, "SellerF"),
+            auction("raced", Items.EMERALD, 1, 500.0, "Rival"),
+        )
+        val lateSmp = smpOf(
+            senses = late.senses,
+            options = quickOptions(fairValue = fairValueOptions),
+            stash = StashState(HOME),
+            party = PartyOptions(Role.TRADER, setOf(early.playerName)),
+            ledger = ledger,
+        )
+        late.runFor(lateSmp, 2)
+
+        lateSmp.running.trader.market.block("raced")
+        val claimed = auction("claimed", Items.EMERALD, 1, 500.0, "Rival")
+        early.listings += claimed
+        assertTrue(ledger.claim(claimed, late.playerName, lateSmp.running.marketTicks))
+        early.runFor(earlySmp, 1)
+        val earlyListings = earlySmp.running.economy?.listings.orEmpty().map { it.id }
+        assertTrue("raced" !in earlyListings, "early bot still saw a listing blocked by a late bot")
+        assertTrue("claimed" !in earlyListings, "early bot still saw a listing claimed by a late bot")
+        val emeraldEstimate = ledger.fairValue.estimate(Items.EMERALD)
+        assertTrue(emeraldEstimate?.isConfident == true, "late bot's fresh observations decayed immediately: $emeraldEstimate")
+    }
+
     private data class Trade(
         val profit: Double,
         val ticks: Int,

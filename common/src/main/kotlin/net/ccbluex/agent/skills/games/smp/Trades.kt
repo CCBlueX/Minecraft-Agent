@@ -53,7 +53,7 @@ internal suspend fun Session.buy(listing: Listing): Boolean {
     val isAuction = listing.source == ListingSource.AUCTION
     val command = (if (isAuction) market.auction else null) ?: market.shop ?: return false
     val item = ItemMatch.of(listing.stack.item)
-    if (isAuction && config.ledger?.claim(listing, name, ticks) == false) return false
+    if (isAuction && config.ledger?.claim(listing, name, marketTicks) == false) return false
     trader.market.attempt(listing.id)
     val before = carried(listing.stack.item)
     agent.buyFromMenu(

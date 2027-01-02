@@ -82,7 +82,7 @@ internal class MarketCache(private val session: Session) {
         if (listings.isNotEmpty()) this.listings = listings
         if (orders.isNotEmpty()) this.orders = orders
         if (quotes.isNotEmpty()) this.quotes = quotes
-        fairValue.observe(listings, session.ticks)
+        fairValue.observe(listings, session.marketTicks)
     }
 
     /**
@@ -96,7 +96,7 @@ internal class MarketCache(private val session: Session) {
         attempt = null
         if (listing.source != ListingSource.AUCTION) return
         listings = listings.filter { it.id != listing.id }
-        ledger?.block(listing.id, session.ticks)
+        ledger?.block(listing.id, session.marketTicks)
     }
 
     fun delivered(order: BuyOrder, count: Int) {
@@ -108,7 +108,7 @@ internal class MarketCache(private val session: Session) {
     fun block(id: String) {
         attempt = null
         blockedUntil[id] = session.ticks + BLOCKED_TICKS
-        ledger?.block(id, session.ticks)
+        ledger?.block(id, session.marketTicks)
     }
 
     fun onEvent(event: ServerEvent) {
@@ -132,7 +132,7 @@ internal class MarketCache(private val session: Session) {
     fun view(base: Economy): Economy {
         if (observedAt != session.ticks) {
             observedAt = session.ticks
-            fairValue.observe(base.listings, session.ticks)
+            fairValue.observe(base.listings, session.marketTicks)
         }
         return View(base)
     }
@@ -145,7 +145,7 @@ internal class MarketCache(private val session: Session) {
     }
 
     private fun isBlocked(id: String): Boolean =
-        (blockedUntil[id] ?: -1L) > session.ticks || ledger?.isBlocked(id, session.ticks) == true
+        (blockedUntil[id] ?: -1L) > session.ticks || ledger?.isBlocked(id, session.marketTicks) == true
 
     private inner class View(private val base: Economy) : Economy by base {
         override val balance: Double get() = known.balance ?: base.balance
@@ -155,7 +155,7 @@ internal class MarketCache(private val session: Session) {
             get() = base.buyOrders.ifEmpty { orders }.filter { !isBlocked(it.id) }
         override val listings: List<Listing>
             get() = base.listings.ifEmpty { this@MarketCache.listings }.filter {
-                !isBlocked(it.id) && ledger?.isBlocked(it, session.name, session.ticks) != true
+                !isBlocked(it.id) && ledger?.isBlocked(it, session.name, session.marketTicks) != true
             }
 
         override fun sellMultiplier(category: String): Double {
