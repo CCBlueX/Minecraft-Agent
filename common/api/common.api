@@ -4427,9 +4427,6 @@ public final class net/ccbluex/agent/skills/market/AuctionBook {
 	public final fun getSales ()I
 	public final fun list (Lnet/ccbluex/agent/world/item/Item;IDJ)Lnet/ccbluex/agent/skills/market/OwnAuction;
 	public final fun post (Lnet/ccbluex/agent/skills/market/OwnOrder;)V
-	public final fun proposeOrder (Lnet/ccbluex/agent/skills/market/Economy;Ljava/util/Collection;)Lnet/ccbluex/agent/skills/market/OwnOrder;
-	public final fun proposeOrder (Lnet/ccbluex/agent/skills/market/Economy;Ljava/util/Collection;Lnet/ccbluex/agent/skills/market/FairValueTracker;)Lnet/ccbluex/agent/skills/market/OwnOrder;
-	public static synthetic fun proposeOrder$default (Lnet/ccbluex/agent/skills/market/AuctionBook;Lnet/ccbluex/agent/skills/market/Economy;Ljava/util/Collection;Lnet/ccbluex/agent/skills/market/FairValueTracker;ILjava/lang/Object;)Lnet/ccbluex/agent/skills/market/OwnOrder;
 	public final fun remaining (Lnet/ccbluex/agent/skills/market/BuyOrder;)I
 	public final fun remove (Lnet/ccbluex/agent/skills/market/OwnAuction;)V
 	public final fun repricings (Lnet/ccbluex/agent/skills/market/Economy;J)Ljava/util/List;

@@ -155,16 +155,15 @@ public class AuctionBook @JvmOverloads constructor(
     }
 
     /**
-     * The most profitable order for one of the [inputs] that the bot can afford to post.
+     * The most profitable order for one of the [inputs] that the bot can afford to post and process with [steps].
      */
-    @JvmOverloads
-    public fun proposeOrder(
+    internal fun proposeOrder(
         economy: Economy,
         inputs: Collection<Item>,
         fairValue: FairValueTracker? = null,
+        steps: List<ConversionStep> = ProfitChains.catalogFor(economy),
     ): OwnOrder? {
         if (orders.size >= options.maxPostedOrders) return null
-        val steps = ProfitChains.catalogFor(economy)
         return inputs.filter { input -> orders.none { it.input == input } }
             .mapNotNull { propose(economy, it, steps, fairValue) }
             .maxByOrNull { it.expectedProfit }

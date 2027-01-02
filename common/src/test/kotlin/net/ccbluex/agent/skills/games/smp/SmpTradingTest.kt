@@ -23,6 +23,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.launch
 import net.ccbluex.agent.math.BlockPos
@@ -244,6 +245,20 @@ class SmpTradingTest {
         assertFalse(bought)
         assertTrue("/shop" !in server.commandLog, "opened /shop for an auction listing: ${server.commandLog}")
         assertEquals(1, session.trader.market.invalidated, "would pick the same listing again")
+    }
+
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun `orders raw iron only where it can smelt it`() {
+        val server = MockSmpServer(startingBalance = 5_000.0).livingAt(HOME)
+        server.sellQuotes += SellQuote(Items.IRON_INGOT, 100.0, "ores")
+        val smp = smpOf(server.senses, Options(economy = quickEconomy(), restock = RestockOptions.NONE))
+        server.runFor(smp, 1)
+        assertNull(smp.running.trader.orderToPost(), "ordered what it cannot process")
+
+        server.giveItem(Items.FURNACE, 1)
+        server.giveItem(Items.COAL, 8)
+        assertEquals(Items.RAW_IRON, smp.running.trader.orderToPost()?.input)
     }
 
     private companion object {

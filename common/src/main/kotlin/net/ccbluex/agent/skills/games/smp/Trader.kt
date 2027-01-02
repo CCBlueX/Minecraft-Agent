@@ -204,7 +204,7 @@ internal class Trader(private val session: Session) {
     fun orderToPost(): OwnOrder? {
         val economy = session.economy ?: return null
         if (commands.market.postOrder == null) return null
-        return book.proposeOrder(economy, ORDERED_INPUTS, fairValue)
+        return book.proposeOrder(economy, ORDERED_INPUTS, fairValue, doable(economy))
             ?.takeIf { canAfford(it.input, it.quantity * it.unitPrice) }
     }
 
