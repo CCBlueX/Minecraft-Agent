@@ -48,7 +48,7 @@ public object SectionCache {
 
     private class Copies(level: Level) {
         val sections = Long2ObjectLinkedOpenHashMap<PalettedContainer<BlockState>?>()
-        val native = NativeCopies(level.minY, level.height)
+        val native = SectionCopies(level.minY, level.height)
     }
 
     /**

@@ -83,7 +83,7 @@ internal abstract class SlicedSearch<T>(
     protected abstract fun route(segment: MemorySegment, canReach: Boolean): T
 
     override fun advance(): Outcome<T> =
-        kotlinSearch?.advance() ?: nativeOrNull(::advanceNative) ?: takeOver().advance()
+        kotlinSearch?.advance() ?: callOrNull(::advanceNative) ?: takeOver().advance()
 
     private fun takeOver(): Search<T> = newKotlinSearch().also {
         kotlinSearch = it
@@ -120,7 +120,7 @@ internal abstract class SlicedSearch<T>(
     /**
      * What the search in the library answers, or null before it began or when the library fails.
      */
-    protected fun <A : Any> ask(call: (segment: MemorySegment) -> A?): A? = segment?.let { nativeOrNull { call(it) } }
+    protected fun <A : Any> ask(call: (segment: MemorySegment) -> A?): A? = segment?.let { callOrNull { call(it) } }
 
     private fun outcome(segment: MemorySegment, status: Int, tooMuch: Failure): Outcome<T> = when (status) {
         FOUND, CLOSEST -> Outcome.Found(route(segment, status == FOUND))

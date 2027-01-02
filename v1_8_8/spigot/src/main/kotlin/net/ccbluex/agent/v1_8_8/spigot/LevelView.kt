@@ -24,12 +24,12 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
-import net.ccbluex.agent.natives.NativeRegion
-import net.ccbluex.agent.natives.NativeRegistries
-import net.ccbluex.agent.natives.NativeRegistry
-import net.ccbluex.agent.natives.NativeSnapshot
-import net.ccbluex.agent.natives.NativeWorld
+import net.ccbluex.agent.natives.BlockRegistries
+import net.ccbluex.agent.natives.BlockRegistry
+import net.ccbluex.agent.natives.LevelRegion
+import net.ccbluex.agent.natives.LevelSections
 import net.ccbluex.agent.natives.PlacedShape
+import net.ccbluex.agent.natives.SharedSnapshot
 import net.ccbluex.agent.world.Heightmap
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.LevelBlocks
@@ -262,7 +262,7 @@ internal class LevelSnapshot(
     private val borderMaxX: Double,
     private val borderMinZ: Double,
     private val borderMaxZ: Double,
-) : LevelBlocks, NativeSnapshot {
+) : LevelBlocks, SharedSnapshot {
 
     override val minY: Int get() = 0
     override val height: Int get() = LevelView.WORLD_HEIGHT
@@ -286,7 +286,7 @@ internal class LevelSnapshot(
     fun placedShape(pos: BlockPos, state: StateView): VoxelShape? =
         if (state.isPlaced) shapes.get(pos.asLong()) else null
 
-    override val registry: NativeRegistry get() = REGISTRIES.registry()
+    override val registry: BlockRegistry get() = REGISTRIES.registry()
 
     override val stateCount: Int get() = GameTypes.states().size
 
@@ -306,7 +306,7 @@ internal class LevelSnapshot(
     /**
      * @agent claude-opus-5-6
      */
-    override fun toNative(): NativeRegion = NativeWorld(registry, minY, height).use { world ->
+    override fun toNative(): LevelRegion = LevelSections(registry, minY, height).use { world ->
         world.setBorder(borderMinX, borderMinZ, borderMaxX, borderMaxZ)
         for ((key, ids) in sections.long2ObjectEntrySet().map { it.longKey to it.value }) {
             val (x, y, z) = BlockPos.of(key).let { Triple(it.x, it.y, it.z) }
@@ -333,7 +333,7 @@ internal class LevelSnapshot(
         }
 
     companion object {
-        private val REGISTRIES = NativeRegistries(::nativeRegistry)
+        private val REGISTRIES = BlockRegistries(::blockRegistry)
 
         fun sectionKey(chunkX: Int, sectionY: Int, chunkZ: Int): Long = BlockPos.asLong(chunkX, sectionY, chunkZ)
     }
