@@ -72,7 +72,7 @@ internal class Momentum(
         val moved = if (isRemote && !isLate && !isEven && speed > 0.08) ticksMoved(from, to) else gap
         val ticks = when {
             !isLate -> moved
-            isRemote -> SERVER_INTERVAL
+            isRemote -> to.updateInterval
             else -> 1
         }
         val start = if (isLate) Vec3.ZERO else delta.horizontal()
@@ -146,11 +146,6 @@ internal class Momentum(
         private const val VERTICAL_DRAG = LivingEntity.BASE_VERTICAL_AIR_DRAG.toDouble()
         private const val GRAVITY = LivingEntity.DEFAULT_BASE_GRAVITY
         private const val MAX_TICKS = 3
-
-        /**
-         * The server sends where a player is every second tick.
-         */
-        private const val SERVER_INTERVAL = 2
         private const val MAX_PUSH = 1.8
         private const val KEYS_VARIANCE = 0.3
         private const val ROUNDING_VARIANCE = 1.6E-3

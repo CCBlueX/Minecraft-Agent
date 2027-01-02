@@ -40,13 +40,20 @@ class MomentumTest {
         const val ICE_FRICTION = 0.98f
     }
 
-    private fun sample(tick: Int, pos: Vec3, friction: Float = PLAIN_FRICTION) = Sample(
+    private fun sample(
+        tick: Int,
+        pos: Vec3,
+        friction: Float = PLAIN_FRICTION,
+        flags: Int = if (pos.y > 0.0) 0 else Sample.ON_GROUND,
+        updateInterval: Int = 2,
+    ) = Sample(
         tick = tick,
         pos = pos,
         yRot = -90f,
         xRot = 0f,
-        flags = if (pos.y > 0.0) 0 else Sample.ON_GROUND,
+        flags = flags,
         friction = friction,
+        updateInterval = updateInterval,
     )
 
     private fun momentum(vararg samples: Sample): Momentum =
@@ -121,6 +128,14 @@ class MomentumTest {
         val momentum = momentum(*hit)
         assertEquals(0.0, momentum.keys.distanceTo(FORWARD), 1.0E-3)
         assertTrue(momentum.delta.x < -0.4, "goes on by ${momentum.delta}")
+    }
+
+    @Test
+    fun `what the server sends after a rest took as long as it waits between two packets`() {
+        val flags = Sample.ON_GROUND or Sample.CLIENT_SIDE
+        val rest = sample(-10, Vec3.ZERO, flags = flags, updateInterval = 3)
+        val next = sample(3, walk(ticks = 3) { FORWARD }.last().pos, flags = flags, updateInterval = 3)
+        assertEquals(0.235, momentum(rest, next).delta.x, 0.02)
     }
 
     @Test

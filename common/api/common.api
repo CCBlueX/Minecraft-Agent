@@ -4172,6 +4172,7 @@ public abstract interface class net/ccbluex/agent/world/entity/Entity {
 	public fun getServerPosition ()Lnet/ccbluex/agent/math/Vec3;
 	public abstract fun getTickCount ()I
 	public abstract fun getTypeId ()Ljava/lang/String;
+	public fun getUpdateInterval ()I
 	public abstract fun getUuid ()Ljava/util/UUID;
 	public abstract fun getVehicle ()Lnet/ccbluex/agent/world/entity/Entity;
 	public abstract fun getViewVector (F)Lnet/ccbluex/agent/math/Vec3;

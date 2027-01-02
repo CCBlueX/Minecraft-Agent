@@ -70,6 +70,7 @@ internal class Movement {
                 xRot = xRot,
                 flags = flags,
                 friction = PLAIN_FRICTION,
+                updateInterval = 2,
             ),
             momentum = Momentum(delta, keys ?: held, drag),
             staleTicks = staleTicks,

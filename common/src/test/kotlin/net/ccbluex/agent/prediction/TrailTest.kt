@@ -54,6 +54,7 @@ class TrailTest {
                 xRot = 0f,
                 flags = Sample.ON_GROUND,
                 friction = PLAIN_FRICTION,
+                updateInterval = 2,
             )
             add(runner, sample)
         }

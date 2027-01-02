@@ -88,6 +88,8 @@ public interface Entity {
 
     public val tickCount: Int
 
+    public val updateInterval: Int get() = 2
+
     public val isAlive: Boolean
 
     public val isRemoved: Boolean

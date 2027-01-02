@@ -37,6 +37,7 @@ internal class Sample(
     val xRot: Float,
     private val flags: Int,
     val friction: Float,
+    val updateInterval: Int,
     val hurtTime: Int = 0,
 ) {
     val onGround: Boolean get() = flags and ON_GROUND != 0
@@ -76,6 +77,7 @@ internal class Sample(
                 xRot = rotation.xRot,
                 flags = flags(player, pos),
                 friction = player.level().getBlockState(player.blockPosBelowThatAffectsMyMovement).block.friction,
+                updateInterval = player.updateInterval,
                 hurtTime = player.hurtTime,
             )
         }
