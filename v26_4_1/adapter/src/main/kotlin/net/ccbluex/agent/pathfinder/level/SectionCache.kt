@@ -22,7 +22,7 @@ package net.ccbluex.agent.pathfinder.level
 import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
 import net.ccbluex.agent.natives.LiveBlocks
-import net.ccbluex.agent.v26_4_1.NativeBlocks
+import net.ccbluex.agent.v26_4_1.BlockEntries
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.minecraft.core.BlockPos
 import net.minecraft.core.SectionPos
@@ -53,7 +53,7 @@ public object SectionCache {
 
     private class Copies(level: Level) {
         val sections = Long2ObjectLinkedOpenHashMap<PalettedContainer<BlockState>?>()
-        val native = NativeCopies(level.minY, level.height)
+        val native = SectionCopies(level.minY, level.height)
         var live: LiveSections? = null
     }
 
@@ -95,7 +95,7 @@ public object SectionCache {
      * @agent claude-opus-5-6
      */
     internal fun live(level: Level): LiveBlocks? {
-        val registry = NativeBlocks.last ?: return null
+        val registry = BlockEntries.last ?: return null
         val copies = levels.getOrPut(level) { Copies(level) }
         copies.live?.takeIf { it.registry === registry }?.let { return it }
         return LiveSections(WeakReference(level), registry).also { copies.live = it }

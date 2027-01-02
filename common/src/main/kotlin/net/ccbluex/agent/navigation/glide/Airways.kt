@@ -19,7 +19,7 @@
 
 package net.ccbluex.agent.navigation.glide
 
-import net.ccbluex.agent.natives.nativeAirway
+import net.ccbluex.agent.natives.createAirwaySearch
 import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.pathfinder.flight.Route
 import net.ccbluex.agent.pathfinder.glide.AirwaySearch
@@ -83,7 +83,7 @@ internal class Airways(private val context: NavigationContext) {
         val destination = NearDestination(goal, radius + clearance + 1.0)
         val kept = if (routes.hasGoalMoved(goal)) emptyList() else points
         routes.request(start, destination, MAX_LENGTH, clearance) { terrain, searchGoal ->
-            nativeAirway(terrain, start, searchGoal, clearance, LIMITS, traits, kept = kept)
+            createAirwaySearch(terrain, start, searchGoal, clearance, LIMITS, traits, kept = kept)
                 ?: AirwaySearch(terrain, start, searchGoal, clearance, LIMITS)
         }
     }

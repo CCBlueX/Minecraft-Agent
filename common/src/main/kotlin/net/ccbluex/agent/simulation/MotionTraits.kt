@@ -19,7 +19,7 @@
 
 package net.ccbluex.agent.simulation
 
-import net.ccbluex.agent.natives.NativePlayer
+import net.ccbluex.agent.natives.PlayerState
 import net.ccbluex.agent.world.Mechanics
 import java.lang.foreign.Arena
 import java.lang.foreign.MemorySegment
@@ -187,7 +187,7 @@ public data class MotionTraits(
     private fun modified(friction: Float, modifier: Float) = (1f - (1f - friction) * modifier).coerceIn(0f, 1f)
 
     internal fun write(arena: Arena): MemorySegment =
-        arena.allocate(SIZE, NativePlayer.ALIGNMENT).also(::write)
+        arena.allocate(SIZE, PlayerState.ALIGNMENT).also(::write)
 
     /**
      * @agent claude-opus-5-6

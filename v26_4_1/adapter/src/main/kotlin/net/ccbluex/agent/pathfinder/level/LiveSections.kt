@@ -20,9 +20,9 @@
 package net.ccbluex.agent.pathfinder.level
 
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.natives.BlockRegistry
+import net.ccbluex.agent.natives.LevelSections
 import net.ccbluex.agent.natives.LiveBlocks
-import net.ccbluex.agent.natives.NativeRegistry
-import net.ccbluex.agent.natives.NativeWorld
 import net.ccbluex.agent.v26_4_1.putStates
 import net.ccbluex.agent.v26_4_1.setBlock
 import net.ccbluex.agent.v26_4_1.toAgent
@@ -39,7 +39,7 @@ import java.lang.ref.WeakReference
  *
  * @agent claude-opus-5-6
  */
-internal class LiveSections(private val source: WeakReference<Level>, registry: NativeRegistry) : LiveBlocks(registry) {
+internal class LiveSections(private val source: WeakReference<Level>, registry: BlockRegistry) : LiveBlocks(registry) {
 
     private val level: Level get() = checkNotNull(source.get()) { "The level is gone" }
 
@@ -47,9 +47,9 @@ internal class LiveSections(private val source: WeakReference<Level>, registry: 
 
     override val gameTime: Long get() = level.gameTime
 
-    override fun newWorld(registry: NativeRegistry): NativeWorld = level.toNative(registry)
+    override fun newWorld(registry: BlockRegistry): LevelSections = level.toNative(registry)
 
-    override fun copySection(x: Int, y: Int, z: Int): ((NativeWorld) -> Unit)? {
+    override fun copySection(x: Int, y: Int, z: Int): ((LevelSections) -> Unit)? {
         val level = level
         if (y !in level.minSectionY..level.maxSectionY) return null
         val chunk = level.getChunk(x, z, ChunkStatus.FULL, false) ?: return null
@@ -61,7 +61,7 @@ internal class LiveSections(private val source: WeakReference<Level>, registry: 
 
     override fun sectionMissed(x: Int, y: Int, z: Int) = SectionCache.sectionChanged(level, x, y, z)
 
-    override fun putBlock(world: NativeWorld, pos: BlockPos) {
+    override fun putBlock(world: LevelSections, pos: BlockPos) {
         val at = pos.toMinecraft()
         world.setBlock(at, level.getBlockState(at))
     }

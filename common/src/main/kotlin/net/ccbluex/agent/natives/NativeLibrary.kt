@@ -61,8 +61,8 @@ public object NativeLibrary {
     @JvmOverloads
     public fun load(
         directory: Path,
-        canDownload: Boolean = NativeRelease.CURRENT.canDownload,
-        listener: NativeListener = NativeListener.NONE,
+        canDownload: Boolean = LibraryRelease.CURRENT.canDownload,
+        listener: LibraryListener = LibraryListener.NONE,
     ): Boolean {
         isRequested.set(true)
         val file = synchronized(this) {
@@ -99,13 +99,13 @@ public object NativeLibrary {
         }
     }
 
-    private fun find(directory: Path, canDownload: Boolean, listener: NativeListener): Path {
+    private fun find(directory: Path, canDownload: Boolean, listener: LibraryListener): Path {
         System.getProperty(PROPERTY)?.let { return Path(it).toAbsolutePath() }
-        val release = NativeRelease.CURRENT
-        val target = NativeTarget.current
+        val release = LibraryRelease.CURRENT
+        val target = LibraryTarget.current
         val file = release.file(target)
             ?: throw IOException("version ${release.version} has none for $target, build it and add -D$PROPERTY=<file>")
-        val cache = NativeCache(directory)
+        val cache = LibraryCache(directory)
         val sources = if (canDownload) listOf(Bundled, Download(release, listener)) else listOf(Bundled)
         val found = cache.find(file, sources)
             ?: throw IOException("add net.ccbluex:minecraft-agent-natives:${release.version} next to the other modules")

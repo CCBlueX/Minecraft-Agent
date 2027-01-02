@@ -23,7 +23,7 @@ import it.unimi.dsi.fastutil.longs.LongOpenHashSet
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.ViewRotation
-import net.ccbluex.agent.natives.NativeHands
+import net.ccbluex.agent.natives.BlockInteractions
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.navigation.pick
@@ -47,7 +47,7 @@ import net.ccbluex.agent.world.entity.Inventory
  * @agent claude-fable-5-2
  * @agent gemini-4-neon
  */
-internal class BlockActions(private val context: NavigationContext) : NativeHands {
+internal class BlockActions(private val context: NavigationContext) : BlockInteractions {
 
     private val targets = BlockTargets(context)
     private val verdicts = BlockVerdicts(context)

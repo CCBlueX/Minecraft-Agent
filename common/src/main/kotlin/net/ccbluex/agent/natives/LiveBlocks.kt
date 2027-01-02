@@ -44,7 +44,7 @@ import kotlin.math.abs
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public abstract class LiveBlocks(public val registry: NativeRegistry) {
+public abstract class LiveBlocks(public val registry: BlockRegistry) {
 
     protected abstract val border: WorldBorder
 
@@ -60,7 +60,7 @@ public abstract class LiveBlocks(public val registry: NativeRegistry) {
 
     internal var executor: Executor = ForkJoinPool.commonPool()
 
-    private val world: NativeWorld by lazy { newWorld(registry) }
+    private val world: LevelSections by lazy { newWorld(registry) }
 
     /**
      * Held by whoever reads or writes [world].
@@ -86,18 +86,18 @@ public abstract class LiveBlocks(public val registry: NativeRegistry) {
     private var spentNanos = 0L
     private var bounds: List<Double> = emptyList()
 
-    protected abstract fun newWorld(registry: NativeRegistry): NativeWorld
+    protected abstract fun newWorld(registry: BlockRegistry): LevelSections
 
     /**
      * Copies the section [x] [y] [z]; what it returns puts the copy into a world, on any thread. Null while its chunk
      * is not loaded.
      */
-    protected abstract fun copySection(x: Int, y: Int, z: Int): ((NativeWorld) -> Unit)?
+    protected abstract fun copySection(x: Int, y: Int, z: Int): ((LevelSections) -> Unit)?
 
     /**
      * Copies the block at [pos] to [world].
      */
-    protected abstract fun putBlock(world: NativeWorld, pos: BlockPos)
+    protected abstract fun putBlock(world: LevelSections, pos: BlockPos)
 
     /**
      * The library's id of the block that is at [pos] now.
@@ -302,7 +302,7 @@ public abstract class LiveBlocks(public val registry: NativeRegistry) {
         }
     }
 
-    private class Copy(val section: Long, val number: Long, val put: (NativeWorld) -> Unit)
+    private class Copy(val section: Long, val number: Long, val put: (LevelSections) -> Unit)
 
     /**
      * The sections around a cube of blocks; every walker inside the cube shares them.
@@ -415,7 +415,7 @@ public abstract class LiveBlocks(public val registry: NativeRegistry) {
             })
         }
 
-        private fun region(): NativeRegion? {
+        private fun region(): LevelRegion? {
             if (!lock.tryLock()) return null
             return try {
                 world.region(min, max)

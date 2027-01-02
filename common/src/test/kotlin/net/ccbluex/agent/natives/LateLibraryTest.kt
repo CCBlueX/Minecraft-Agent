@@ -70,7 +70,7 @@ class LateLibraryTest {
         override fun test(directory: Path?): Boolean {
             directory?.let { NativeLibrary.load(it) }
             val goal = NearDestination(Vec3(8.0, 0.0, 0.0), 1.0)
-            return nativeSearch(Terrain(Unread), Vec3(0.0, 0.0, 0.0), goal, abilities, Limits(64.0)) != null
+            return createWalkSearch(Terrain(Unread), Vec3(0.0, 0.0, 0.0), goal, abilities, Limits(64.0)) != null
         }
     }
 
@@ -82,18 +82,18 @@ class LateLibraryTest {
     class Flights : Predicate<Path?> {
         override fun test(directory: Path?): Boolean {
             if (directory == null) {
-                NativeFields.shared = NativeFields(FieldChoice.CPU)
+                DistanceFields.shared = DistanceFields(FieldChoice.CPU)
             } else {
                 NativeLibrary.load(directory)
             }
             val goal = NearDestination(Vec3(8.0, 0.0, 0.0), 1.0)
             val abilities = FlyAbilities.creative(0.05f, isFlying = true)
-            val flight = nativeFlight(Terrain(Unread), Vec3(0.0, 0.0, 0.0), goal, abilities, Limits(64.0))
-            return flight != null && NativeFields.shared.segment.address() != 0L
+            val flight = createFlightSearch(Terrain(Unread), Vec3(0.0, 0.0, 0.0), goal, abilities, Limits(64.0))
+            return flight != null && DistanceFields.shared.segment.address() != 0L
         }
     }
 
-    private object Unread : LevelBlocks by unread(), NativeSnapshot by unread()
+    private object Unread : LevelBlocks by unread(), SharedSnapshot by unread()
 
     private companion object {
         val abilities = WalkAbilities(

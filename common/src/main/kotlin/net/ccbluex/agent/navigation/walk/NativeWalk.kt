@@ -20,15 +20,15 @@
 package net.ccbluex.agent.navigation.walk
 
 import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.natives.BlockInteractions
+import net.ccbluex.agent.natives.BodyBuffer
 import net.ccbluex.agent.natives.LiveBlocks
-import net.ccbluex.agent.natives.NativeBody
 import net.ccbluex.agent.natives.NativeException
-import net.ccbluex.agent.natives.NativeFollower
-import net.ccbluex.agent.natives.NativeHands
-import net.ccbluex.agent.natives.NativeLevel
 import net.ccbluex.agent.natives.NativeLibrary
-import net.ccbluex.agent.natives.NativeMover
-import net.ccbluex.agent.natives.NativeStatus
+import net.ccbluex.agent.natives.SharedLevel
+import net.ccbluex.agent.natives.SharedPlayer
+import net.ccbluex.agent.natives.WalkControl
+import net.ccbluex.agent.natives.WalkStatus
 import net.ccbluex.agent.natives.breakTicks
 import net.ccbluex.agent.navigation.MovementKeys
 import net.ccbluex.agent.navigation.NavigationContext
@@ -44,11 +44,11 @@ import net.ccbluex.agent.simulation.SimulationHooks
  *
  * @agent claude-opus-5-6
  */
-internal class NativeWalk(private val context: NavigationContext, private val hands: NativeHands) {
+internal class NativeWalk(private val context: NavigationContext, private val hands: BlockInteractions) {
 
     private val body get() = context.body
-    private val moved by lazy { NativeBody() }
-    private var follower: NativeFollower? = null
+    private val moved by lazy { BodyBuffer() }
+    private var follower: WalkControl? = null
     private var later = 0
     private var ticks = 0
     private var restTicks = 0
@@ -84,7 +84,7 @@ internal class NativeWalk(private val context: NavigationContext, private val ha
     /**
      * Presses the [keys] for this tick of [route], from its step [from] on; null to leave the tick to Kotlin.
      */
-    fun tick(keys: MovementKeys, frameYRot: Float, route: Route, from: Int): NativeStatus? {
+    fun tick(keys: MovementKeys, frameYRot: Float, route: Route, from: Int): WalkStatus? {
         val wasWalking = isWalking
         isWalking = false
         val isOurs = route !== cutRoute && canWalk() && (wasWalking || !route.placesSoon(from))
@@ -92,7 +92,7 @@ internal class NativeWalk(private val context: NavigationContext, private val ha
         if (blocks == null) return null
         return try {
             walk(blocks, route, from, wasWalking).also { status ->
-                if (status == NativeStatus.MOVING || status == NativeStatus.ARRIVED) press(keys, frameYRot, route)
+                if (status == WalkStatus.MOVING || status == WalkStatus.ARRIVED) press(keys, frameYRot, route)
             }
         } catch (e: NativeException) {
             context.logger.warn("The native library stopped walking", e)
@@ -118,26 +118,26 @@ internal class NativeWalk(private val context: NavigationContext, private val ha
     private fun Route.placesSoon(from: Int): Boolean =
         (from..minOf(from + 2, steps.lastIndex)).any { steps[it].places.isNotEmpty() }
 
-    private fun blocks(): LiveBlocks? = (body.level as? NativeLevel)?.liveBlocks.takeIf { body.player is NativeMover }
+    private fun blocks(): LiveBlocks? = (body.level as? SharedLevel)?.liveBlocks.takeIf { body.player is SharedPlayer }
 
-    private fun walk(blocks: LiveBlocks, route: Route, from: Int, wasWalking: Boolean): NativeStatus? {
+    private fun walk(blocks: LiveBlocks, route: Route, from: Int, wasWalking: Boolean): WalkStatus? {
         val player = body.player
         ticks++
         val terrain = blocks.terrainAt(player.blockPosition(), route.abilities.traits) ?: return null
         if (!refresh(blocks, route, from, isNew = !wasWalking || follower?.route !== route)) return null
         val last = follower?.takeIf { it.route === route }
-        val follower = last ?: NativeFollower(route, blocks.breakTicks(route, body.level), terrain)
+        val follower = last ?: WalkControl(route, blocks.breakTicks(route, body.level), terrain)
         this.follower = follower
         if (last == null || !wasWalking || index != from) follower.skipTo(from)
-        (player as NativeMover).copyTo(moved.player)
+        (player as SharedPlayer).copyTo(moved.player)
         if (!wasWalking || moved.surprises > 0 || ticks % 20 == 0) player.motionTraits().write(moved.traits)
         val pace = (body.turning ?: Turning.linear(Turning.CALM_TURN)).walkingPace()
         val reach = player.blockInteractionRange()
         moved.setView(body.movementYRot, body.sentRotation.xRot, pace, body.viewStep, context.gaze.yRot, reach)
         val status = follower.tick(terrain, moved, hands)
         when (status) {
-            NativeStatus.ARRIVED -> index = route.steps.size
-            NativeStatus.CUT -> {
+            WalkStatus.ARRIVED -> index = route.steps.size
+            WalkStatus.CUT -> {
                 cut = route.steps[moved.index]
                 cutRoute = route
             }

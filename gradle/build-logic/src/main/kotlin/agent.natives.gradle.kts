@@ -1,5 +1,5 @@
 import net.ccbluex.agent.build.LicenseHeaderCheck
-import net.ccbluex.agent.build.NativeList
+import net.ccbluex.agent.build.LibraryList
 import org.gradle.internal.os.OperatingSystem
 
 // The Rust workspace. Gradle builds it for this machine only and puts the library on the class path of the tests;
@@ -37,18 +37,25 @@ val platform = when {
 val hasCargo = System.getenv("PATH").split(File.pathSeparator)
     .any { File(it, system.getExecutableName("cargo")).canExecute() }
 
+val forge = File(System.getProperty("user.home"), ".forge/bin/${system.getExecutableName("forge")}")
+val nativeTool = providers.gradleProperty("nativeTool")
+    .getOrElse(if (System.getenv("CI") == null && forge.canExecute()) forge.path else "cargo")
+
 val cargoBuild = tasks.register<Exec>("cargoBuild") {
     description = "Builds the native library for this machine."
     group = "build"
     val features = providers.gradleProperty("nativeFeatures").getOrElse("")
+    val folder = if (nativeTool == "cargo") "target" else "target/forge"
     inputs.property("features", features)
+    inputs.property("tool", nativeTool)
     inputs.files(fileTree(".") {
         include("**/*.rs", "**/*.wgsl", "**/Cargo.toml", "Cargo.lock", ".cargo/config.toml")
         exclude("target", "build", "azalea")
     }).withPathSensitivity(PathSensitivity.RELATIVE)
-    outputs.file("target/release/${system.getSharedLibraryName("minecraft_agent_ffi")}")
+    outputs.file("$folder/release/${system.getSharedLibraryName("minecraft_agent_ffi")}")
     commandLine(
-        "cargo", "build", "--release", "--locked", "--package", "minecraft-agent-ffi", "--features", features,
+        nativeTool, "build", "--release", "--locked", "--package", "minecraft-agent-ffi", "--features", features,
+        "--target-dir", folder,
     )
 }
 
@@ -65,7 +72,7 @@ val collectNatives = tasks.register<Sync>("collectNatives") {
     into(layout.buildDirectory.dir("natives"))
 }
 
-val nativeList = tasks.register<NativeList>("nativeList") {
+val libraryList = tasks.register<LibraryList>("libraryList") {
     description = "Lists the native libraries with their hashes, for the loader in common."
     val isSnapshot = version.toString().endsWith("-SNAPSHOT")
     libraries.from(collectNatives)
@@ -99,9 +106,9 @@ publishing.publications.named<MavenPublication>("maven") {
     targetJars.forEach(::artifact)
 }
 
-configurations.consumable("nativeListElements") {
+configurations.consumable("libraryListElements") {
     attributes.attribute(Category.CATEGORY_ATTRIBUTE, objects.named("native-list"))
-    outgoing.artifact(nativeList.flatMap { it.list })
+    outgoing.artifact(libraryList.flatMap { it.list })
 }
 
 tasks.register("checkNatives") {

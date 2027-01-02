@@ -21,7 +21,7 @@ package net.ccbluex.agent.navigation.flight
 
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
-import net.ccbluex.agent.natives.nativeFlight
+import net.ccbluex.agent.natives.createFlightSearch
 import net.ccbluex.agent.navigation.FollowState
 import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.pathfinder.flight.FlyAbilities
@@ -161,7 +161,7 @@ internal class Flying(private val context: NavigationContext) {
         val limits = Limits(maxLength, maxVisitedNodes = MAX_EXPANSIONS)
         val traits = context.body.player.motionTraits()
         routes.request(position, NearDestination(goal, radius), maxLength, abilities.control) { terrain, searchGoal ->
-            nativeFlight(terrain, position, searchGoal, abilities, limits, traits)
+            createFlightSearch(terrain, position, searchGoal, abilities, limits, traits)
                 ?: RouteSearch(terrain, position, searchGoal, abilities, limits)
         }
         stuck = false

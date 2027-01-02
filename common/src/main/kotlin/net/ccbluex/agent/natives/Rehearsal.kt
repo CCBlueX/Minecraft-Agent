@@ -37,8 +37,8 @@ import java.lang.foreign.Arena
  *
  * @agent claude-opus-5-6
  */
-internal fun rehearse(registry: NativeRegistry) {
-    NativeWorld(registry, 0, 16).use { world ->
+internal fun rehearse(registry: BlockRegistry) {
+    LevelSections(registry, 0, 16).use { world ->
         world.putAir(0, 0, 0)
         val (from, to) = BlockPos(7, 4, 8) to BlockPos(8, 4, 8)
         val terrain = world.region(from, to).use {
@@ -58,7 +58,7 @@ internal fun rehearse(registry: NativeRegistry) {
             avoid = LongSets.EMPTY_SET,
         )
         val route = Route(start, listOf(step), canReach = true, abilities)
-        val body = NativeBody()
+        val body = BodyBuffer()
         MotionTraits.DEFAULT.write(body.traits)
         val keys = MovementKeys()
         repeat(200) {
@@ -66,7 +66,7 @@ internal fun rehearse(registry: NativeRegistry) {
             terrain.isStraightWalkBlocked(start, end, stopDistance = 0.5, safeFall = 3)
             body.player.pos = start
             body.setView(0f, 0f, Turning.linear(Turning.CALM_TURN).walkingPace(), 0f, 0f)
-            val follower = NativeFollower(route, FloatArray(0), terrain)
+            val follower = WalkControl(route, FloatArray(0), terrain)
             follower.skipTo(0)
             follower.tick(terrain, body)
             body.press(keys, 0f)
