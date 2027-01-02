@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use azalea::app::{App, Last, Plugin};
+use azalea::app::{App, First, Last, Plugin};
 use azalea::core::tick::GameTick;
 use azalea::ecs::prelude::*;
 use azalea::ecs::schedule::Schedules;
@@ -34,6 +34,7 @@ pub(crate) struct TimerPlugin;
 pub(crate) struct Timer {
     pub tick: Duration,
     last: Option<Instant>,
+    due: u32,
 }
 
 impl Default for Timer {
@@ -41,6 +42,7 @@ impl Default for Timer {
         Self {
             tick: Duration::from_millis(50),
             last: None,
+            due: 0,
         }
     }
 }
@@ -61,7 +63,9 @@ struct Ticking(Schedule);
 
 impl Plugin for TimerPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Timer>().add_systems(Last, run_ticks);
+        app.init_resource::<Timer>()
+            .add_systems(First, count_ticks)
+            .add_systems(Last, run_ticks);
     }
 
     fn cleanup(&self, app: &mut App) {
@@ -73,8 +77,13 @@ impl Plugin for TimerPlugin {
 }
 
 /// @agent claude-opus-5-6
+fn count_ticks(mut timer: ResMut<Timer>) {
+    timer.due = timer.advance(Instant::now());
+}
+
+/// @agent claude-opus-5-6
 fn run_ticks(world: &mut World) {
-    let ticks = world.resource_mut::<Timer>().advance(Instant::now());
+    let ticks = world.resource::<Timer>().due;
     if ticks == 0 {
         return;
     }
