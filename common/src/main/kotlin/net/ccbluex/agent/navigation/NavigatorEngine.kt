@@ -48,9 +48,10 @@ internal class NavigatorEngine(
     private val body: Body,
     options: () -> Options,
     listener: Listener,
+    nanoTime: () -> Long = System::nanoTime,
 ) {
 
-    val tickBody = TickBody(body, options = options)
+    val tickBody = TickBody(body, nanoTime = nanoTime, options = options)
     val context = NavigationContext(tickBody, RouteReport(listener), options, listener, LoggerFactory.getLogger(LOGGER))
     private val player get() = body.player
 

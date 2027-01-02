@@ -17,21 +17,33 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+@file:OptIn(ExperimentalAgentApi::class)
+
 package net.ccbluex.agent.bukkit
 
+import net.ccbluex.agent.ExperimentalAgentApi
+import net.ccbluex.agent.skills.games.smp.SmpConfig
+import net.ccbluex.agent.skills.market.PartyMarketLedger
 import org.bukkit.plugin.java.JavaPlugin
+import java.io.File
 
 /**
  * The MinecraftAgent plugin: [Bots] for other plugins and the `/agent` command, the same on every server platform.
  *
  * @agent claude-opus-5-5
  * @agent claude-sonnet-5-5
+ * @agent gemini-4-neon
  */
 internal class AgentPlugin : JavaPlugin() {
 
+    private var smpHost: SmpHost? = null
+
     override fun onEnable() {
         MinecraftAgent.start(this)
-        val command = AgentCommand(MinecraftAgent.bots(), Skins(this))
+        val host = SmpHost(File(dataFolder, "smp"), SmpConfig().withLedger(PartyMarketLedger()))
+            .bind(MinecraftAgent.bots())
+        smpHost = host
+        val command = AgentCommand(MinecraftAgent.bots(), Skins(this), host)
         getCommand("agent")?.let {
             it.executor = command
             it.tabCompleter = command
@@ -39,6 +51,8 @@ internal class AgentPlugin : JavaPlugin() {
     }
 
     override fun onDisable() {
+        smpHost?.close()
+        smpHost = null
         MinecraftAgent.stop()
     }
 }

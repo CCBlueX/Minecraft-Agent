@@ -3,6 +3,7 @@ public final class net/ccbluex/agent/v26_4_1/paper/PaperBody : net/ccbluex/agent
 	public fun attack (Lorg/bukkit/entity/Entity;)Z
 	public fun clickContainer (IILnet/ccbluex/agent/world/ContainerInput;)V
 	public fun clickInventory (IILnet/ccbluex/agent/world/ContainerInput;)V
+	public fun clickMenuButton (I)V
 	public fun closeContainer ()V
 	public fun continueDestroy (Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/Direction;)Z
 	public fun destroyBlock (Lorg/bukkit/block/Block;)Z
@@ -45,6 +46,7 @@ public final class net/ccbluex/agent/v26_4_1/paper/PaperBody : net/ccbluex/agent
 	public synthetic fun remove$net_ccbluex_minecraft_agent_common ()V
 	public synthetic fun rotate$net_ccbluex_minecraft_agent_common (FF)V
 	public fun selectHotbarSlot (I)V
+	public fun selectMerchantTrade (I)V
 	public fun setAnchored (Z)V
 	public fun setImmortal (Z)V
 	public fun setKnockback (Z)V

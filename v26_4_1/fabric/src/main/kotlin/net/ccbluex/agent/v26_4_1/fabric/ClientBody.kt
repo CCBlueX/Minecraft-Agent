@@ -43,9 +43,11 @@ import net.ccbluex.agent.world.entity.Player
 import net.minecraft.client.Minecraft
 import net.minecraft.client.player.ClientInput
 import net.minecraft.client.player.LocalPlayer
+import net.minecraft.network.protocol.game.ServerboundSelectTradePacket
 import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.inventory.InventoryMenu
 import net.minecraft.world.inventory.ContainerInput as McContainerInput
+import net.minecraft.world.inventory.MerchantMenu as McMerchantMenu
 
 /**
  * The local player as an [AgentBody], moved with vanilla means only: the movement keys of the tick, the player's own
@@ -297,6 +299,24 @@ public open class ClientBody @JvmOverloads constructor(turning: Turning = Turnin
     private fun click(menuSlot: Int, button: Int, type: McContainerInput) {
         val player = localPlayer
         minecraft.gameMode?.handleContainerInput(player.inventoryMenu.containerId, menuSlot, button, type, player)
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    override fun selectMerchantTrade(index: Int) {
+        val menu = localPlayer.containerMenu as? McMerchantMenu ?: return
+        menu.setSelectionHint(index)
+        menu.tryMoveItems(index)
+        minecraft.connection?.send(ServerboundSelectTradePacket(index))
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    override fun clickMenuButton(buttonId: Int) {
+        val menu = localPlayer.containerMenu.takeIf { it !is InventoryMenu } ?: return
+        minecraft.gameMode?.handleInventoryButtonClick(menu.containerId, buttonId)
     }
 
     override fun closeContainer() {

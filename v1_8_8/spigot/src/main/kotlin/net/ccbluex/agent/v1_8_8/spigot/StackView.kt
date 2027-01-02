@@ -81,6 +81,25 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
     /**
      * @agent gemini-4-neon
      */
+    override val storedEnchantments: Map<Enchantment, Int>
+        get() {
+            val tag = handle.tag ?: return emptyMap()
+            if (!tag.hasKeyOfType("StoredEnchantments", NBT_LIST)) return emptyMap()
+            val list = tag.getList("StoredEnchantments", NBT_COMPOUND)
+            val result = LinkedHashMap<Enchantment, Int>(list.size())
+            for (i in 0 until list.size()) {
+                val entry = list.get(i)
+                val id = entry.getShort("id").toInt()
+                val level = entry.getShort("lvl").toInt()
+                val name = ENCHANTMENT_BY_ID[id]
+                if (name != null && level > 0) result[Enchantment.of(name)] = level
+            }
+            return result
+        }
+
+    /**
+     * @agent gemini-4-neon
+     */
     override val food: FoodProperties?
         get() {
             val food = handle.item as? ItemFood ?: return null
@@ -132,12 +151,54 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
 
     override fun canGlideUsing(slot: EquipmentSlot): Boolean = false
 
+    override val hoverName: String
+        get() {
+            val tag = handle.tag
+            if (tag != null && tag.hasKeyOfType("display", NBT_COMPOUND)) {
+                val display = tag.getCompound("display")
+                if (display.hasKeyOfType("Name", NBT_STRING)) return display.getString("Name")
+            }
+            return handle.name ?: item.id
+        }
+
+    override val lore: List<String>
+        get() {
+            val tag = handle.tag ?: return emptyList()
+            if (!tag.hasKeyOfType("display", NBT_COMPOUND)) return emptyList()
+            val display = tag.getCompound("display")
+            if (!display.hasKeyOfType("Lore", NBT_LIST)) return emptyList()
+            val list = display.getList("Lore", NBT_STRING)
+            return List(list.size()) { list.getString(it) }
+        }
+
+    override val containerItems: List<ItemStack>
+        get() {
+            val tag = handle.tag ?: return emptyList()
+            if (!tag.hasKeyOfType("BlockEntityTag", NBT_COMPOUND)) return emptyList()
+            val blockTag = tag.getCompound("BlockEntityTag")
+            if (!blockTag.hasKeyOfType("Items", NBT_LIST)) return emptyList()
+            val list = blockTag.getList("Items", NBT_COMPOUND)
+            return buildList(list.size()) {
+                for (i in 0 until list.size()) {
+                    val stack = of(McItemStack.createStack(list.get(i)))
+                    if (!stack.isEmpty) add(stack)
+                }
+            }
+        }
+
     override fun sameData(other: ItemStack): Boolean {
         val game = (other as? StackView)?.handle ?: return false
         return handle.data == game.data && handle.tag == game.tag
     }
 
+    override fun equals(other: Any?): Boolean = other is StackView && other.handle === handle
+
+    override fun hashCode(): Int = System.identityHashCode(handle)
+
     companion object {
+        private const val NBT_STRING = 8
+        private const val NBT_LIST = 9
+        private const val NBT_COMPOUND = 10
         private const val ATTACK_DAMAGE = "generic.attackDamage"
         private val ARMOR_ATTRIBUTE = Attribute.of("armor")
 
@@ -151,6 +212,8 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
             "minecraft:fortune" to 35, "minecraft:power" to 48, "minecraft:punch" to 49, "minecraft:flame" to 50,
             "minecraft:infinity" to 51, "minecraft:luck_of_the_sea" to 61, "minecraft:lure" to 62,
         )
+
+        private val ENCHANTMENT_BY_ID: Map<Int, String> = ENCHANTMENTS.entries.associate { (k, v) -> v to k }
 
         private val EFFECTS = listOf(
             "speed", "slowness", "haste", "mining_fatigue", "strength", "instant_health", "instant_damage",

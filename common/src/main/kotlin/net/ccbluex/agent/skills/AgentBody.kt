@@ -117,5 +117,21 @@ public interface AgentBody : Body {
      */
     public val inventoryMenu: ContainerMenu? get() = null
 
+    /**
+     * Selects trade offer [index] inside an open [net.ccbluex.agent.world.MerchantMenu]; no-op when no merchant menu
+     * is open or unsupported.
+     *
+     * @agent gemini-4-neon
+     */
+    public fun selectMerchantTrade(index: Int) {}
+
+    /**
+     * Clicks menu button [buttonId] on the open [containerMenu] (such as enchanting-table rows `0..2`); no-op when no
+     * container menu is open or unsupported.
+     *
+     * @agent gemini-4-neon
+     */
+    public fun clickMenuButton(buttonId: Int) {}
+
     public fun closeContainer()
 }

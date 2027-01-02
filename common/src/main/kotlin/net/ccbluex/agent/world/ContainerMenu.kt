@@ -62,6 +62,109 @@ public interface CraftingMenu : ContainerMenu {
 public interface FurnaceMenu : ContainerMenu
 
 /**
+ * An anvil, with target input, sacrifice/book input and combined result at slots 0, 1 and 2.
+ *
+ * @agent gemini-4-neon
+ */
+public interface AnvilMenu : ContainerMenu {
+    /**
+     * Experience level cost to take the result stack, or 0 when no valid output is ready.
+     */
+    public val cost: Int
+}
+
+/**
+ * A smithing table, with template, base gear, addition ingot/material and upgraded result at slots 0, 1, 2 and 3.
+ *
+ * @agent gemini-4-neon
+ */
+public interface SmithingMenu : ContainerMenu {
+    /**
+     * Whether the current input combination produces a recipe error.
+     */
+    public val hasRecipeError: Boolean get() = false
+
+    public companion object {
+        public const val TEMPLATE_SLOT: Int = 0
+        public const val BASE_SLOT: Int = 1
+        public const val ADDITIONAL_SLOT: Int = 2
+        public const val RESULT_SLOT: Int = 3
+    }
+}
+
+/**
+ * An enchanting table, with target item at slot 0, lapis lazuli at slot 1, and three selectable enchanting rows
+ * (`buttonId` 0..2).
+ *
+ * @agent gemini-4-neon
+ */
+public interface EnchantmentMenu : ContainerMenu {
+    /**
+     * Required experience level threshold for each of the 3 enchanting rows (0 when unavailable).
+     */
+    public val costs: List<Int>
+
+    /**
+     * Preview enchantment registry id clue for each of the 3 rows (-1 when hidden or unavailable).
+     */
+    public val enchantClue: List<Int>
+
+    /**
+     * Preview enchantment level clue for each of the 3 rows (-1 when hidden or unavailable).
+     */
+    public val levelClue: List<Int>
+
+    public companion object {
+        public const val ITEM_SLOT: Int = 0
+        public const val LAPIS_SLOT: Int = 1
+    }
+}
+
+/**
+ * A grindstone, with two repair/disenchant input slots at 0 and 1 and the disenchanted output at slot 2.
+ *
+ * @agent gemini-4-neon
+ */
+public interface GrindstoneMenu : ContainerMenu {
+    public companion object {
+        public const val INPUT_SLOT: Int = 0
+        public const val ADDITIONAL_SLOT: Int = 1
+        public const val RESULT_SLOT: Int = 2
+    }
+}
+
+/**
+ * One villager or wandering-trader offer exposed by a [MerchantMenu].
+ *
+ * @agent gemini-4-neon
+ */
+public data class MerchantOffer @JvmOverloads constructor(
+    public val costA: ItemStack,
+    public val costB: ItemStack = ItemStack.EMPTY,
+    public val result: ItemStack,
+    public val uses: Int = 0,
+    public val maxUses: Int = 12,
+) {
+    /**
+     * Whether this offer has reached [maxUses] and cannot be traded again until the villager restocks.
+     */
+    public val isOutOfStock: Boolean
+        get() = uses >= maxUses
+}
+
+/**
+ * A villager or wandering-trader trade screen, with payment slots at 0 and 1 and the trade result at slot 2.
+ *
+ * @agent gemini-4-neon
+ */
+public interface MerchantMenu : ContainerMenu {
+    /**
+     * All offers currently advertised by the merchant, in selection-index order.
+     */
+    public val offers: List<MerchantOffer>
+}
+
+/**
  * A slot of a [ContainerMenu]: [index] in the menu, [isPlayerInventory] for the player's own slots below the
  * container's.
  *

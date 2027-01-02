@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-29",
+  "change": "feat(smp): add xp mending, chestplate elytra swap, spawner grinder ranking, party market ledger, and smp host",
+  "tool": "antigravity",
+  "models": [
+    {
+      "model": "gemini-4-neon",
+      "provider": "google",
+      "tokens": {
+        "input": 0,
+        "cachedInput": 0,
+        "cacheWrite": 0,
+        "output": 0
+      },
+      "usd": 0
+    }
+  ]
+}

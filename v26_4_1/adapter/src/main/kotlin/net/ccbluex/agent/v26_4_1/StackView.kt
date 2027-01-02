@@ -75,6 +75,15 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
     override val enchantments: Map<Enchantment, Int>
         get() = handle.enchantments.entrySet().associate { Enchantment.of(it.key.id) to it.intValue }
 
+    /**
+     * @agent gemini-4-neon
+     */
+    override val storedEnchantments: Map<Enchantment, Int>
+        get() = handle.get(DataComponents.STORED_ENCHANTMENTS)
+            ?.entrySet()
+            ?.associate { Enchantment.of(it.key.id) to it.intValue }
+            .orEmpty()
+
     override val food: FoodProperties?
         get() = handle.get(DataComponents.FOOD)?.let {
             FoodProperties(it.nutrition(), it.saturation(), it.canAlwaysEat())
@@ -98,6 +107,21 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
     override val fireworkFlightDuration: Int? get() = handle.get(DataComponents.FIREWORKS)?.flightDuration()
 
     override fun canGlideUsing(slot: EquipmentSlot): Boolean = LivingEntity.canGlideUsing(handle, slot.toMinecraft())
+
+    override val hoverName: String get() = handle.hoverName.string
+
+    override val lore: List<String>
+        get() = handle.get(DataComponents.LORE)?.lines()?.map { it.string }.orEmpty()
+
+    /**
+     * @agent gemini-4-neon
+     */
+    override val containerItems: List<ItemStack>
+        get() = handle.get(DataComponents.CONTAINER)
+            ?.nonEmptyItemCopyStream()
+            ?.map { it.toAgent() }
+            ?.toList()
+            .orEmpty()
 
     override fun sameData(other: ItemStack): Boolean =
         McItemStack.isSameItemSameComponents(handle, other.toMinecraft())

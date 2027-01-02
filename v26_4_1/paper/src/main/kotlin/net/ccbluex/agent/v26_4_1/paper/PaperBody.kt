@@ -41,6 +41,7 @@ import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.inventory.ContainerInput
+import net.minecraft.world.inventory.MerchantMenu as McMerchantMenu
 import org.bukkit.block.Block
 import org.bukkit.block.BlockFace
 import org.bukkit.craftbukkit.entity.CraftEntity
@@ -311,6 +312,23 @@ public class PaperBody internal constructor(internal val handle: BotPlayer) : Bo
      */
     override fun clickContainer(containerSlot: Int, button: Int, type: AgentContainerInput) {
         if (containerMenu != null) clicks.click(containerSlot, button, type.toMinecraft())
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    override fun selectMerchantTrade(index: Int) {
+        val menu = handle.containerMenu as? McMerchantMenu ?: return
+        menu.setSelectionHint(index)
+        menu.tryMoveItems(index)
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    override fun clickMenuButton(buttonId: Int) {
+        val menu = handle.containerMenu.takeIf { it !== handle.inventoryMenu } ?: return
+        if (menu.clickMenuButton(handle, buttonId)) menu.broadcastChanges()
     }
 
     override fun closeContainer() {

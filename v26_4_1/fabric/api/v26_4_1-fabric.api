@@ -5,6 +5,7 @@ public class net/ccbluex/agent/v26_4_1/fabric/ClientBody : net/ccbluex/agent/ski
 	public fun attack (Lnet/ccbluex/agent/world/entity/Entity;)V
 	public fun clickContainer (IILnet/ccbluex/agent/world/ContainerInput;)V
 	public fun clickInventory (IILnet/ccbluex/agent/world/ContainerInput;)V
+	public fun clickMenuButton (I)V
 	public fun closeContainer ()V
 	public fun continueDestroy (Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/Direction;)Z
 	public fun drop (IZ)V
@@ -33,6 +34,7 @@ public class net/ccbluex/agent/v26_4_1/fabric/ClientBody : net/ccbluex/agent/ski
 	public fun releaseHotbarSlot ()V
 	public fun releaseUsingItem ()V
 	public fun selectHotbarSlot (I)V
+	public fun selectMerchantTrade (I)V
 	public fun setSafeWalk (Z)V
 	public final fun setTurning (Lnet/ccbluex/agent/navigation/Turning;)V
 	public fun simulate (Lnet/ccbluex/agent/simulation/SimulatedInput;F)Lnet/ccbluex/agent/simulation/PlayerSimulation$Steered;

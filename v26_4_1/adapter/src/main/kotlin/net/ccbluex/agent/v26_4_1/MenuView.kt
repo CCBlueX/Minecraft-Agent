@@ -20,17 +20,28 @@
 package net.ccbluex.agent.v26_4_1
 
 import com.google.common.collect.MapMaker
+import net.ccbluex.agent.world.AnvilMenu
 import net.ccbluex.agent.world.ContainerMenu
 import net.ccbluex.agent.world.CraftingMenu
+import net.ccbluex.agent.world.EnchantmentMenu
 import net.ccbluex.agent.world.FurnaceMenu
+import net.ccbluex.agent.world.GrindstoneMenu
+import net.ccbluex.agent.world.MerchantMenu
+import net.ccbluex.agent.world.MerchantOffer
 import net.ccbluex.agent.world.Slot
+import net.ccbluex.agent.world.SmithingMenu
 import net.ccbluex.agent.world.item.ItemStack
 import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.inventory.AbstractContainerMenu
 import net.minecraft.world.inventory.AbstractCraftingMenu
 import net.minecraft.world.inventory.AbstractFurnaceMenu
 import java.util.concurrent.ConcurrentMap
+import net.minecraft.world.inventory.AnvilMenu as McAnvilMenu
+import net.minecraft.world.inventory.EnchantmentMenu as McEnchantmentMenu
+import net.minecraft.world.inventory.GrindstoneMenu as McGrindstoneMenu
+import net.minecraft.world.inventory.MerchantMenu as McMerchantMenu
 import net.minecraft.world.inventory.Slot as McSlot
+import net.minecraft.world.inventory.SmithingMenu as McSmithingMenu
 
 /**
  * The slots of an open container as the agents see them, live.
@@ -58,17 +69,67 @@ private class CraftingView(private val menu: AbstractCraftingMenu) : MenuView(me
 
 private class FurnaceView(menu: AbstractFurnaceMenu) : MenuView(menu), FurnaceMenu
 
+/**
+ * @agent gemini-4-neon
+ */
+private class AnvilView(private val menu: McAnvilMenu) : MenuView(menu), AnvilMenu {
+    override val cost: Int get() = menu.cost
+}
+
+/**
+ * @agent gemini-4-neon
+ */
+private class MerchantView(private val menu: McMerchantMenu) : MenuView(menu), MerchantMenu {
+    override val offers: List<MerchantOffer>
+        get() = menu.offers.map { offer ->
+            MerchantOffer(
+                costA = offer.costA.toAgent(),
+                costB = offer.costB.toAgent(),
+                result = offer.result.toAgent(),
+                uses = offer.uses,
+                maxUses = offer.maxUses,
+            )
+        }
+}
+
+/**
+ * @agent gemini-4-neon
+ */
+private class SmithingView(private val menu: McSmithingMenu) : MenuView(menu), SmithingMenu {
+    override val hasRecipeError: Boolean get() = menu.hasRecipeError()
+}
+
+/**
+ * @agent gemini-4-neon
+ */
+private class EnchantmentView(private val menu: McEnchantmentMenu) : MenuView(menu), EnchantmentMenu {
+    override val costs: List<Int> get() = menu.costs.toList()
+    override val enchantClue: List<Int> get() = menu.enchantClue.toList()
+    override val levelClue: List<Int> get() = menu.levelClue.toList()
+}
+
+/**
+ * @agent gemini-4-neon
+ */
+private class GrindstoneView(menu: McGrindstoneMenu) : MenuView(menu), GrindstoneMenu
+
 private val menus: ConcurrentMap<AbstractContainerMenu, ContainerMenu> = MapMaker().weakKeys().weakValues().makeMap()
 
 /**
  * The library's view of [this]; the same instance every time, so menus compare with `===`.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 public fun AbstractContainerMenu.toAgent(): ContainerMenu = menus.computeIfAbsent(this) { menu ->
     when (menu) {
         is AbstractCraftingMenu -> CraftingView(menu)
         is AbstractFurnaceMenu -> FurnaceView(menu)
+        is McAnvilMenu -> AnvilView(menu)
+        is McMerchantMenu -> MerchantView(menu)
+        is McSmithingMenu -> SmithingView(menu)
+        is McEnchantmentMenu -> EnchantmentView(menu)
+        is McGrindstoneMenu -> GrindstoneView(menu)
         else -> MenuView(menu)
     }
 }

@@ -26,10 +26,11 @@ import net.ccbluex.agent.world.item.Items
 import java.util.Locale
 
 /**
- * The vanilla recipes a survival player makes on the way from the first log to iron gear, as clients do not get the
- * server's recipes. Items are looked up by their ids, so woods a version adds are known too.
+ * The vanilla recipes a survival player makes on the way from the first log to diamond gear and compressed crops, as
+ * clients do not get the server's recipes. Items are looked up by their ids, so woods a version adds are known too.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
 public object GridRecipes {
@@ -78,6 +79,7 @@ public object GridRecipes {
         recipes += shaped(Items.SHIELD, 1, listOf("W#W", "WWW", " W "), 'W' to planks, '#' to iron)
         recipes += shaped(Items.FLINT_AND_STEEL, 1, listOf("I", "F"), 'I' to iron, 'F' to setOf(Items.FLINT))
         recipes += shaped(Items.BREAD, 1, listOf("###"), '#' to setOf(Items.WHEAT))
+        recipes += cropRecipes()
         recipes += tools(planks, Items.WOODEN_PICKAXE, Items.WOODEN_AXE, Items.WOODEN_SHOVEL, Items.WOODEN_SWORD)
         recipes += tools(stone, Items.STONE_PICKAXE, Items.STONE_AXE, Items.STONE_SHOVEL, Items.STONE_SWORD)
         recipes += tools(iron, Items.IRON_PICKAXE, Items.IRON_AXE, Items.IRON_SHOVEL, Items.IRON_SWORD)
@@ -88,10 +90,14 @@ public object GridRecipes {
             Items.DIAMOND_SHOVEL,
             Items.DIAMOND_SWORD,
         )
-        recipes += shaped(Items.IRON_HELMET, 1, listOf("XXX", "X X"), 'X' to iron)
-        recipes += shaped(Items.IRON_CHESTPLATE, 1, listOf("X X", "XXX", "XXX"), 'X' to iron)
-        recipes += shaped(Items.IRON_LEGGINGS, 1, listOf("XXX", "X X", "X X"), 'X' to iron)
-        recipes += shaped(Items.IRON_BOOTS, 1, listOf("X X", "X X"), 'X' to iron)
+        recipes += armor(iron, Items.IRON_HELMET, Items.IRON_CHESTPLATE, Items.IRON_LEGGINGS, Items.IRON_BOOTS)
+        recipes += armor(
+            setOf(Items.DIAMOND),
+            Items.DIAMOND_HELMET,
+            Items.DIAMOND_CHESTPLATE,
+            Items.DIAMOND_LEGGINGS,
+            Items.DIAMOND_BOOTS,
+        )
         for (color in DyeColor.entries) {
             val colorName = color.name.lowercase(Locale.ROOT)
             val wool = item("${colorName}_wool") ?: continue
@@ -100,6 +106,106 @@ public object GridRecipes {
         }
         return recipes
     }
+
+    private fun cropRecipes(): List<GridRecipe> = buildList {
+        item("bamboo_block")?.let { add(shaped(it, 1, listOf("###", "###", "###"), '#' to setOf(Items.BAMBOO))) }
+        item("dried_kelp_block")?.let {
+            add(shaped(it, 1, listOf("###", "###", "###"), '#' to setOf(Items.DRIED_KELP)))
+        }
+        item("hay_block")?.let { add(shaped(it, 1, listOf("###", "###", "###"), '#' to setOf(Items.WHEAT))) }
+        item("iron_block")?.let { add(shaped(it, 1, listOf("###", "###", "###"), '#' to setOf(Items.IRON_INGOT))) }
+        item("paper")?.let { add(shaped(it, 3, listOf("###"), '#' to setOf(Items.SUGAR_CANE))) }
+        addAll(combatSupplyRecipes())
+    }
+
+    private fun combatSupplyRecipes(): List<GridRecipe> = buildList {
+        val paper = item("paper")
+        val gunpowder = item("gunpowder")
+        if (paper != null && gunpowder != null) {
+            add(shaped(Items.FIREWORK_ROCKET, 3, listOf("PG"), 'P' to setOf(paper), 'G' to setOf(gunpowder)))
+        }
+        item("gold_nugget")?.let { nugget ->
+            add(shaped(Items.GOLD_INGOT, 1, listOf("###", "###", "###"), '#' to setOf(nugget)))
+        }
+        item("apple")?.let { apple ->
+            add(
+                shaped(
+                    Items.GOLDEN_APPLE,
+                    1,
+                    listOf("GGG", "GAG", "GGG"),
+                    'G' to setOf(Items.GOLD_INGOT),
+                    'A' to setOf(apple),
+                ),
+            )
+        }
+        val bone = item("bone")
+        val boneMeal = item("bone_meal")
+        if (bone != null && boneMeal != null) {
+            add(shaped(boneMeal, 3, listOf("#"), '#' to setOf(bone)))
+        }
+        val boneBlock = item("bone_block")
+        if (boneMeal != null && boneBlock != null) {
+            add(shaped(boneBlock, 1, listOf("###", "###", "###"), '#' to setOf(boneMeal)))
+        }
+        val blazePowder = item("blaze_powder")
+        if (blazePowder != null) {
+            add(shaped(blazePowder, 2, listOf("#"), '#' to setOf(Items.BLAZE_ROD)))
+            item("slime_ball")?.let { slime ->
+                item("magma_cream")?.let { magma ->
+                    add(shaped(magma, 1, listOf("BS"), 'B' to setOf(blazePowder), 'S' to setOf(slime)))
+                }
+            }
+        }
+        val glass = item("glass")
+        val glassBottle = item("glass_bottle")
+        if (glass != null && glassBottle != null) {
+            add(shaped(glassBottle, 3, listOf("# #", " # "), '#' to setOf(glass)))
+        }
+        addAll(netheriteRecipes())
+    }
+
+    private fun netheriteRecipes(): List<GridRecipe> = buildList {
+        val scrap = item("netherite_scrap")
+        val netheriteIngot = item("netherite_ingot")
+        if (scrap != null && netheriteIngot != null) {
+            add(
+                shaped(
+                    netheriteIngot,
+                    1,
+                    listOf("SSS", "SGG", "GG "),
+                    'S' to setOf(scrap),
+                    'G' to setOf(Items.GOLD_INGOT),
+                ),
+            )
+        }
+        val template = item("netherite_upgrade_smithing_template")
+        val netherrack = item("netherrack")
+        if (template != null && netherrack != null) {
+            add(
+                shaped(
+                    template,
+                    2,
+                    listOf("DTD", "DND", "DDD"),
+                    'D' to setOf(Items.DIAMOND),
+                    'T' to setOf(template),
+                    'N' to setOf(netherrack),
+                ),
+            )
+        }
+    }
+
+    private fun armor(
+        material: Set<Item>,
+        helmet: Item,
+        chestplate: Item,
+        leggings: Item,
+        boots: Item,
+    ): List<GridRecipe> = listOf(
+        shaped(helmet, 1, listOf("XXX", "X X"), 'X' to material),
+        shaped(chestplate, 1, listOf("X X", "XXX", "XXX"), 'X' to material),
+        shaped(leggings, 1, listOf("XXX", "X X", "X X"), 'X' to material),
+        shaped(boots, 1, listOf("X X", "X X"), 'X' to material),
+    )
 
     private fun tools(material: Set<Item>, pickaxe: Item, axe: Item, shovel: Item, sword: Item): List<GridRecipe> {
         val stick = setOf(Items.STICK)

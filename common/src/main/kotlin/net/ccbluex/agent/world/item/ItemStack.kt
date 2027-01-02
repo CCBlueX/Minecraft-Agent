@@ -71,6 +71,14 @@ public abstract class ItemStack {
     public abstract val enchantments: Map<Enchantment, Int>
 
     /**
+     * Enchantments stored on an enchanted book (`DataComponents.STORED_ENCHANTMENTS` / 1.8 `StoredEnchantments`);
+     * empty for non-books or where an adapter does not expose them.
+     *
+     * @agent gemini-4-neon
+     */
+    public open val storedEnchantments: Map<Enchantment, Int> get() = emptyMap()
+
+    /**
      * What eating it gives; null for anything that is no food.
      */
     public abstract val food: FoodProperties?
@@ -101,6 +109,27 @@ public abstract class ItemStack {
      * Whether worn in [slot] this item lets its wearer glide, as an elytra that is not about to break.
      */
     public abstract fun canGlideUsing(slot: EquipmentSlot): Boolean
+
+    /**
+     * The plain display name of the stack, custom names included; null where an adapter does not tell.
+     *
+     * @agent gemini-4-neon
+     */
+    public open val hoverName: String? get() = null
+
+    /**
+     * The plain lore lines of the stack; empty when none or where an adapter does not tell.
+     *
+     * @agent gemini-4-neon
+     */
+    public open val lore: List<String> get() = emptyList()
+
+    /**
+     * Non-empty item stacks stored inside a container item such as a shulker box; empty when none or unsupported.
+     *
+     * @agent gemini-4-neon
+     */
+    public open val containerItems: List<ItemStack> get() = emptyList()
 
     public fun `is`(item: Item): Boolean = this.item === item
 
@@ -169,3 +198,16 @@ public class UseEffects(public val canSprint: Boolean, public val speedMultiplie
         public val DEFAULT: UseEffects = UseEffects(false, 0.2f)
     }
 }
+
+/**
+ * How much of its durability is left, from 0 to 1: 1 for what never breaks, 0 for nothing.
+ *
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+internal val ItemStack.durabilityRatio: Double
+    get() = when {
+        isEmpty -> 0.0
+        !isDamageableItem || maxDamage <= 0 -> 1.0
+        else -> ((maxDamage - damageValue).toDouble() / maxDamage).coerceIn(0.0, 1.0)
+    }

@@ -79,6 +79,13 @@
       "net.ccbluex.agent.v26_4_1.fabric.gametest.singleplayer.DepositGameTest",
       "net.ccbluex.agent.v26_4_1.fabric.gametest.singleplayer.BoatCrossingGameTest",
       "net.ccbluex.agent.v26_4_1.fabric.gametest.singleplayer.EatingOnTheWayGameTest",
+      "net.ccbluex.agent.v26_4_1.fabric.gametest.singleplayer.SmpBaseGameTest",
+      "net.ccbluex.agent.v26_4_1.fabric.gametest.singleplayer.SmpCombatGameTest",
+      "net.ccbluex.agent.v26_4_1.fabric.gametest.singleplayer.SmpFarmGameTest",
+      "net.ccbluex.agent.v26_4_1.fabric.gametest.singleplayer.SmpGearGameTest",
+      "net.ccbluex.agent.v26_4_1.fabric.gametest.singleplayer.SmpKitGameTest",
+      "net.ccbluex.agent.v26_4_1.fabric.gametest.singleplayer.SmpMarketGameTest",
+      "net.ccbluex.agent.v26_4_1.fabric.gametest.singleplayer.SmpStationsGameTest",
       "net.ccbluex.gametest.harness.ResultsGameTest"
     ]
   },

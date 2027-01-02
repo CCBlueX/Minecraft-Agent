@@ -46,6 +46,13 @@ import net.ccbluex.agent.v26_4_1.fabric.gametest.playerSimulation
 import net.ccbluex.agent.v26_4_1.fabric.gametest.rideNavigation
 import net.ccbluex.agent.v26_4_1.fabric.gametest.sheltering
 import net.ccbluex.agent.v26_4_1.fabric.gametest.sleeping
+import net.ccbluex.agent.v26_4_1.fabric.gametest.smpBase
+import net.ccbluex.agent.v26_4_1.fabric.gametest.smpCombat
+import net.ccbluex.agent.v26_4_1.fabric.gametest.smpFarm
+import net.ccbluex.agent.v26_4_1.fabric.gametest.smpGear
+import net.ccbluex.agent.v26_4_1.fabric.gametest.smpKit
+import net.ccbluex.agent.v26_4_1.fabric.gametest.smpMarket
+import net.ccbluex.agent.v26_4_1.fabric.gametest.smpStations
 import net.ccbluex.agent.v26_4_1.fabric.gametest.tilling
 import net.ccbluex.agent.v26_4_1.fabric.gametest.tunnelGlide
 import net.ccbluex.agent.v26_4_1.fabric.gametest.turning
@@ -255,3 +262,45 @@ public class BoatCrossingGameTest : SingleplayerGameTest(boatCrossing)
  * @agent gemini-4-neon
  */
 public class EatingOnTheWayGameTest : SingleplayerGameTest(eatingOnTheWay)
+
+/**
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+public class SmpBaseGameTest : SingleplayerGameTest(smpBase)
+
+/**
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+public class SmpCombatGameTest : SingleplayerGameTest(smpCombat)
+
+/**
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+public class SmpFarmGameTest : SingleplayerGameTest(smpFarm)
+
+/**
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+public class SmpGearGameTest : SingleplayerGameTest(smpGear)
+
+/**
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+public class SmpKitGameTest : SingleplayerGameTest(smpKit)
+
+/**
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+public class SmpMarketGameTest : SingleplayerGameTest(smpMarket)
+
+/**
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+public class SmpStationsGameTest : SingleplayerGameTest(smpStations)

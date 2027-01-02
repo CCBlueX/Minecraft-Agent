@@ -1,0 +1,138 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package net.ccbluex.agent.skills.stations
+
+import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.skills.games.smp.HOME
+import net.ccbluex.agent.skills.games.smp.MockSmpServer
+import net.ccbluex.agent.skills.games.smp.MockSmpVillagers
+import net.ccbluex.agent.skills.games.smp.StashState
+import net.ccbluex.agent.skills.games.smp.carried
+import net.ccbluex.agent.skills.games.smp.done
+import net.ccbluex.agent.skills.games.smp.homeServer
+import net.ccbluex.agent.skills.games.smp.place
+import net.ccbluex.agent.skills.games.smp.quickOptions
+import net.ccbluex.agent.skills.games.smp.smpOf
+import net.ccbluex.agent.skills.games.smp.spent
+import net.ccbluex.agent.skills.games.smp.wear
+import net.ccbluex.agent.skills.games.smp.worn
+import net.ccbluex.agent.v26_4_1.toMinecraft
+import net.ccbluex.agent.world.entity.EquipmentSlot
+import net.ccbluex.agent.world.item.Enchantment
+import net.ccbluex.agent.world.item.ItemStack
+import net.ccbluex.agent.world.item.Items
+import net.ccbluex.agent.world.item.durabilityRatio
+import net.minecraft.resources.ResourceKey
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import net.minecraft.world.entity.EquipmentSlot as McEquipmentSlot
+import net.minecraft.world.item.ItemStack as McItemStack
+import net.minecraft.world.item.enchantment.Enchantment as McEnchantment
+import net.minecraft.world.item.enchantment.Enchantments as McEnchantments
+import net.minecraft.world.level.block.Blocks as McBlocks
+
+/**
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+class AnvilTest {
+
+    @Test
+    fun `puts books on worn armor and the sword and repairs the boots`() {
+        val server = homeServer(15_000.0)
+        server.place(McBlocks.ANVIL, BlockPos(301, 10, 300))
+        server.mcPlayer.experienceLevel = 30
+        server.wear(Items.DIAMOND_CHESTPLATE)
+        val boots = McItemStack(Items.DIAMOND_BOOTS.toMinecraft(), 1).apply { damageValue = (maxDamage * 0.75).toInt() }
+        server.mcPlayer.setItemSlot(McEquipmentSlot.FEET, boots)
+        server.giveItem(Items.DIAMOND_SWORD, 1)
+        server.giveItem(Items.DIAMOND, 2)
+        server.giveBook(McEnchantments.MENDING, 1)
+        server.giveBook(McEnchantments.PROTECTION, 4)
+        server.giveBook(McEnchantments.SHARPNESS, 5)
+        server.giveBook(McEnchantments.LOOTING, 3)
+
+        val anvil = Anvil(maxLevelCost = 30, repairDurabilityThreshold = 0.50)
+        val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(anvil))
+        server.runFor(smp, 260)
+
+        val chestplate = server.worn(EquipmentSlot.CHEST)
+        val repaired = server.worn(EquipmentSlot.FEET)
+        val sword = server.carried.single { it.`is`(Items.DIAMOND_SWORD) }
+        assertTrue(chestplate.`is`(Items.DIAMOND_CHESTPLATE), "wears the chestplate again")
+        assertEquals(1, chestplate.levelOf("mending"))
+        assertEquals(4, chestplate.levelOf("protection"))
+        assertEquals(5, sword.levelOf("sharpness"))
+        assertEquals(3, sword.levelOf("looting"))
+        assertTrue(repaired.`is`(Items.DIAMOND_BOOTS), "wears the boots again")
+        assertTrue(repaired.durabilityRatio >= 0.45, "boots are at ${repaired.durabilityRatio}")
+        assertTrue(smp.done("Anvil") >= 5, "used the anvil ${smp.done("Anvil")} times")
+        assertEquals(0.0, server.spent, 1e-6)
+        assertTrue(server.mcPlayer.experienceLevel < 30, "paid with levels")
+    }
+
+    @Test
+    fun `merges two equal books before it uses them`() {
+        val server = homeServer(5_000.0)
+        server.place(McBlocks.ANVIL, BlockPos(301, 10, 300))
+        server.mcPlayer.experienceLevel = 30
+        server.wear(Items.DIAMOND_CHESTPLATE)
+        server.giveItem(Items.DIAMOND_SWORD, 1)
+        repeat(2) { server.giveBook(McEnchantments.PROTECTION, 3) }
+        repeat(2) { server.giveBook(McEnchantments.SHARPNESS, 4) }
+
+        val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(Anvil(maxLevelCost = 30)))
+        server.runFor(smp, 280)
+
+        val sword = server.carried.single { it.`is`(Items.DIAMOND_SWORD) }
+        assertEquals(4, server.worn(EquipmentSlot.CHEST).levelOf("protection"), "merged III and III")
+        assertEquals(5, sword.levelOf("sharpness"), "merged IV and IV")
+        assertEquals(4, smp.done("Anvil"), "merged two pairs and used both results")
+        assertTrue(server.carried.none { it.`is`(ENCHANTED_BOOK) }, "used every book")
+    }
+
+    @Test
+    fun `leaves a job it cannot pay until it has the levels`() {
+        val server = homeServer(5_000.0)
+        server.place(McBlocks.ANVIL, BlockPos(301, 10, 300))
+        server.mcPlayer.experienceLevel = 1
+        server.wear(Items.DIAMOND_CHESTPLATE)
+        server.giveBook(McEnchantments.PROTECTION, 4)
+
+        val anvil = Anvil()
+        val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(anvil))
+        server.runFor(smp, 120)
+        assertEquals(0, smp.done("Anvil"))
+        assertFalse(anvil.canUse(server.agent, HOME), "tries again without the levels")
+        assertTrue(server.worn(EquipmentSlot.CHEST).`is`(Items.DIAMOND_CHESTPLATE), "wears its chestplate again")
+
+        server.mcPlayer.experienceLevel = 30
+        server.runFor(smp, 120)
+        assertEquals(4, server.worn(EquipmentSlot.CHEST).levelOf("protection"))
+    }
+
+    private fun MockSmpServer.giveBook(enchantment: ResourceKey<McEnchantment>, level: Int) {
+        mcPlayer.inventory.add(MockSmpVillagers.enchantedBook(this.level, enchantment to level))
+    }
+
+    private fun ItemStack.levelOf(enchantment: String) = getEnchantmentLevel(Enchantment.of(enchantment))
+}
