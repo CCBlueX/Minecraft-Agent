@@ -54,13 +54,7 @@ internal class Aim(
         return minOf(ticks - 2, Bend.LONGEST_AIR)
     }
 
-    private fun dropLimit(to: Spot): Double = when {
-        to.fallScale <= 0f -> Double.POSITIVE_INFINITY
-        to.fallScale < 1f -> maxDrop / to.fallScale
-        else -> maxDrop
-    }
-
-    private fun mustDrop(from: Spot, to: Spot): Boolean = from.top - to.top > dropLimit(to) - minOf(from.room, maxRise)
+    private fun mustDrop(from: Spot, to: Spot): Boolean = from.top - to.top > to.deepestDrop(maxDrop) - minOf(from.room, maxRise)
 
     private fun dropAirTicks(from: Spot, to: Spot): Int {
         val fall = from.top - to.top

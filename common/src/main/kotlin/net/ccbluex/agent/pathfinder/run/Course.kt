@@ -70,13 +70,6 @@ internal class Course(
     val finish = Finish(goal)
     val field: Field = field ?: Field(terrain, start.motion, finish, maxFall, ground)
 
-    /**
-     * The deepest fall taken. 1.8 rounds the damage of a fall up, later versions down, so nearly a block more is free.
-     *
-     * @agent claude-opus-5-6
-     * @agent gemini-4-neon
-     */
-    val deepestFall = if (traits.mechanics == Mechanics.V1_8) maxFall.toDouble() else maxFall + 0.95
     private val canClimb = traits.mechanics != Mechanics.V1_8
     private val canSwim = canClimb
     private val plain = BlockMap<Boolean>()
@@ -92,8 +85,8 @@ internal class Course(
      */
     fun isSafe(motion: PlayerMotion): Boolean {
         val fallen = motion.peakY - motion.y
-        val isTooDeep = motion.landingFall > deepestFall ||
-            fallen > deepestFall && (fallen > MAX_CUSHION_FALL || !isNearCushion(motion))
+        val isTooDeep = motion.landingFall > field.maxDrop ||
+            fallen > field.maxDrop && (fallen > Field.DEEPEST_HOP || !isNearCushion(motion))
         return !isTooDeep && !motion.isHurtByMagma() && (isAmongPlain(motion) || isUnharmed(motion)) &&
             (motion.onGround || ground == null || ground.isBelow(motion.x, motion.y, motion.z))
     }
@@ -223,7 +216,6 @@ internal class Course(
     private companion object {
         const val TOUCH = 1.0E-3
         const val REACH = PlayerMotion.HALF_WIDTH + TOUCH
-        const val MAX_CUSHION_FALL = 32.0
         val HONEY = Block.of("honey_block")
     }
 }

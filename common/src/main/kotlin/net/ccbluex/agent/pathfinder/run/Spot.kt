@@ -57,6 +57,13 @@ internal class Spot(
      */
     var delay = 0f
 
+    /**
+     * How deep a fall onto it hurts as little as one of [maxDrop] onto stone.
+     *
+     * @agent gemini-4-neon
+     */
+    fun deepestDrop(maxDrop: Double): Double = if (fallScale <= 0f) Double.POSITIVE_INFINITY else maxDrop / fallScale
+
     fun reset() {
         left = Float.MAX_VALUE
         next = null

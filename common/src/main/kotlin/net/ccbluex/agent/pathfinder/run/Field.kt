@@ -49,6 +49,10 @@ internal class Field(
 
     private val open = PriorityQueue(compareBy(Open::total))
     val maxRise = start.traits.jumpHeight
+
+    /**
+     * The deepest fall taken. 1.8 rounds the damage of a fall up, later versions down, so nearly a block more is free.
+     */
     val maxDrop = if (start.traits.mechanics == Mechanics.V1_8) maxFall.toDouble() else maxFall + 0.95
     private val canClimb = start.traits.mechanics != Mechanics.V1_8
     private val canSwim = start.traits.mechanics != Mechanics.V1_8
@@ -125,8 +129,7 @@ internal class Field(
         to.isWater && !to.isSurfaceWater -> maxDrop
         to.isWater -> if (isDeepWaterTarget(to)) 12.0 else maxDrop
         to.isClimbable && !isClimbCatchTarget(to) -> maxDrop
-        to.fallScale <= 0f -> DEEPEST_HOP.toDouble()
-        to.fallScale < 1f -> minOf(maxDrop / to.fallScale, DEEPEST_HOP.toDouble())
+        to.fallScale < 1f -> minOf(to.deepestDrop(maxDrop), DEEPEST_HOP.toDouble())
         else -> maxDrop
     }
 
@@ -389,7 +392,7 @@ internal class Field(
         private const val WATER_ENTRY_TICKS = 4.0
         private const val BUBBLE_UP_TICKS = 1.6f
         private const val SHORTEST_HOP = 2.0
-        private const val DEEPEST_HOP = 32
+        const val DEEPEST_HOP = 32
         private val CARDINAL_DX = intArrayOf(1, -1, 0, 0)
         private val CARDINAL_DZ = intArrayOf(0, 0, 1, -1)
     }
