@@ -19,31 +19,23 @@
 
 package net.ccbluex.agent.natives
 
-import java.util.Locale
-import kotlin.io.path.Path
-import kotlin.io.path.isReadable
-import kotlin.io.path.useLines
+import java.nio.file.Path
+import java.security.MessageDigest
+import java.util.HexFormat
+import kotlin.io.path.fileSize
+import kotlin.io.path.isRegularFile
+import kotlin.io.path.readBytes
 
 /**
  * @agent claude-opus-5-6
  */
-internal object NativeTarget {
+internal class LibraryFile(val target: String, val name: String, val sha256: String, val size: Int) {
 
-    private val system = System.getProperty("os.name").lowercase(Locale.ROOT).let { name ->
-        when {
-            name.startsWith("windows") -> "windows"
-            name.startsWith("mac") -> "macos"
-            else -> name
-        }
-    }
-    private val architecture = when (val name = System.getProperty("os.arch")) {
-        "amd64", "x86_64" -> "x64"
-        "aarch64" -> "arm64"
-        else -> name
-    }
-    private val isMusl = Path("/proc/self/maps").let { maps ->
-        maps.isReadable() && maps.useLines { lines -> lines.any { "/ld-musl-" in it } }
-    }
+    val path: String = "natives/$target/$name"
 
-    val current: String = "$system-$architecture" + if (isMusl) "-musl" else ""
+    fun matches(bytes: ByteArray): Boolean = bytes.size == size &&
+        MessageDigest.isEqual(MessageDigest.getInstance("SHA-256").digest(bytes), HexFormat.of().parseHex(sha256))
+
+    fun matches(file: Path): Boolean =
+        file.isRegularFile() && file.fileSize() == size.toLong() && matches(file.readBytes())
 }

@@ -28,24 +28,24 @@ import java.util.zip.ZipInputStream
 /**
  * @agent claude-opus-5-6
  */
-internal fun interface NativeSource {
-    fun read(file: NativeFile): ByteArray?
+internal fun interface LibrarySource {
+    fun read(file: LibraryFile): ByteArray?
 }
 
 /**
  * @agent claude-opus-5-6
  */
-internal object Bundled : NativeSource {
-    override fun read(file: NativeFile): ByteArray? =
+internal object Bundled : LibrarySource {
+    override fun read(file: LibraryFile): ByteArray? =
         Bundled::class.java.getResourceAsStream("/${file.path}")?.use { it.readNBytes(file.size + 1) }
 }
 
 /**
  * @agent claude-opus-5-6
  */
-internal class Download(private val release: NativeRelease, private val listener: NativeListener) : NativeSource {
+internal class Download(private val release: LibraryRelease, private val listener: LibraryListener) : LibrarySource {
 
-    override fun read(file: NativeFile): ByteArray {
+    override fun read(file: LibraryFile): ByteArray {
         val folder = "${release.repository}/net/ccbluex/minecraft-agent-natives/${release.version}"
         val url = "$folder/minecraft-agent-natives-${release.version}-${file.target}.jar"
         try {

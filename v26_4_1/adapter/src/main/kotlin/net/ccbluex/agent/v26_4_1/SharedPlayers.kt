@@ -20,10 +20,10 @@
 package net.ccbluex.agent.v26_4_1
 
 import net.ccbluex.agent.InternalAgentApi
-import net.ccbluex.agent.natives.NativePlayer
-import net.ccbluex.agent.natives.NativePose
-import net.ccbluex.agent.natives.NativeStuck
-import net.ccbluex.agent.natives.NativeTraits
+import net.ccbluex.agent.natives.PlayerPose
+import net.ccbluex.agent.natives.PlayerState
+import net.ccbluex.agent.natives.PlayerTraits
+import net.ccbluex.agent.natives.StuckBlock
 import net.ccbluex.agent.simulation.EntityFields
 import net.minecraft.core.Holder
 import net.minecraft.resources.Identifier
@@ -49,14 +49,14 @@ private val SPRINTING = AttributeModifier(
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public fun LivingEntity.nativeTraits(): NativeTraits {
+public fun LivingEntity.playerTraits(): PlayerTraits {
     fun value(attribute: Holder<Attribute>) = getAttributeValue(attribute).toFloat()
     val speed = AttributeInstance(Attributes.MOVEMENT_SPEED) {}
     getAttribute(Attributes.MOVEMENT_SPEED)?.let(speed::replaceFrom)
     speed.removeModifier(SPRINTING.id())
     val walkingSpeed = speed.value.toFloat()
     speed.addTransientModifier(SPRINTING)
-    return NativeTraits(
+    return PlayerTraits(
         walkingSpeed = walkingSpeed,
         sprintingSpeed = speed.value.toFloat(),
         sneakingSpeed = value(Attributes.SNEAKING_SPEED),
@@ -90,18 +90,18 @@ private fun LivingEntity.amplifier(effect: Holder<MobEffect>): Int? = getEffect(
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public fun Player.toNative(): NativePlayer {
+public fun Player.toNative(): PlayerState {
     val source = this
-    return NativePlayer().apply {
+    return PlayerState().apply {
         pos = source.position().toAgent()
         deltaMovement = source.deltaMovement.toAgent()
         fallDistance = source.fallDistance
         support = source.mainSupportingBlockPos.orElse(null)?.toAgent()
         jumpDelay = EntityFields.noJumpDelay(source)
         pose = when (source.pose) {
-            Pose.CROUCHING -> NativePose.CROUCHING
-            Pose.SWIMMING -> NativePose.SWIMMING
-            else -> NativePose.STANDING
+            Pose.CROUCHING -> PlayerPose.CROUCHING
+            Pose.SWIMMING -> PlayerPose.SWIMMING
+            else -> PlayerPose.STANDING
         }
         stuck = stuckIn(EntityFields.stuckSpeedMultiplier(source).x)
         onGround = source.onGround()
@@ -120,10 +120,10 @@ public fun Player.toNative(): NativePlayer {
  *
  * @agent claude-opus-5-6
  */
-private fun stuckIn(multiplier: Double): NativeStuck = when (multiplier) {
-    0.0 -> NativeStuck.FREE
-    0.25 -> NativeStuck.COBWEB
-    0.5 -> NativeStuck.COBWEB_WEAVING
-    0.8f.toDouble() -> NativeStuck.SWEET_BERRY_BUSH
-    else -> NativeStuck.POWDER_SNOW
+private fun stuckIn(multiplier: Double): StuckBlock = when (multiplier) {
+    0.0 -> StuckBlock.FREE
+    0.25 -> StuckBlock.COBWEB
+    0.5 -> StuckBlock.COBWEB_WEAVING
+    0.8f.toDouble() -> StuckBlock.SWEET_BERRY_BUSH
+    else -> StuckBlock.POWDER_SNOW
 }

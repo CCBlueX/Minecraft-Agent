@@ -21,13 +21,13 @@ package net.ccbluex.agent.v26_4_1
 
 import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.math.Direction
-import net.ccbluex.agent.natives.NativeBlock
-import net.ccbluex.agent.natives.NativeFlag
-import net.ccbluex.agent.natives.NativeKind
-import net.ccbluex.agent.natives.NativeMechanics
-import net.ccbluex.agent.natives.NativeRegistry
-import net.ccbluex.agent.natives.NativeShape
-import net.ccbluex.agent.natives.NativeState
+import net.ccbluex.agent.natives.BlockEntry
+import net.ccbluex.agent.natives.BlockFlag
+import net.ccbluex.agent.natives.BlockRegistry
+import net.ccbluex.agent.natives.BlockShape
+import net.ccbluex.agent.natives.BlockStateEntry
+import net.ccbluex.agent.natives.MovementKind
+import net.ccbluex.agent.natives.MovementRules
 import net.ccbluex.agent.world.block.Fluid
 import net.ccbluex.agent.world.block.FluidState
 import net.minecraft.core.Direction.Axis
@@ -59,15 +59,15 @@ import net.minecraft.world.phys.shapes.VoxelShape as McVoxelShape
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public fun nativeRegistry(): NativeRegistry {
+public fun blockRegistry(): BlockRegistry {
     val blocks = BuiltInRegistries.BLOCK.toList()
     val indices = IdentityHashMap<Block, Int>()
     blocks.forEachIndexed { index, block -> indices[block] = index }
-    val shapes = IdentityHashMap<McVoxelShape, NativeShape>()
+    val shapes = IdentityHashMap<McVoxelShape, BlockShape>()
     fun shape(shape: McVoxelShape) = shapes.getOrPut(shape) { shape.toNative() }
 
     val states = Block.BLOCK_STATE_REGISTRY.map { state ->
-        NativeState(
+        BlockStateEntry(
             block = indices.getValue(state.block),
             toggled = Block.getId(if (state.hasProperty(OPEN)) state.cycle(OPEN) else state),
             collisionShape = shape(state.collisionShapeAt(McBlockPos.ZERO)),
@@ -82,7 +82,7 @@ public fun nativeRegistry(): NativeRegistry {
             destroySpeed = state.getDestroySpeed(EmptyBlockGetter.INSTANCE, McBlockPos.ZERO),
         )
     }
-    return NativeRegistry(NativeMechanics.V26_4_1, blocks.map(::nativeBlock), states)
+    return BlockRegistry(MovementRules.V26_4_1, blocks.map(::blockEntry), states)
 }
 
 private val OPEN = BlockStateProperties.OPEN
@@ -90,9 +90,9 @@ private val OPEN = BlockStateProperties.OPEN
 /**
  * @agent claude-opus-5-6
  */
-private fun nativeBlock(block: Block) = NativeBlock(
+private fun blockEntry(block: Block) = BlockEntry(
     kinds = block.toAgent().kinds,
-    nativeKinds = nativeKinds(block),
+    movementKinds = movementKinds(block),
     friction = block.friction,
     speedFactor = block.speedFactor,
     jumpFactor = block.jumpFactor,
@@ -103,38 +103,38 @@ private fun nativeBlock(block: Block) = NativeBlock(
 /**
  * @agent claude-opus-5-6
  */
-private fun nativeKinds(block: Block): Set<NativeKind> = buildSet {
+private fun movementKinds(block: Block): Set<MovementKind> = buildSet {
     when (block) {
-        Blocks.WATER -> add(NativeKind.WATER)
-        Blocks.HONEY_BLOCK -> add(NativeKind.HONEY)
-        Blocks.POWDER_SNOW -> add(NativeKind.POWDER_SNOW)
-        Blocks.BUBBLE_COLUMN -> add(NativeKind.BUBBLE_COLUMN)
-        is IceBlock -> add(NativeKind.ICE)
-        is WebBlock -> add(NativeKind.COBWEB)
-        is ScaffoldingBlock -> add(NativeKind.SCAFFOLDING)
-        is SoulSandBlock -> add(NativeKind.SOUL_SAND)
+        Blocks.WATER -> add(MovementKind.WATER)
+        Blocks.HONEY_BLOCK -> add(MovementKind.HONEY)
+        Blocks.POWDER_SNOW -> add(MovementKind.POWDER_SNOW)
+        Blocks.BUBBLE_COLUMN -> add(MovementKind.BUBBLE_COLUMN)
+        is IceBlock -> add(MovementKind.ICE)
+        is WebBlock -> add(MovementKind.COBWEB)
+        is ScaffoldingBlock -> add(MovementKind.SCAFFOLDING)
+        is SoulSandBlock -> add(MovementKind.SOUL_SAND)
     }
     val holder = block.builtInRegistryHolder()
-    if (holder.`is`(BlockTags.CLIMBABLE)) add(NativeKind.CLIMBABLE)
-    if (holder.`is`(BlockTags.SUPPRESSES_BOUNCE)) add(NativeKind.SUPPRESSES_BOUNCE)
-    if (holder.`is`(BlockTags.BLOCKS_FLUID_FLOW)) add(NativeKind.BLOCKS_FLUID_FLOW)
-    if (holder.`is`(BlockTags.FALL_DAMAGE_RESETTING)) add(NativeKind.RESETS_FALL_DISTANCE)
+    if (holder.`is`(BlockTags.CLIMBABLE)) add(MovementKind.CLIMBABLE)
+    if (holder.`is`(BlockTags.SUPPRESSES_BOUNCE)) add(MovementKind.SUPPRESSES_BOUNCE)
+    if (holder.`is`(BlockTags.BLOCKS_FLUID_FLOW)) add(MovementKind.BLOCKS_FLUID_FLOW)
+    if (holder.`is`(BlockTags.FALL_DAMAGE_RESETTING)) add(MovementKind.RESETS_FALL_DISTANCE)
 }
 
 /**
  * @agent claude-opus-5-6
  */
-private fun flags(state: BlockState): Set<NativeFlag> = mapOf(
-    NativeFlag.AIR to state.isAir,
-    NativeFlag.REPLACEABLE to state.canBeReplaced(),
-    NativeFlag.REQUIRES_TOOL to state.requiresCorrectToolForDrops(),
-    NativeFlag.SOLID_RENDER to state.isSolidRender,
-    NativeFlag.OCCLUDES to state.canOcclude(),
-    NativeFlag.MAX_AGE to state.toAgent().isMaxAge,
-    NativeFlag.OPEN to state.has(OPEN, true),
-    NativeFlag.UPPER_HALF to state.has(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER),
-    NativeFlag.DRAGS_DOWN to state.has(BlockStateProperties.DRAG, true),
-    NativeFlag.UNSTABLE to
+private fun flags(state: BlockState): Set<BlockFlag> = mapOf(
+    BlockFlag.AIR to state.isAir,
+    BlockFlag.REPLACEABLE to state.canBeReplaced(),
+    BlockFlag.REQUIRES_TOOL to state.requiresCorrectToolForDrops(),
+    BlockFlag.SOLID_RENDER to state.isSolidRender,
+    BlockFlag.OCCLUDES to state.canOcclude(),
+    BlockFlag.MAX_AGE to state.toAgent().isMaxAge,
+    BlockFlag.OPEN to state.has(OPEN, true),
+    BlockFlag.UPPER_HALF to state.has(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER),
+    BlockFlag.DRAGS_DOWN to state.has(BlockStateProperties.DRAG, true),
+    BlockFlag.UNSTABLE to
         (state.has(BlockStateProperties.BOTTOM, true) && !state.has(BlockStateProperties.STABILITY_DISTANCE, 0)),
 ).filterValues { it }.keys
 
@@ -165,8 +165,8 @@ internal fun BlockState.collisionShapeAt(pos: McBlockPos): McVoxelShape =
 /**
  * @agent claude-opus-5-6
  */
-internal fun McVoxelShape.toNative(): NativeShape {
-    if (isEmpty) return NativeShape.EMPTY
+internal fun McVoxelShape.toNative(): BlockShape {
+    if (isEmpty) return BlockShape.EMPTY
     val boxes = toAabbs().flatMap { listOf(it.minX, it.minY, it.minZ, it.maxX, it.maxY, it.maxZ) }
-    return NativeShape(boxes.toDoubleArray(), Axis.entries.map { getCoords(it).toDoubleArray() })
+    return BlockShape(boxes.toDoubleArray(), Axis.entries.map { getCoords(it).toDoubleArray() })
 }

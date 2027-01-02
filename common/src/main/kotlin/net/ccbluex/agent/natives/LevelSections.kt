@@ -30,12 +30,12 @@ import java.lang.foreign.ValueLayout.JAVA_INT
 import java.lang.foreign.ValueLayout.JAVA_SHORT
 
 /**
- * The blocks of one level in the library. One thread writes it; a [NativeRegion] of it goes to any other.
+ * The blocks of one level in the library. One thread writes it; a [LevelRegion] of it goes to any other.
  *
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public class NativeWorld(registry: NativeRegistry, minY: Int, height: Int) : AutoCloseable {
+public class LevelSections(registry: BlockRegistry, minY: Int, height: Int) : AutoCloseable {
 
     private val arena = Arena.ofShared()
 
@@ -94,7 +94,7 @@ public class NativeWorld(registry: NativeRegistry, minY: Int, height: Int) : Aut
      * Changes one block; [shape] only for a block whose shape depends on where it is. False when its section is not
      * there.
      */
-    public fun setBlock(x: Int, y: Int, z: Int, state: Int, shape: NativeShape? = null): Boolean {
+    public fun setBlock(x: Int, y: Int, z: Int, state: Int, shape: BlockShape? = null): Boolean {
         val shapes = ShapeTable()
         shape?.let(shapes::indexOf)
         val counts = if (shape == null) MemorySegment.NULL else shapes.counts()
@@ -122,7 +122,7 @@ public class NativeWorld(registry: NativeRegistry, minY: Int, height: Int) : Aut
     /**
      * The sections from [min] to [max] as they are now.
      */
-    public fun region(min: BlockPos, max: BlockPos): NativeRegion = NativeRegion(this, min, max)
+    public fun region(min: BlockPos, max: BlockPos): LevelRegion = LevelRegion(this, min, max)
 
     override fun close() {
         arena.close()

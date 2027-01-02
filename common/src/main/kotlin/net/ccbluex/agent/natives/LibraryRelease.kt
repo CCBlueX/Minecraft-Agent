@@ -25,14 +25,14 @@ import java.util.Properties
 /**
  * @agent claude-opus-5-6
  */
-internal class NativeRelease(private val properties: Properties) {
+internal class LibraryRelease(private val properties: Properties) {
 
     val version: String = properties.getProperty("version").orEmpty()
     val repository: URI = URI(properties.getProperty("repository").orEmpty())
     val canDownload: Boolean = properties.getProperty("download").toBoolean()
 
-    fun file(target: String): NativeFile? = properties.getProperty("$target.file")?.let { name ->
-        NativeFile(
+    fun file(target: String): LibraryFile? = properties.getProperty("$target.file")?.let { name ->
+        LibraryFile(
             target,
             name,
             properties.getProperty("$target.sha256"),
@@ -41,10 +41,10 @@ internal class NativeRelease(private val properties: Properties) {
     }
 
     companion object {
-        val CURRENT: NativeRelease by lazy {
+        val CURRENT: LibraryRelease by lazy {
             val properties = Properties()
-            NativeRelease::class.java.getResourceAsStream("natives.properties")?.use(properties::load)
-            NativeRelease(properties)
+            LibraryRelease::class.java.getResourceAsStream("natives.properties")?.use(properties::load)
+            LibraryRelease(properties)
         }
     }
 }

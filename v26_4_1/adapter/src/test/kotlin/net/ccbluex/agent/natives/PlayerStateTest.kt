@@ -25,8 +25,8 @@ import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.simulation.SimulatedInput
 import net.ccbluex.agent.simulation.SimulatedPlayer
-import net.ccbluex.agent.v26_4_1.nativeRegistry
-import net.ccbluex.agent.v26_4_1.nativeTraits
+import net.ccbluex.agent.v26_4_1.blockRegistry
+import net.ccbluex.agent.v26_4_1.playerTraits
 import net.ccbluex.agent.v26_4_1.putChunk
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.v26_4_1.toNative
@@ -54,7 +54,7 @@ import kotlin.test.assertEquals
  *
  * @agent claude-opus-5-6
  */
-class NativePlayerTest {
+class PlayerStateTest {
 
     companion object {
         private const val RUNS = 60
@@ -64,7 +64,7 @@ class NativePlayerTest {
             MinecraftBootstrap.ensureInitialized()
         }
 
-        private val registry by lazy { nativeRegistry() }
+        private val registry by lazy { blockRegistry() }
         private val EFFECTS: List<Pair<Holder<MobEffect>, Int>?> = listOf(
             null, null, null,
             MobEffects.SPEED to 1, MobEffects.SPEED to 4, MobEffects.SLOWNESS to 1, MobEffects.JUMP_BOOST to 1,
@@ -105,11 +105,11 @@ class NativePlayerTest {
             world.region(BlockPos(-16, 0, -16), BlockPos(15, 255, 15)).use { region ->
                 val native = source.toNative()
                 val game = SimulatedPlayer.fromPlayer(source, SimulatedInput(Input.EMPTY), continuesTick = false)
-                var input = NativeInput(Input.EMPTY, 0f)
+                var input = PlayerInput(Input.EMPTY, 0f)
                 repeat(TICKS) { tick ->
                     if (random.nextInt(5) == 0) input = randomInput(random)
                     val before = describe(game)
-                    val traits = game.nativeTraits().copy(sprintWindow = 0)
+                    val traits = game.playerTraits().copy(sprintWindow = 0)
                     game.input = SimulatedInput(
                         input.keys,
                         forceStayOnGroundSurface = input.ledgeStop == LedgeStop.ALWAYS,
@@ -128,9 +128,9 @@ class NativePlayerTest {
         }
     }
 
-    private fun randomInput(random: Random): NativeInput {
+    private fun randomInput(random: Random): PlayerInput {
         val isForward = random.nextInt(4) != 0
-        return NativeInput(
+        return PlayerInput(
             Input(
                 forward = isForward,
                 backward = !isForward && random.nextBoolean(),
@@ -150,13 +150,13 @@ class NativePlayerTest {
         player.position().toAgent(), player.deltaMovement.toAgent(), player.onGround(), player.horizontalCollision,
         player.minorHorizontalCollision, player.isSprinting, player.isSwimming, player.fallDistance,
         when (player.pose) {
-            Pose.CROUCHING -> NativePose.CROUCHING
-            Pose.SWIMMING -> NativePose.SWIMMING
-            else -> NativePose.STANDING
+            Pose.CROUCHING -> PlayerPose.CROUCHING
+            Pose.SWIMMING -> PlayerPose.SWIMMING
+            else -> PlayerPose.STANDING
         },
     )
 
-    private fun describe(player: NativePlayer) = listOf(
+    private fun describe(player: PlayerState) = listOf(
         player.pos, player.deltaMovement, player.onGround, player.horizontalCollision,
         player.minorHorizontalCollision, player.isSprinting, player.isSwimming, player.fallDistance, player.pose,
     )

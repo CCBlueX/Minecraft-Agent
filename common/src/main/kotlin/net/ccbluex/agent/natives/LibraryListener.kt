@@ -24,7 +24,7 @@ import java.nio.file.Path
 /**
  * @agent claude-opus-5-6
  */
-public interface NativeListener {
+public interface LibraryListener {
 
     public fun downloading(bytes: Long, size: Long) {}
 
@@ -34,6 +34,6 @@ public interface NativeListener {
 
     public companion object {
         @JvmField
-        public val NONE: NativeListener = object : NativeListener {}
+        public val NONE: LibraryListener = object : LibraryListener {}
     }
 }

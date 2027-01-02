@@ -29,14 +29,14 @@ import java.lang.foreign.MemorySegment
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public class NativeShape(internal val boxes: DoubleArray, internal val coords: List<DoubleArray> = NO_GRID) {
+public class BlockShape(internal val boxes: DoubleArray, internal val coords: List<DoubleArray> = NO_GRID) {
 
     init {
         require(boxes.size % BOX == 0) { "A shape needs six numbers per box" }
         require(coords.size == NO_GRID.size) { "A shape needs coordinates along three axes" }
     }
 
-    override fun equals(other: Any?): Boolean = other is NativeShape && boxes.contentEquals(other.boxes) &&
+    override fun equals(other: Any?): Boolean = other is BlockShape && boxes.contentEquals(other.boxes) &&
         coords.indices.all { coords[it].contentEquals(other.coords[it]) }
 
     override fun hashCode(): Int = coords.fold(boxes.contentHashCode()) { hash, axis ->
@@ -49,7 +49,7 @@ public class NativeShape(internal val boxes: DoubleArray, internal val coords: L
         private val NO_GRID = List(3) { DoubleArray(0) }
 
         @JvmField
-        public val EMPTY: NativeShape = NativeShape(DoubleArray(0))
+        public val EMPTY: BlockShape = BlockShape(DoubleArray(0))
     }
 }
 
@@ -59,7 +59,7 @@ public class NativeShape(internal val boxes: DoubleArray, internal val coords: L
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public class PlacedShape(internal val cell: Int, internal val shape: NativeShape)
+public class PlacedShape(internal val cell: Int, internal val shape: BlockShape)
 
 /**
  * Shapes by index, each one once, as the library reads them.
@@ -67,16 +67,16 @@ public class PlacedShape(internal val cell: Int, internal val shape: NativeShape
  * @agent claude-opus-5-6
  */
 internal class ShapeTable {
-    private val indices = LinkedHashMap<NativeShape, Int>()
+    private val indices = LinkedHashMap<BlockShape, Int>()
 
     val size: Int get() = indices.size
 
-    fun indexOf(shape: NativeShape): Int = indices.getOrPut(shape) { indices.size }
+    fun indexOf(shape: BlockShape): Int = indices.getOrPut(shape) { indices.size }
 
     fun counts(): MemorySegment {
         val counts = ShortArray(size * COUNTS)
         indices.keys.forEachIndexed { index, shape ->
-            counts[index * COUNTS] = (shape.boxes.size / NativeShape.BOX).toShort()
+            counts[index * COUNTS] = (shape.boxes.size / BlockShape.BOX).toShort()
             shape.coords.forEachIndexed { axis, coords -> counts[index * COUNTS + 1 + axis] = coords.size.toShort() }
         }
         return MemorySegment.ofArray(counts)

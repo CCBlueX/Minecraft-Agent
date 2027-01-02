@@ -36,7 +36,7 @@ import kotlin.reflect.KProperty
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public enum class NativePose { STANDING, CROUCHING, SWIMMING }
+public enum class PlayerPose { STANDING, CROUCHING, SWIMMING }
 
 /**
  * What a simulated player is stuck in until its next move, in the library's order.
@@ -44,7 +44,7 @@ public enum class NativePose { STANDING, CROUCHING, SWIMMING }
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public enum class NativeStuck { FREE, COBWEB, COBWEB_WEAVING, SWEET_BERRY_BUSH, POWDER_SNOW }
+public enum class StuckBlock { FREE, COBWEB, COBWEB_WEAVING, SWEET_BERRY_BUSH, POWDER_SNOW }
 
 /**
  * Everything one tick of a simulated player hands to the next.
@@ -52,7 +52,7 @@ public enum class NativeStuck { FREE, COBWEB, COBWEB_WEAVING, SWEET_BERRY_BUSH, 
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public class NativePlayer internal constructor(internal val segment: MemorySegment) {
+public class PlayerState internal constructor(internal val segment: MemorySegment) {
 
     public constructor() : this(Arena.ofAuto().allocate(SIZE, ALIGNMENT))
 
@@ -77,12 +77,12 @@ public class NativePlayer internal constructor(internal val segment: MemorySegme
 
     public var jumpDelay: Int by NumberAt(77)
 
-    public var pose: NativePose
-        get() = NativePose.entries[segment.get(JAVA_BYTE, 79).toInt()]
+    public var pose: PlayerPose
+        get() = PlayerPose.entries[segment.get(JAVA_BYTE, 79).toInt()]
         set(value) = segment.set(JAVA_BYTE, 79, value.ordinal.toByte())
 
-    public var stuck: NativeStuck
-        get() = NativeStuck.entries[segment.get(JAVA_BYTE, 80).toInt()]
+    public var stuck: StuckBlock
+        get() = StuckBlock.entries[segment.get(JAVA_BYTE, 80).toInt()]
         set(value) = segment.set(JAVA_BYTE, 80, value.ordinal.toByte())
 
     public var onGround: Boolean by FlagAt(81)
@@ -98,34 +98,34 @@ public class NativePlayer internal constructor(internal val segment: MemorySegme
 
     private fun part(offset: Long): Int = segment.get(JAVA_INT, offset)
 
-    private class VectorAt(private val offset: Long) : ReadWriteProperty<NativePlayer, Vec3> {
-        override fun getValue(thisRef: NativePlayer, property: KProperty<*>): Vec3 = Vec3(
+    private class VectorAt(private val offset: Long) : ReadWriteProperty<PlayerState, Vec3> {
+        override fun getValue(thisRef: PlayerState, property: KProperty<*>): Vec3 = Vec3(
             thisRef.segment.get(JAVA_DOUBLE, offset),
             thisRef.segment.get(JAVA_DOUBLE, offset + 8),
             thisRef.segment.get(JAVA_DOUBLE, offset + 16),
         )
 
-        override fun setValue(thisRef: NativePlayer, property: KProperty<*>, value: Vec3) {
+        override fun setValue(thisRef: PlayerState, property: KProperty<*>, value: Vec3) {
             thisRef.segment.set(JAVA_DOUBLE, offset, value.x)
             thisRef.segment.set(JAVA_DOUBLE, offset + 8, value.y)
             thisRef.segment.set(JAVA_DOUBLE, offset + 16, value.z)
         }
     }
 
-    private class NumberAt(private val offset: Long) : ReadWriteProperty<NativePlayer, Int> {
-        override fun getValue(thisRef: NativePlayer, property: KProperty<*>): Int =
+    private class NumberAt(private val offset: Long) : ReadWriteProperty<PlayerState, Int> {
+        override fun getValue(thisRef: PlayerState, property: KProperty<*>): Int =
             thisRef.segment.get(JAVA_BYTE, offset).toInt()
 
-        override fun setValue(thisRef: NativePlayer, property: KProperty<*>, value: Int) {
+        override fun setValue(thisRef: PlayerState, property: KProperty<*>, value: Int) {
             thisRef.segment.set(JAVA_BYTE, offset, value.toByte())
         }
     }
 
-    private class FlagAt(private val offset: Long) : ReadWriteProperty<NativePlayer, Boolean> {
-        override fun getValue(thisRef: NativePlayer, property: KProperty<*>): Boolean =
+    private class FlagAt(private val offset: Long) : ReadWriteProperty<PlayerState, Boolean> {
+        override fun getValue(thisRef: PlayerState, property: KProperty<*>): Boolean =
             thisRef.segment.get(JAVA_BYTE, offset).toInt() != 0
 
-        override fun setValue(thisRef: NativePlayer, property: KProperty<*>, value: Boolean) {
+        override fun setValue(thisRef: PlayerState, property: KProperty<*>, value: Boolean) {
             thisRef.segment.set(JAVA_BYTE, offset, if (value) 1 else 0)
         }
     }

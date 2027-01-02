@@ -56,14 +56,14 @@ import kotlin.test.assertTrue
 /**
  * @agent claude-opus-5-6
  */
-class NativeCacheTest {
+class LibraryCacheTest {
 
     @TempDir
     private lateinit var directory: Path
 
     private val server = HttpServer.create(InetSocketAddress("localhost", 0), 0)
     private val library = Random(1).nextBytes(400_000)
-    private val file = NativeFile("linux-x64", "library.so", sha256(library), library.size)
+    private val file = LibraryFile("linux-x64", "library.so", sha256(library), library.size)
     private val cached get() = directory.resolve(file.sha256.take(16)).resolve(file.name)
     private val progress = mutableListOf<Pair<Long, Long>>()
 
@@ -76,18 +76,18 @@ class NativeCacheTest {
     fun `downloads once and reads the cache after`() {
         val jar = jar(file.path, library)
         val download = serve { it.answer(jar, jar.size) }
-        assertEquals(cached, NativeCache(directory).find(file, listOf(download)))
+        assertEquals(cached, LibraryCache(directory).find(file, listOf(download)))
         assertContentEquals(library, cached.readBytes())
         assertEquals(jar.size.toLong(), progress.last().second)
         assertTrue(progress.zipWithNext().all { (before, after) -> before.first < after.first })
-        assertEquals(cached, NativeCache(directory).find(file, listOf(NativeSource { error("read twice") })))
+        assertEquals(cached, LibraryCache(directory).find(file, listOf(LibrarySource { error("read twice") })))
     }
 
     @Test
     fun `keeps nothing of a wrong library`() {
         val wrong = jar(file.path, library.copyOf().also { it[5]++ })
         val failure = assertFailsWith<IOException> {
-            NativeCache(directory).find(file, listOf(serve { it.answer(wrong, wrong.size) }))
+            LibraryCache(directory).find(file, listOf(serve { it.answer(wrong, wrong.size) }))
         }
         assertContains(failure.message.orEmpty(), "wrong SHA-256")
         assertEquals(emptyList(), directory.listDirectoryEntries())
@@ -97,7 +97,7 @@ class NativeCacheTest {
     fun `keeps nothing of a broken connection`() {
         val jar = jar(file.path, library)
         val failure = assertFailsWith<IOException> {
-            NativeCache(directory).find(file, listOf(serve { it.answer(jar.copyOf(jar.size / 2), jar.size) }))
+            LibraryCache(directory).find(file, listOf(serve { it.answer(jar.copyOf(jar.size / 2), jar.size) }))
         }
         assertContains(failure.message.orEmpty(), "Cannot download http://localhost")
         assertEquals(emptyList(), directory.listDirectoryEntries())
@@ -106,9 +106,9 @@ class NativeCacheTest {
     @Test
     fun `names the address nobody serves`() {
         val missing = serve { it.sendResponseHeaders(404, -1) }
-        assertFailsWith<IOException> { NativeCache(directory).find(file, listOf(missing)) }
+        assertFailsWith<IOException> { LibraryCache(directory).find(file, listOf(missing)) }
         server.stop(0)
-        val failure = assertFailsWith<IOException> { NativeCache(directory).find(file, listOf(missing)) }
+        val failure = assertFailsWith<IOException> { LibraryCache(directory).find(file, listOf(missing)) }
         assertContains(failure.message.orEmpty(), "minecraft-agent-natives-1.3.0-linux-x64.jar")
     }
 
@@ -116,27 +116,29 @@ class NativeCacheTest {
     fun `replaces a damaged file`() {
         cached.parent.createDirectories()
         cached.writeBytes(library.copyOf().also { it[0]++ })
-        assertEquals(cached, NativeCache(directory).find(file, listOf(NativeSource { library })))
+        assertEquals(cached, LibraryCache(directory).find(file, listOf(LibrarySource { library })))
         assertContentEquals(library, cached.readBytes())
     }
 
     @Test
     fun `finds nothing without a source`() {
-        assertNull(NativeCache(directory).find(file, listOf(NativeSource { null })))
+        assertNull(LibraryCache(directory).find(file, listOf(LibrarySource { null })))
     }
 
     @Test
     fun `names the folder it cannot write`() {
         val blocked = directory.resolve("blocked")
         blocked.writeText("")
-        val failure = assertFailsWith<IOException> { NativeCache(blocked).find(file, listOf(NativeSource { library })) }
+        val failure = assertFailsWith<IOException> {
+            LibraryCache(blocked).find(file, listOf(LibrarySource { library }))
+        }
         assertContains(failure.message.orEmpty(), blocked.toString())
     }
 
     @Test
     fun `is written by many at once`() {
         Executors.newFixedThreadPool(16).use { pool ->
-            val finds = List(64) { Callable { NativeCache(directory).find(file, listOf(NativeSource { library })) } }
+            val finds = List(64) { Callable { LibraryCache(directory).find(file, listOf(LibrarySource { library })) } }
             pool.invokeAll(finds).forEach { assertEquals(cached, it.get()) }
         }
         assertEquals(listOf(cached), cached.parent.listDirectoryEntries())
@@ -151,12 +153,12 @@ class NativeCacheTest {
             folder.resolve("file").writeText("")
             folder.setLastModifiedTime(FileTime.from(Instant.now().minusSeconds(40 * 86_400)))
         }
-        NativeCache(directory).removeOld(cached)
+        LibraryCache(directory).removeOld(cached)
         assertFalse(old.exists())
         assertTrue(foreign.exists() && recent.exists())
     }
 
-    private fun serve(answer: (HttpExchange) -> Unit): NativeSource {
+    private fun serve(answer: (HttpExchange) -> Unit): LibrarySource {
         server.createContext("/net/ccbluex/minecraft-agent-natives/1.3.0/minecraft-agent-natives-1.3.0-linux-x64.jar") {
             it.use(answer)
         }
@@ -164,7 +166,7 @@ class NativeCacheTest {
         val properties = Properties()
         properties["version"] = "1.3.0"
         properties["repository"] = "http://localhost:${server.address.port}"
-        return Download(NativeRelease(properties), object : NativeListener {
+        return Download(LibraryRelease(properties), object : LibraryListener {
             override fun downloading(bytes: Long, size: Long) {
                 progress += bytes to size
             }

@@ -20,8 +20,8 @@
 package net.ccbluex.agent.v1_8_8.spigot
 
 import net.ccbluex.agent.InternalAgentApi
-import net.ccbluex.agent.natives.NativeRegistry
-import net.ccbluex.agent.natives.NativeWorld
+import net.ccbluex.agent.natives.BlockRegistry
+import net.ccbluex.agent.natives.LevelSections
 import net.ccbluex.agent.natives.PlacedShape
 import net.minecraft.server.v1_8_R3.BlockPosition
 import net.minecraft.server.v1_8_R3.Chunk
@@ -33,8 +33,8 @@ import net.minecraft.server.v1_8_R3.World
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public fun World.toNative(registry: NativeRegistry): NativeWorld =
-    NativeWorld(registry, minY = 0, height = LevelView.WORLD_HEIGHT).also {
+public fun World.toNative(registry: BlockRegistry): LevelSections =
+    LevelSections(registry, minY = 0, height = LevelView.WORLD_HEIGHT).also {
         it.setBorder(worldBorder.b(), worldBorder.c(), worldBorder.d(), worldBorder.e())
     }
 
@@ -44,7 +44,7 @@ public fun World.toNative(registry: NativeRegistry): NativeWorld =
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public fun NativeWorld.putChunk(chunk: Chunk) {
+public fun LevelSections.putChunk(chunk: Chunk) {
     chunk.sections.forEachIndexed { y, section ->
         if (section == null || section.a()) {
             putAir(chunk.locX, y, chunk.locZ)
@@ -61,7 +61,7 @@ public fun NativeWorld.putChunk(chunk: Chunk) {
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public fun NativeWorld.setBlock(world: World, pos: BlockPosition): Boolean {
+public fun LevelSections.setBlock(world: World, pos: BlockPosition): Boolean {
     val state = GameTypes.state(world.getType(pos))
     val shape = if (state.fixedShape == null) state.shapeAt(world, pos.x, pos.y, pos.z).toNative() else null
     return setBlock(pos.x, pos.y, pos.z, state.stateId, shape)

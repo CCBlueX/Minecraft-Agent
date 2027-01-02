@@ -38,9 +38,9 @@ import kotlin.io.path.writeBytes
 /**
  * @agent claude-opus-5-6
  */
-internal class NativeCache(private val directory: Path) {
+internal class LibraryCache(private val directory: Path) {
 
-    fun find(file: NativeFile, sources: List<NativeSource>): Path? {
+    fun find(file: LibraryFile, sources: List<LibrarySource>): Path? {
         val cached = directory.resolve(file.sha256.take(16)).resolve(file.name)
         if (file.matches(cached)) return cached
         val bytes = sources.firstNotNullOfOrNull { it.read(file) } ?: return null
@@ -57,7 +57,7 @@ internal class NativeCache(private val directory: Path) {
         return cached
     }
 
-    private fun write(bytes: ByteArray, file: NativeFile, cached: Path) {
+    private fun write(bytes: ByteArray, file: LibraryFile, cached: Path) {
         cached.parent.createDirectories()
         val temporary = createTempFile(cached.parent, file.name, ".tmp")
         try {

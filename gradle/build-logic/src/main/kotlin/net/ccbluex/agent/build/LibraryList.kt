@@ -36,7 +36,7 @@ import java.util.HexFormat
 /**
  * @agent claude-opus-5-6
  */
-abstract class NativeList : DefaultTask() {
+abstract class LibraryList : DefaultTask() {
 
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -68,7 +68,9 @@ abstract class NativeList : DefaultTask() {
                 "$target.size=${library.length()}",
             )
         }
-        val header = listOf("version=${release.get()}", "repository=${repository.get()}", "download=${canDownload.get()}")
+        val header = listOf(
+            "version=${release.get()}", "repository=${repository.get()}", "download=${canDownload.get()}",
+        )
         list.get().asFile.writeText((header + lines).joinToString("\n", postfix = "\n"))
     }
 }
