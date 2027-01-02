@@ -244,7 +244,7 @@ internal class Spots(
     }
 
     private fun hasIceHeadhitter(x: Int, y: Int, z: Int, top: Double, room: Double): Boolean {
-        if (room < HEADHITTER_ROOM) return true
+        if (room < Spot.HEADHITTER_ROOM) return true
         val belowY = Mth.floor(top - DELTA_AFFECTED_BY_BLOCKS_BELOW_0_5)
         for (dx in -1..1) {
             for (dz in -1..1) {
@@ -254,7 +254,7 @@ internal class Spots(
                 if (terrain.state(nx, belowY, nz).block.friction > PlayerMotion.PLAIN_FRICTION &&
                     terrain.isPassable(nx, y, nz) &&
                     terrain.isPassable(nx, y + 1, nz) &&
-                    clearance.room(nx, y, nz, top + PlayerMotion.HEIGHT) < HEADHITTER_ROOM
+                    clearance.room(nx, y, nz, top + PlayerMotion.HEIGHT) < Spot.HEADHITTER_ROOM
                 ) {
                     return true
                 }
@@ -278,7 +278,6 @@ internal class Spots(
     }
 
     private companion object {
-        const val HEADHITTER_ROOM = 0.55
         const val OVERHANG_SHIFT = 0.25
         const val TOLERANCE = 1.0E-4
         val CARDINAL_DX = intArrayOf(1, -1, 0, 0)

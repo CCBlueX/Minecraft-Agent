@@ -63,4 +63,11 @@ internal class Spot(
         isDone = false
         targets = null
     }
+
+    companion object {
+        /**
+         * The room above the head below which a jump soon hits the ceiling and lands again.
+         */
+        const val HEADHITTER_ROOM = 0.55
+    }
 }

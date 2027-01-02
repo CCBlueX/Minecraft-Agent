@@ -340,7 +340,7 @@ internal class Field(
         val offsets = Clearance.OFFSETS
         for (i in offsets.indices) {
             val offset = offsets[i]
-            if (offset.distance < SHORTEST_HOP && !(rise == 0 && (from.canIceBoost || from.room < 0.55))) continue
+            if (offset.distance < SHORTEST_HOP && !(rise == 0 && (from.canIceBoost || from.room < Spot.HEADHITTER_ROOM))) continue
             if (offset.distance > reach) break
             val to = spots.known(from.x + offset.x, from.y + rise, from.z + offset.z) ?: continue
             val dropLimit = maxDropTo(to)
