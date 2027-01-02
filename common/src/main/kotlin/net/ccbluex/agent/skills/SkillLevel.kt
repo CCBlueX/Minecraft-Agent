@@ -91,6 +91,9 @@ public data class SkillLevel(
      * How a body turns at this level: [LookPurpose.AIM] at 25 times [aim] degrees a tick, [LookPurpose.STEER] four
      * times as fast, the pitch at 0.7 of the yaw's pace, and anything else at [walkDegrees]; nothing turns faster
      * than [walkDegrees].
+     *
+     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
      */
     @JvmOverloads
     public fun turning(walkDegrees: Float = WALK_TURN): Turning {

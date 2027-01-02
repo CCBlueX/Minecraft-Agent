@@ -51,6 +51,9 @@ public fun interface Turning {
         /**
          * At most [degrees] a tick on the yaw and [xRotDegrees] on the pitch, at constant speed; the yaw takes the
          * short way round and goes on from [from]'s without wrapping.
+         *
+         * @agent claude-opus-5-5
+         * @agent claude-opus-5-6
          */
         @JvmStatic
         @JvmOverloads
@@ -65,6 +68,9 @@ public fun interface Turning {
          * A turn as a hand eases into a look: [share] of what is left a tick, at least [least] degrees and at most
          * [most], the pitch at most [xRotMost]; the yaw takes the short way round. A [LookPurpose.STEER] flick is
          * not eased: it goes straight to [to], for [humanPaced] to bound.
+         *
+         * @agent claude-opus-5-5
+         * @agent claude-opus-5-6
          */
         @JvmStatic
         @JvmOverloads
@@ -85,6 +91,9 @@ public fun interface Turning {
          * [turning], never more a tick than a person turns: [CALM_TURN] degrees on each axis for walking, looking
          * and aiming, [FLICK_TURN] for a [LookPurpose.STEER] flick. Client bodies put every turn through it, since
          * anticheats see a turn no hand makes; [instant] stays as it is, as the host's own rotation system paces it.
+         *
+         * @agent claude-opus-5-5
+         * @agent claude-opus-5-6
          */
         @JvmStatic
         public fun humanPaced(turning: Turning): Turning {
