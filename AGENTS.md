@@ -91,8 +91,8 @@ Names:
    `walk.Abilities`.
 2. They follow Mojang's mappings: the game's words (`level`, `xRot`/`yRot`, `deltaMovement`, `onGround`) and its
    grammar: a class is the thing, a method a plain verb or state question (`tick()`, `isDone()`, `canUse()`), a boolean
-   starts with `is`, `has`, `can` or `should`, a field is a short noun. Never an existing Minecraft class name for
-   something else.
+   starts with `is`, `has`, `can` or `should`, a field is a short noun. What is ticked and steers a part is a `Control`,
+   never a person doing a job: `AimControl`, not `Archer`. Never an existing Minecraft class name for something else.
 3. No near-synonyms around one concept (`TeleportRoute`, `TeleportPlan`, `TeleportTrip`); when variants share a shape,
    write it once and let each supply its part.
 4. No `resolve`: name a lookup after what it returns.
