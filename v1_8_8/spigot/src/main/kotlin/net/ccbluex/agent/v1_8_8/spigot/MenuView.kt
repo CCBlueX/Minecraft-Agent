@@ -21,6 +21,7 @@ package net.ccbluex.agent.v1_8_8.spigot
 
 import com.google.common.collect.MapMaker
 import net.ccbluex.agent.world.AnvilMenu
+import net.ccbluex.agent.world.BrewingStandMenu
 import net.ccbluex.agent.world.ContainerMenu
 import net.ccbluex.agent.world.CraftingMenu
 import net.ccbluex.agent.world.EnchantmentMenu
@@ -31,10 +32,12 @@ import net.ccbluex.agent.world.Slot
 import net.ccbluex.agent.world.item.ItemStack
 import net.minecraft.server.v1_8_R3.Container
 import net.minecraft.server.v1_8_R3.ContainerAnvil
+import net.minecraft.server.v1_8_R3.ContainerBrewingStand
 import net.minecraft.server.v1_8_R3.ContainerEnchantTable
 import net.minecraft.server.v1_8_R3.ContainerFurnace
 import net.minecraft.server.v1_8_R3.ContainerMerchant
 import net.minecraft.server.v1_8_R3.ContainerWorkbench
+import net.minecraft.server.v1_8_R3.IInventory
 import net.minecraft.server.v1_8_R3.IMerchant
 import net.minecraft.server.v1_8_R3.PlayerInventory
 import net.minecraft.server.v1_8_R3.RecipesFurnace
@@ -75,6 +78,24 @@ private class FurnaceView(menu: ContainerFurnace, inventory: PlayerInventory) :
     MenuView(menu, inventory), FurnaceMenu {
     override fun canSmelt(stack: ItemStack): Boolean =
         stack is StackView && RecipesFurnace.getInstance().getResult(stack.handle) != null
+}
+
+/**
+ * 1.8 stands need no fuel; its server code brews every potion for 400 ticks.
+ *
+ * @agent claude-opus-5-6
+ */
+private class BrewingStandView(private val menu: ContainerBrewingStand, inventory: PlayerInventory) :
+    MenuView(menu, inventory), BrewingStandMenu {
+    override val fuel: Int? get() = null
+    override val brewingTicks: Int get() = (STAND_FIELD.get(menu) as IInventory).getProperty(0)
+    override val totalBrewingTicks: Int get() = 400
+
+    private companion object {
+        val STAND_FIELD: Field = ContainerBrewingStand::class.java.getDeclaredField("brewingStand").apply {
+            isAccessible = true
+        }
+    }
 }
 
 /**
@@ -142,6 +163,7 @@ internal fun Container.toAgent(inventory: PlayerInventory): ContainerMenu = menu
     when (menu) {
         is ContainerWorkbench -> CraftingView(menu, inventory)
         is ContainerFurnace -> FurnaceView(menu, inventory)
+        is ContainerBrewingStand -> BrewingStandView(menu, inventory)
         is ContainerAnvil -> AnvilView(menu, inventory)
         is ContainerMerchant -> MerchantView(menu, inventory)
         is ContainerEnchantTable -> EnchantmentView(menu, inventory)

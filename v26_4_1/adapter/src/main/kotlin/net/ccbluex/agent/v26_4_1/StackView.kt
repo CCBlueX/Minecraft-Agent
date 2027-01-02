@@ -108,6 +108,11 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
             ?.map { it.identifier().toString() }
             ?.orElse(null)
 
+    /**
+     * @agent claude-opus-5-6
+     */
+    override fun brewedWith(reagent: Item): ItemStack = brew(handle, reagent.toMinecraft()).toAgent()
+
     override fun computeAttribute(attribute: Attribute, base: Double, slot: EquipmentSlot): Double =
         handle.getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.EMPTY)
             .compute(attribute.toMinecraft(), base, slot.toMinecraft())

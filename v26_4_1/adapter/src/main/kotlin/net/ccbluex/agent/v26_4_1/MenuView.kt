@@ -21,6 +21,7 @@ package net.ccbluex.agent.v26_4_1
 
 import com.google.common.collect.MapMaker
 import net.ccbluex.agent.world.AnvilMenu
+import net.ccbluex.agent.world.BrewingStandMenu
 import net.ccbluex.agent.world.ContainerMenu
 import net.ccbluex.agent.world.CraftingMenu
 import net.ccbluex.agent.world.EnchantmentMenu
@@ -37,6 +38,7 @@ import net.minecraft.world.inventory.AbstractCraftingMenu
 import net.minecraft.world.inventory.AbstractFurnaceMenu
 import java.util.concurrent.ConcurrentMap
 import net.minecraft.world.inventory.AnvilMenu as McAnvilMenu
+import net.minecraft.world.inventory.BrewingStandMenu as McBrewingStandMenu
 import net.minecraft.world.inventory.EnchantmentMenu as McEnchantmentMenu
 import net.minecraft.world.inventory.GrindstoneMenu as McGrindstoneMenu
 import net.minecraft.world.inventory.MerchantMenu as McMerchantMenu
@@ -76,6 +78,15 @@ private val canSmelt = AbstractFurnaceMenu::class.java.getDeclaredMethod("canSme
  */
 private class FurnaceView(private val menu: AbstractFurnaceMenu) : MenuView(menu), FurnaceMenu {
     override fun canSmelt(stack: ItemStack): Boolean = canSmelt.invoke(menu, stack.toMinecraft()) as Boolean
+}
+
+/**
+ * @agent claude-opus-5-6
+ */
+private class BrewingStandView(private val menu: McBrewingStandMenu) : MenuView(menu), BrewingStandMenu {
+    override val fuel: Int get() = menu.fuel
+    override val brewingTicks: Int get() = menu.brewingTicks
+    override val totalBrewingTicks: Int get() = menu.totalBrewingTicks
 }
 
 /**
@@ -134,6 +145,7 @@ public fun AbstractContainerMenu.toAgent(): ContainerMenu = menus.computeIfAbsen
     when (menu) {
         is AbstractCraftingMenu -> CraftingView(menu)
         is AbstractFurnaceMenu -> FurnaceView(menu)
+        is McBrewingStandMenu -> BrewingStandView(menu)
         is McAnvilMenu -> AnvilView(menu)
         is McMerchantMenu -> MerchantView(menu)
         is McSmithingMenu -> SmithingView(menu)

@@ -95,4 +95,17 @@ class GameFactsTest {
         )
         assertEquals(ticks, ticks.mapValues { (id, _) -> Item.of(id).burnDuration })
     }
+
+    @Test
+    fun `potions brew as in the game`() {
+        val awkward = stack("potion").brewedWith(Item.of("nether_wart"))
+        assertEquals("minecraft:awkward", awkward.potionId)
+        val poison = awkward.brewedWith(Item.of("spider_eye"))
+        assertEquals("minecraft:poison", poison.potionId)
+        assertEquals("minecraft:long_poison", poison.brewedWith(Item.of("redstone")).potionId)
+        assertEquals(Item.of("splash_potion"), poison.brewedWith(Item.of("gunpowder")).item)
+        val fireResistance = awkward.brewedWith(Item.of("magma_cream"))
+        assertTrue(fireResistance.brewedWith(Item.of("glowstone_dust")).isEmpty)
+        assertTrue(awkward.brewedWith(Item.of("dirt")).isEmpty)
+    }
 }

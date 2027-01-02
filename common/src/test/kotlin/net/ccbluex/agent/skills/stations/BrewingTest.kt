@@ -153,6 +153,22 @@ class BrewingTest {
         assertFalse(plainFireResistance().canUse(mundane.agent, HOME), "treated mundane potion as brewable base")
     }
 
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun `brews any effect the game has a reagent for, at a stand that is fuelled`() {
+        val server = homeServer()
+        server.place(McBlocks.BREWING_STAND, BlockPos(301, 10, 300))
+        server.menus.brewingState().fuelCharges = 20
+        server.giveItem(Items.NETHER_WART, 1)
+        server.giveItem(Item.of("spider_eye"), 1)
+        server.giveItem(Item.of("redstone"), 1)
+        server.giveWaterBottles(3)
+        val brewing = Brewing(targets = listOf(MobEffect.of("poison")), preferSplash = false)
+        val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(brewing))
+        server.runFor(smp, 160)
+        assertEquals(listOf("minecraft:long_poison"), server.carried.mapNotNull { it.potionId }.distinct())
+    }
+
     private fun plainFireResistance() = Brewing(
         targets = listOf(MobEffects.FIRE_RESISTANCE),
         preferSplash = false,

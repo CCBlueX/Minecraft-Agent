@@ -149,4 +149,16 @@ class GameFactsTest {
         val ticks = mapOf("coal" to 1_600, "lava_bucket" to 20_000, "oak_planks" to 300, "oak_boat" to 0)
         assertEquals(ticks, ticks.mapValues { (id, _) -> Item.of(id).burnDuration })
     }
+
+    @Test
+    fun `potions brew as on 1_8`() {
+        val awkward = stack("potion").brewedWith(Items.NETHER_WART)
+        assertEquals("minecraft:awkward", awkward.potionId)
+        val strength = awkward.brewedWith(Items.BLAZE_POWDER)
+        assertEquals(listOf("minecraft:strength"), strength.potionEffects.orEmpty().map { it.effect.id })
+        assertEquals(1, strength.brewedWith(Item.of("glowstone_dust")).potionEffects.orEmpty().single().amplifier)
+        assertEquals(Items.SPLASH_POTION, strength.brewedWith(Items.GUNPOWDER).item)
+        assertTrue(awkward.brewedWith(Items.DIAMOND).isEmpty)
+        assertTrue(awkward.brewedWith(Item.of("redstone")).isEmpty)
+    }
 }

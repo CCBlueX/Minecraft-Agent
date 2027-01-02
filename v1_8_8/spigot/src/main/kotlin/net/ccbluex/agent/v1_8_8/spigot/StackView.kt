@@ -139,6 +139,24 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
         }
 
     /**
+     * As the brewing stand of 1.8 decides it: the potion has to splash or to get other effects.
+     *
+     * @agent claude-opus-5-6
+     */
+    override fun brewedWith(reagent: Item): ItemStack {
+        val potion = handle.item as? ItemPotion ?: return EMPTY
+        val added = (reagent.getDefaultInstance() as? StackView)?.handle ?: return EMPTY
+        if (!added.item.l(added)) return EMPTY
+        val data = PotionBrewer.a(handle.data, added.item.j(added))
+        val before = potion.e(handle.data)
+        val after = potion.e(data)
+        val isSplashed = ItemPotion.f(data) && !ItemPotion.f(handle.data)
+        val isSame = data == handle.data || handle.data > 0 && before === after ||
+            before != null && (before == after || after == null)
+        return if (isSplashed || !isSame) StackView(handle.cloneItemStack().apply { setData(data) }) else EMPTY
+    }
+
+    /**
      * @agent gemini-4-neon
      */
     override fun computeAttribute(attribute: Attribute, base: Double, slot: EquipmentSlot): Double = when (attribute) {

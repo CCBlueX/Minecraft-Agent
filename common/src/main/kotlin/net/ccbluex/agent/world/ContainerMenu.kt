@@ -69,6 +69,34 @@ public interface FurnaceMenu : ContainerMenu {
 }
 
 /**
+ * A brewing stand, with the bottles at 0, 1 and 2, the reagent at [REAGENT_SLOT] and the fuel at [FUEL_SLOT], which
+ * 1.8 does not have.
+ *
+ * @agent claude-opus-5-6
+ */
+public interface BrewingStandMenu : ContainerMenu {
+    /**
+     * How many more brews its fuel lasts; null where a stand needs none.
+     */
+    public val fuel: Int?
+
+    /**
+     * How many ticks the brew under way still takes; 0 when nothing brews.
+     */
+    public val brewingTicks: Int
+
+    /**
+     * How many ticks a brew takes.
+     */
+    public val totalBrewingTicks: Int
+
+    public companion object {
+        public const val REAGENT_SLOT: Int = 3
+        public const val FUEL_SLOT: Int = 4
+    }
+}
+
+/**
  * An anvil, with target input, sacrifice/book input and combined result at slots 0, 1 and 2.
  *
  * @agent gemini-4-neon

@@ -105,6 +105,14 @@ public abstract class ItemStack {
     public open val potionId: String? get() = null
 
     /**
+     * What a brewing stand turns this potion into with one [reagent], a potion without contents taken as water; empty
+     * when nothing, or where an adapter does not tell.
+     *
+     * @agent claude-opus-5-6
+     */
+    public open fun brewedWith(reagent: Item): ItemStack = EMPTY
+
+    /**
      * [base] with this item's modifiers of [attribute] applied, as when held or worn in [slot].
      */
     public abstract fun computeAttribute(attribute: Attribute, base: Double, slot: EquipmentSlot): Double

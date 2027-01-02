@@ -40,10 +40,9 @@ import net.ccbluex.agent.skills.stacks
 import net.ccbluex.agent.skills.standStill
 import net.ccbluex.agent.tick.tickConditional
 import net.ccbluex.agent.tick.waitTicks
-import net.ccbluex.agent.world.ContainerMenu
+import net.ccbluex.agent.world.BrewingStandMenu
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.Level
-import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.block.Fluid
@@ -66,7 +65,8 @@ import net.ccbluex.agent.world.item.isPotionOf
  */
 @ExperimentalAgentApi
 public class Brewing @JvmOverloads constructor(
-    private val targets: List<MobEffect> = REAGENTS.keys.toList(),
+    private val targets: List<MobEffect> =
+        listOf(MobEffects.FIRE_RESISTANCE, MobEffects.STRENGTH, MobEffects.SPEED),
     private val minPerTarget: Int = 1,
     private val preferSplash: Boolean = true,
     private val preferExtended: Boolean = true,
@@ -76,13 +76,16 @@ public class Brewing @JvmOverloads constructor(
 ) : Station {
     override val name: String = "Brewing"
 
-    private val block = StationBlock(setOf(Block.of("brewing_stand")), range, FUEL_SLOT) { menu ->
-        menu.takeIf { menu.slots.count { !it.isPlayerInventory } in FUEL_SLOT..FUEL_SLOT + 1 }
+    private val block = StationBlock(setOf(Block.of("brewing_stand")), range, BrewingStandMenu.FUEL_SLOT) {
+        it as? BrewingStandMenu
     }
 
-    init {
-        require(REAGENTS.keys.containsAll(targets)) { "Can only brew ${REAGENTS.keys}, not $targets" }
-    }
+    /**
+     * Whether the stand last opened had no fuel left, which only its menu tells.
+     */
+    private var isOutOfFuel = false
+
+    private val brewed = HashMap<Item, ItemStack>()
 
     override fun canUse(agent: Agent, center: BlockPos): Boolean {
         val stacks = agent.body.player.inventory.stacks
@@ -98,23 +101,28 @@ public class Brewing @JvmOverloads constructor(
         val inventory = agent.body.player.inventory
         agent.fillBottles(center, range, 3 - inventory.stacks.count { it.isBaseBottle }, abort)
         if (inventory.countItem(Items.NETHER_WART) <= 0) harvestWart(agent, center, abort)
-        agent.craftUpTo(Items.BLAZE_POWDER, powderFor(agent.body.level, target), abort)
+        agent.craftUpTo(Items.BLAZE_POWDER, powderFor(target), abort)
         return block.use(agent, center, abort) { brew(inventory, target) }
     }
 
-    private suspend fun StationMenu<ContainerMenu>.brew(inventory: Inventory, target: MobEffect): Int {
+    private suspend fun StationMenu<BrewingStandMenu>.brew(inventory: Inventory, target: MobEffect): Int {
         fun bottles() = BOTTLE_SLOTS.map(::item).filter { !it.isEmpty }
         fun isBrewed() = bottles().any { it.isPotionOf(target) }
 
-        if (menu.slots.getOrNull(FUEL_SLOT)?.isPlayerInventory == false && item(FUEL_SLOT).isEmpty) {
-            place(inventory.slotOf(ItemMatch.of(Items.BLAZE_POWDER)), FUEL_SLOT, isSingle = true)
+        isOutOfFuel = menu.fuel == 0 && item(BrewingStandMenu.FUEL_SLOT).isEmpty
+        if (inventory.countItem(Items.BLAZE_POWDER) < powderFor(target)) return 0
+        if (isOutOfFuel) {
+            val powder = inventory.slotOf(ItemMatch.of(Items.BLAZE_POWDER))
+            place(powder, BrewingStandMenu.FUEL_SLOT, isSingle = true)
+            isOutOfFuel = false
         }
         for (slot in BOTTLE_SLOTS) {
             if (item(slot).isEmpty) place(inventory.slotOf { it.isBaseBottle }, slot, isSingle = true)
         }
         if (bottles().any { it.isBaseBottle && !it.isAwkward }) addReagent(inventory, Items.NETHER_WART)
-        if (!isBrewed()) addReagent(inventory, REAGENTS.getValue(target))
-        if (isBrewed()) modifierFor(inventory, target)?.let { addReagent(inventory, it) }
+        if (!isBrewed()) reagentFor(inventory, target)?.let { addReagent(inventory, it) }
+        bottles().firstOrNull { it.isPotionOf(target) }
+            ?.let { modifierFor(inventory, it) }?.let { addReagent(inventory, it) }
         if (isBrewed() && preferSplash) addReagent(inventory, Items.GUNPOWDER)
         return BOTTLE_SLOTS.count { slot ->
             val isWanted = item(slot).isPotionOf(target)
@@ -122,33 +130,42 @@ public class Brewing @JvmOverloads constructor(
         }
     }
 
-    private suspend fun StationMenu<ContainerMenu>.addReagent(inventory: Inventory, reagent: Item) {
+    private suspend fun StationMenu<BrewingStandMenu>.addReagent(inventory: Inventory, reagent: Item) {
         val source = inventory.slotOf(ItemMatch.of(reagent))
         if (!isOpen || source < 0 || BOTTLE_SLOTS.all { item(it).isEmpty }) return
-        place(source, REAGENT_SLOT, isSingle = true)
-        if (await(460) { item(REAGENT_SLOT).isEmpty }) waitTicks(4)
+        place(source, BrewingStandMenu.REAGENT_SLOT, isSingle = true)
+        fun isDone() = item(BrewingStandMenu.REAGENT_SLOT).isEmpty
+        if (!await(20) { menu.brewingTicks > 0 || isDone() }) return
+        if (await(menu.totalBrewingTicks + 20) { isDone() }) waitTicks(4)
     }
 
-    private fun modifierFor(inventory: Inventory, target: MobEffect): Item? = when {
-        preferStrong && target != MobEffects.FIRE_RESISTANCE && inventory.countItem(GLOWSTONE_DUST) > 0 ->
-            GLOWSTONE_DUST
-        preferExtended && inventory.countItem(REDSTONE) > 0 -> REDSTONE
-        else -> null
-    }
+    private fun modifierFor(inventory: Inventory, potion: ItemStack): Item? =
+        listOfNotNull(GLOWSTONE_DUST.takeIf { preferStrong }, REDSTONE.takeIf { preferExtended })
+            .firstOrNull { inventory.countItem(it) > 0 && !potion.brewedWith(it).isEmpty }
 
     private fun nextTarget(agent: Agent): MobEffect? {
         val inventory = agent.body.player.inventory
         val powder = inventory.countCraftable(Items.BLAZE_POWDER)
         return targets.firstOrNull { target ->
-            val reagent = REAGENTS.getValue(target)
             inventory.stacks.count { it.isPotionOf(target) } < minPerTarget &&
-                powder >= powderFor(agent.body.level, target) &&
-                (reagent == Items.BLAZE_POWDER || inventory.countItem(reagent) > 0)
+                powder >= powderFor(target) && reagentFor(inventory, target) != null
         }
     }
 
-    private fun powderFor(level: Level, target: MobEffect): Int =
-        (if (level.mechanics == Mechanics.V1_8) 0 else 1) + if (REAGENTS[target] == Items.BLAZE_POWDER) 1 else 0
+    /**
+     * What it carries, or powder it can craft, that turns an awkward potion into one with the effect of [target].
+     */
+    private fun reagentFor(inventory: Inventory, target: MobEffect): Item? =
+        (inventory.stacks.map { it.item } + Items.BLAZE_POWDER).firstOrNull { item ->
+            brewed(item).isPotionOf(target) && inventory.countCraftable(item) > 0
+        }
+
+    private fun brewed(reagent: Item): ItemStack = brewed.getOrPut(reagent) {
+        Items.POTION.getDefaultInstance().brewedWith(Items.NETHER_WART).brewedWith(reagent)
+    }
+
+    private fun powderFor(target: MobEffect): Int =
+        (if (isOutOfFuel) 1 else 0) + if (brewed(Items.BLAZE_POWDER).isPotionOf(target)) 1 else 0
 
     private suspend fun harvestWart(agent: Agent, center: BlockPos, abort: BooleanSupplier): Int {
         val inventory = agent.body.player.inventory
@@ -167,19 +184,10 @@ public class Brewing @JvmOverloads constructor(
         agent.body.level.ripeWart(center, range).filter(canModify::test)
 
     private companion object {
-        private const val REAGENT_SLOT = 3
-        private const val FUEL_SLOT = 4
-
         private val BOTTLE_SLOTS = 0..2
 
         private val GLOWSTONE_DUST = Item.of("glowstone_dust")
         private val REDSTONE = Item.of("redstone")
-
-        private val REAGENTS = linkedMapOf(
-            MobEffects.FIRE_RESISTANCE to Item.of("magma_cream"),
-            MobEffects.STRENGTH to Items.BLAZE_POWDER,
-            MobEffects.SPEED to Item.of("sugar"),
-        )
     }
 }
 
@@ -225,7 +233,6 @@ private suspend fun Agent.fillBottles(center: BlockPos, range: Double, wanted: I
     val point = Vec3.atCenterOf(water)
     if (inventory.countItem(Items.GLASS_BOTTLE) <= 0 || abort.asBoolean) return
     if (body.player.position().distanceTo(point) > 2.6) goTo(point, 2.4)
-    if (body.player.position().distanceTo(point) > 4.2) return
     try {
         var filled = 0
         while (filled < wanted && fillBottle(water, abort)) filled++

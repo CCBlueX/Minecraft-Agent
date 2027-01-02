@@ -20,31 +20,33 @@
 package net.ccbluex.agent.skills.games.smp
 
 import net.ccbluex.agent.v26_4_1.toAgent
+import net.ccbluex.agent.v26_4_1.toMinecraft
+import net.ccbluex.agent.world.BrewingStandMenu
 import net.ccbluex.agent.world.ContainerMenu
 import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.Items
-import net.minecraft.core.Holder
-import net.minecraft.core.component.DataComponents
-import net.minecraft.world.item.alchemy.Potion
-import net.minecraft.world.item.alchemy.Potions
 import net.minecraft.world.item.ItemStack as McItemStack
 
 /**
- * Simulated brewing stand with the game's fuel (one blaze powder for 20 brews, none in 1.8) and reagents.
+ * Simulated brewing stand with the game's recipes and fuel: one blaze powder for 20 brews, none in 1.8.
  *
  * @agent gemini-4-neon
  * @agent claude-opus-5-6
  */
 internal class MockSmpBrewing(server: MockSmpServer) : MockStation(server, size = 5, keepsItems = true) {
 
-    private var fuelCharges = 0
+    var fuelCharges = 0
     private var progress = 0
 
     private val isLegacy: Boolean get() = server.world.mechanics == Mechanics.V1_8
     override val slotCount: Int get() = if (isLegacy) 4 else 5
 
-    override fun view(): ContainerMenu = View()
+    override fun view(): ContainerMenu = object : View(), BrewingStandMenu {
+        override val fuel: Int? get() = if (isLegacy) null else fuelCharges
+        override val brewingTicks: Int get() = if (progress == 0) 0 else BREW_TICKS - progress
+        override val totalBrewingTicks: Int get() = BREW_TICKS
+    }
 
     fun tick() {
         if (!isLegacy && fuelCharges <= 0 && items[4].item.toAgent() == Items.BLAZE_POWDER) {
@@ -62,41 +64,10 @@ internal class MockSmpBrewing(server: MockSmpServer) : MockStation(server, size 
         if (!isLegacy) fuelCharges--
     }
 
-    private fun brewed(bottle: McItemStack, reagent: Item): McItemStack? {
-        val potion = bottle.get(DataComponents.POTION_CONTENTS)?.potion()?.orElse(null) ?: return null
-        val isSplash = bottle.item.toAgent() == Items.SPLASH_POTION
-        if (reagent == Items.GUNPOWDER && !isSplash && potion != Potions.WATER && potion != Potions.AWKWARD) {
-            return MockSmpItems.potion(potion, splash = true)
-        }
-        return nextPotion(potion, reagent)?.let { MockSmpItems.potion(it, isSplash) }
-    }
-
-    private fun nextPotion(potion: Holder<Potion>, reagent: Item): Holder<Potion>? = when (potion) {
-        Potions.WATER -> if (reagent == Items.NETHER_WART) Potions.AWKWARD else null
-        Potions.AWKWARD -> when (reagent) {
-            Item.of("magma_cream") -> Potions.FIRE_RESISTANCE
-            Items.BLAZE_POWDER -> Potions.STRENGTH
-            Item.of("sugar") -> Potions.SWIFTNESS
-            else -> null
-        }
-        else -> when (reagent) {
-            Item.of("redstone") -> LONGER[potion]
-            Item.of("glowstone_dust") -> STRONGER[potion]
-            else -> null
-        }
-    }
+    private fun brewed(bottle: McItemStack, reagent: Item): McItemStack? =
+        bottle.toAgent().brewedWith(reagent).toMinecraft().takeUnless { it.isEmpty }
 
     private companion object {
         private const val BREW_TICKS = 4
-
-        private val LONGER = mapOf(
-            Potions.FIRE_RESISTANCE to Potions.LONG_FIRE_RESISTANCE,
-            Potions.STRENGTH to Potions.LONG_STRENGTH,
-            Potions.SWIFTNESS to Potions.LONG_SWIFTNESS,
-        )
-        private val STRONGER = mapOf(
-            Potions.STRENGTH to Potions.STRONG_STRENGTH,
-            Potions.SWIFTNESS to Potions.STRONG_SWIFTNESS,
-        )
     }
 }

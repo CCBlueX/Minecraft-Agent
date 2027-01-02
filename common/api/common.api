@@ -5649,6 +5649,20 @@ public final class net/ccbluex/agent/world/BlockHitResult$Companion {
 	public final fun miss (Lnet/ccbluex/agent/math/Vec3;Lnet/ccbluex/agent/math/Direction;Lnet/ccbluex/agent/math/BlockPos;)Lnet/ccbluex/agent/world/BlockHitResult;
 }
 
+public abstract interface class net/ccbluex/agent/world/BrewingStandMenu : net/ccbluex/agent/world/ContainerMenu {
+	public static final field Companion Lnet/ccbluex/agent/world/BrewingStandMenu$Companion;
+	public static final field FUEL_SLOT I
+	public static final field REAGENT_SLOT I
+	public abstract fun getBrewingTicks ()I
+	public abstract fun getFuel ()Ljava/lang/Integer;
+	public abstract fun getTotalBrewingTicks ()I
+}
+
+public final class net/ccbluex/agent/world/BrewingStandMenu$Companion {
+	public static final field FUEL_SLOT I
+	public static final field REAGENT_SLOT I
+}
+
 public final class net/ccbluex/agent/world/ClipContext {
 	public fun <init> (Lnet/ccbluex/agent/math/Vec3;Lnet/ccbluex/agent/math/Vec3;Lnet/ccbluex/agent/world/ClipContext$Block;Lnet/ccbluex/agent/world/entity/Entity;Lnet/ccbluex/agent/world/ClipContext$Fluid;)V
 	public synthetic fun <init> (Lnet/ccbluex/agent/math/Vec3;Lnet/ccbluex/agent/math/Vec3;Lnet/ccbluex/agent/world/ClipContext$Block;Lnet/ccbluex/agent/world/entity/Entity;Lnet/ccbluex/agent/world/ClipContext$Fluid;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -6751,6 +6765,7 @@ public abstract class net/ccbluex/agent/world/item/ItemStack {
 	public static final field Companion Lnet/ccbluex/agent/world/item/ItemStack$Companion;
 	public static final field EMPTY Lnet/ccbluex/agent/world/item/ItemStack;
 	public fun <init> ()V
+	public fun brewedWith (Lnet/ccbluex/agent/world/item/Item;)Lnet/ccbluex/agent/world/item/ItemStack;
 	public abstract fun canGlideUsing (Lnet/ccbluex/agent/world/entity/EquipmentSlot;)Z
 	public abstract fun computeAttribute (Lnet/ccbluex/agent/world/entity/Attribute;DLnet/ccbluex/agent/world/entity/EquipmentSlot;)D
 	public abstract fun copy ()Lnet/ccbluex/agent/world/item/ItemStack;

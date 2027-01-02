@@ -66,6 +66,8 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
 
     fun furnaceState(): MockSmpFurnace = furnace
 
+    fun brewingState(): MockSmpBrewing = brewing
+
     fun tick() {
         furnace.tick()
         brewing.tick()
