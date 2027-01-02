@@ -153,9 +153,18 @@ internal class SmokePlugin : JavaPlugin(), Listener {
     @OptIn(InternalAgentApi::class)
     private fun native(world: World, x: Int, ground: Int, z: Int, body: BotBody) {
         if (!NativeLibrary.isAvailable) return logger.info("SMOKE no native library")
-        val differences = RandomCourse(world, x, ground, z).play(body)
+        val land = RandomCourse(world, x, ground, z, RandomCourse.LAND)
+        reportDifferences("native movement", land.play(body), "on land")
+        val fluids = RandomCourse(world, x, ground, z, RandomCourse.FLUIDS)
+        val differences = fluids.play(body)
+        val ticks = with(fluids) { listOf(ticksInWater, ticksInLava, ticksClimbing) }
+        reportDifferences("native movement in fluids", differences, "ticks in water, in lava and climbing: $ticks")
+        report("native movement in fluids: was in all", ticks.all { it > MIN_COURSE_TICKS }, "$ticks")
+    }
+
+    private fun reportDifferences(check: String, differences: List<String>, where: String) {
         val first = differences.firstOrNull().orEmpty()
-        report("native movement", differences.isEmpty(), "${differences.size} runs differ $first")
+        report(check, differences.isEmpty(), "$where, ${differences.size} runs differ $first")
     }
 
     /**
@@ -381,6 +390,7 @@ internal class SmokePlugin : JavaPlugin(), Listener {
     }
 
     private companion object {
+        const val MIN_COURSE_TICKS = 1000
         const val START_DELAY = 40L
         const val WARM_UP = 20L
         const val WALK_TIMEOUT = 600

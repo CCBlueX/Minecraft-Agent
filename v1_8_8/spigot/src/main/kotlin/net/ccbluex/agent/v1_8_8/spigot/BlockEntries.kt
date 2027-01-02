@@ -71,6 +71,7 @@ public fun blockRegistry(): BlockRegistry {
 private fun blockEntry(block: McBlock, agent: Block) = BlockEntry(
     kinds = agent.kinds,
     movementKinds = buildSet {
+        if (block.material.isSolid) add(MovementKind.BLOCKS_FLUID_FLOW)
         when (block) {
             is BlockFluids -> if (block.material == Material.WATER) add(MovementKind.WATER)
             is BlockIce, is BlockPackedIce -> add(MovementKind.ICE)

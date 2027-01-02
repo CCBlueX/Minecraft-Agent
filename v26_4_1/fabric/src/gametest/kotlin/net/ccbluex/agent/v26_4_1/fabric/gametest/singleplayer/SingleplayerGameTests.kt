@@ -41,6 +41,7 @@ import net.ccbluex.agent.v26_4_1.fabric.gametest.keyTiming
 import net.ccbluex.agent.v26_4_1.fabric.gametest.litematicaBuilding
 import net.ccbluex.agent.v26_4_1.fabric.gametest.parkourAssist
 import net.ccbluex.agent.v26_4_1.fabric.gametest.parkourEdge
+import net.ccbluex.agent.v26_4_1.fabric.gametest.parkourRun
 import net.ccbluex.agent.v26_4_1.fabric.gametest.playerMotion
 import net.ccbluex.agent.v26_4_1.fabric.gametest.playerSimulation
 import net.ccbluex.agent.v26_4_1.fabric.gametest.rideNavigation
@@ -160,6 +161,11 @@ public class BlockSightGameTest : SingleplayerGameTest(blockSight)
  * @agent claude-opus-5-5
  */
 public class WalkEndingGameTest : SingleplayerGameTest(walkEnding)
+
+/**
+ * @agent claude-opus-5-6
+ */
+public class ParkourRunGameTest : SingleplayerGameTest(parkourRun)
 
 /**
  * @agent claude-opus-5-5

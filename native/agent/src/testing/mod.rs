@@ -55,7 +55,11 @@ pub const MAGMA: u16 = 51;
 
 /// @agent claude-opus-5-6
 pub fn registry(mechanics: Mechanics) -> Registry {
-    let mut blocks = vec![Block::default(), Block::default()];
+    let kind = |kind: BlockKind| Block {
+        kinds: BlockKinds::of(&[kind]),
+        ..Block::default()
+    };
+    let mut blocks = vec![Block::default(), kind(BlockKind::BlocksFluidFlow)];
     let mut states = vec![
         BlockState {
             flags: BlockFlags::of(&[BlockFlag::Air, BlockFlag::Replaceable]),
@@ -69,10 +73,6 @@ pub fn registry(mechanics: Mechanics) -> Registry {
         },
     ];
     let mut shapes = vec![VoxelShape::empty(), VoxelShape::block()];
-    let kind = |kind: BlockKind| Block {
-        kinds: BlockKinds::of(&[kind]),
-        ..Block::default()
-    };
     let boxes = |parts: &[[f64; 6]]| match parts {
         [part] => VoxelShape::create(corners(*part)),
         parts => VoxelShape::from_boxes(&parts.iter().copied().map(corners).collect::<Vec<_>>()),

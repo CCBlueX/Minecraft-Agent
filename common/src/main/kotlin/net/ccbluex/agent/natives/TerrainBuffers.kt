@@ -37,9 +37,10 @@ internal fun SharedSnapshot.toTerrain(
     arena: Arena,
     canOpenDoors: Boolean = false,
     canSprint: Boolean = false,
+    rules: BlockUseRules = registry.rules,
 ): MemorySegment = toNative().use { region ->
     create(arena, FREE) { out ->
-        NEW.invoke(region.segment, registry.rules, byte(canOpenDoors), byte(canSprint), out)
+        NEW.invoke(region.segment, rules.segment, byte(canOpenDoors), byte(canSprint), out)
     }
 }
 

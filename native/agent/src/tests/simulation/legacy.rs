@@ -19,8 +19,8 @@
 
 use super::motion;
 use crate::math::{BlockPos, DVec3};
-use crate::simulation::{Input, Player};
-use crate::testing::{AIR, SLAB, SLIME, SOUL_SAND, STONE, world};
+use crate::simulation::{Input, Motion, MotionTraits, Player};
+use crate::testing::{AIR, COBWEB, LADDER, LAVA, SLAB, SLIME, SOUL_SAND, STONE, WATER, world};
 use crate::world::Mechanics;
 
 const TRACE: &str =
@@ -128,4 +128,150 @@ fn slime_slows_every_full_step() {
     let ticks = first_step.expect("the player walks a step");
     assert!(ticks > 1);
     assert!(speed(ticks) < speed(ticks - 1) * 0.5);
+}
+
+/// @agent claude-opus-5-6
+fn play(
+    block_at: impl Fn(BlockPos) -> u16,
+    start: DVec3,
+    input: Input,
+    ticks: usize,
+    water_efficiency: f32,
+) -> Player {
+    let (min, max) = (BlockPos::new(0, 0, 0), BlockPos::new(15, 15, 15));
+    let region = world(Mechanics::V1_8, min, max, block_at).region(min, max);
+    let motion = Motion::new(
+        Mechanics::V1_8,
+        MotionTraits {
+            water_efficiency,
+            ..MotionTraits::default()
+        },
+    );
+    let mut player = Player::standing_at(start);
+    for _ in 0..ticks {
+        player.tick(&region, &motion, &input);
+    }
+    player
+}
+
+/// @agent claude-opus-5-6
+fn filled(block: u16) -> impl Fn(BlockPos) -> u16 {
+    move |pos| match pos.y {
+        0 => STONE,
+        1..=6 => block,
+        _ => AIR,
+    }
+}
+
+const MIDDLE: DVec3 = DVec3::new(8.5, 3.0, 2.5);
+
+#[test]
+fn sinks_slowly_in_fluids() {
+    let sink = |block| play(filled(block), MIDDLE, Input::default(), 20, 0.0);
+    let (water, lava) = (sink(WATER), sink(LAVA));
+    assert!((water.delta_movement.y + 0.1).abs() < 0.01);
+    assert!((lava.delta_movement.y + 0.04).abs() < 0.001);
+    assert!(water.fall_distance < 0.2 && lava.fall_distance < 0.2);
+    assert!(water.is_eye_in_water && !lava.is_eye_in_water);
+}
+
+#[test]
+fn jumping_rises_in_fluids() {
+    let jump = Input {
+        jump: true,
+        ..Input::default()
+    };
+    for block in [WATER, LAVA] {
+        assert!(play(filled(block), MIDDLE, jump, 20, 0.0).pos.y > 3.5);
+    }
+}
+
+#[test]
+fn depth_strider_speeds_up_in_water() {
+    let forward = Input {
+        forward: 1,
+        ..Input::default()
+    };
+    let far = |strider| play(filled(WATER), MIDDLE, forward, 20, strider).pos.z;
+    assert!(far(1.0) > far(1.0 / 3.0) && far(1.0 / 3.0) > far(0.0));
+}
+
+#[test]
+fn currents_carry_along() {
+    let stream = |pos: BlockPos| match pos.y {
+        0 => STONE,
+        1 => WATER + (pos.z.min(7) as u16),
+        _ => AIR,
+    };
+    let start = DVec3::new(8.5, 1.0, 1.5);
+    let player = play(stream, start, Input::default(), 20, 0.0);
+    assert!(player.pos.z > 2.0 && player.pos.x == 8.5);
+}
+
+#[test]
+fn water_falling_past_a_wall_pulls_down() {
+    let fall = |wall: u16| {
+        move |pos: BlockPos| match (pos.y, pos.x) {
+            (0, _) => STONE,
+            (_, 8) => WATER + 8,
+            (_, 9) => wall,
+            _ => AIR,
+        }
+    };
+    let sink = |wall| play(fall(wall), MIDDLE, Input::default(), 5, 0.0).pos.y;
+    assert!(sink(STONE) < sink(AIR));
+    assert_eq!(sink(COBWEB), sink(STONE));
+}
+
+/// @agent claude-opus-5-6
+fn shaft(pos: BlockPos) -> u16 {
+    match (pos.y, pos.x, pos.z) {
+        (0, _, _) | (_, _, 9..) => STONE,
+        (_, 8, 8) => LADDER,
+        _ => AIR,
+    }
+}
+
+#[test]
+fn climbs_a_ladder() {
+    let start = DVec3::new(8.5, 3.0, 8.3);
+    let climb = |input: Input| play(shaft, start, input, 20, 0.0);
+    let up = climb(Input {
+        forward: 1,
+        ..Input::default()
+    });
+    let held = climb(Input {
+        sneak: true,
+        ..Input::default()
+    });
+    let down = climb(Input::default());
+    assert!((up.delta_movement.y - 0.12 * f64::from(0.98f32)).abs() < 1.0E-9);
+    assert!(up.pos.y > 4.5);
+    assert!(held.pos.y > 2.9, "{}", held.pos.y);
+    assert_eq!(down.pos.y, 1.0);
+    assert_eq!(down.fall_distance, 0.0);
+}
+
+#[test]
+fn a_wall_it_touches_stops_only_motion_that_counts() {
+    let wall = |pos: BlockPos| {
+        if pos.y == 0 || pos.z == 9 { STONE } else { AIR }
+    };
+    let half = f64::from(0.6f32 / 2.0);
+    let (min, max) = (BlockPos::new(0, 0, 0), BlockPos::new(15, 15, 15));
+    let region = world(Mechanics::V1_8, min, max, wall).region(min, max);
+    let walk = |y_rot: f32| {
+        let mut player = Player::standing_at(DVec3::new(8.5, 1.0, 9.0 - half));
+        let input = Input {
+            y_rot,
+            forward: 1,
+            ..Input::default()
+        };
+        player.tick(&region, &motion(Mechanics::V1_8), &input);
+        player
+    };
+    assert!(walk(0.0).horizontal_collision);
+    let along = walk(90.0);
+    assert!((0.0..1.0E-15).contains(&along.delta_movement.z) && along.delta_movement.z > 0.0);
+    assert!(!along.horizontal_collision);
 }

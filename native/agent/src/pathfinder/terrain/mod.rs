@@ -22,12 +22,14 @@ mod clear;
 mod contact;
 mod derive;
 mod edges;
+mod hazards;
 mod heights;
 mod rules;
 mod shapes;
 
 pub(crate) use chunk::{Column, Page, Special, WIDTH, column_index};
 pub(crate) use edges::{Edge, Part, Spots};
+pub(crate) use rules::LOUD;
 pub use rules::{Area, BlockRule, Host, Link, Rules};
 
 use crate::math::{Aabb, BlockPos, DVec3, IVec3};

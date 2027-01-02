@@ -27,6 +27,11 @@ pub(super) struct Boxes(SmallVec<[Aabb; 32]>);
 impl Boxes {
     pub fn near(region: &Region, bounds: &Aabb) -> Self {
         let mut boxes = SmallVec::new();
+        let mut add = |part: Aabb| {
+            if part.intersects(bounds) {
+                boxes.push(part);
+            }
+        };
         let low = (bounds.min - 1.0E-7).to_array().map(floor);
         let high = (bounds.max + 1.0E-7).to_array().map(floor);
         for x in low[0]..=high[0] {
@@ -39,10 +44,11 @@ impl Boxes {
                     let pos = BlockPos::new(x, y, z);
                     let corner = pos.as_dvec3();
                     if cell & bits::FULL != 0 {
-                        boxes.push(Aabb::BLOCK.moved(corner));
+                        add(Aabb::BLOCK.moved(corner));
                     } else {
-                        let parts = region.collision_shape(pos).boxes();
-                        boxes.extend(parts.iter().map(|part| part.moved(corner)));
+                        for part in region.collision_shape(pos).boxes() {
+                            add(part.moved(corner));
+                        }
                     }
                 }
             }
@@ -50,8 +56,8 @@ impl Boxes {
         Self(boxes)
     }
 
-    pub fn is_any_in(&self, bounds: &Aabb) -> bool {
-        self.0.iter().any(|part| part.intersects(bounds))
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
     }
 
     pub fn collide(&self, axis: usize, moving: &Aabb, distance: f64) -> f64 {

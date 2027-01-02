@@ -18,7 +18,7 @@
  */
 
 use super::input::Impulses;
-use super::{MotionTraits, Pose};
+use super::{Input, MotionTraits, Pose};
 use crate::math::{Aabb, DVec3, Trig};
 use crate::world::Mechanics;
 
@@ -85,6 +85,14 @@ impl Motion {
 
     pub(super) fn impulses(&self, is_slow: bool) -> &Impulses {
         &self.impulses[usize::from(is_slow)]
+    }
+
+    pub(crate) fn push_of(&self, input: &Input) -> DVec3 {
+        let heading = input.heading(self.trig());
+        if input.jump && input.forward > 0 && input.left == 0 {
+            return DVec3::new(-f64::from(heading.sin), 0.0, f64::from(heading.cos));
+        }
+        self.impulses(false).of(input).push(1.0, heading)
     }
 
     pub fn eye_height(&self, pose: Pose) -> f32 {

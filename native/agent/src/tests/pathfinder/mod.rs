@@ -28,6 +28,7 @@ mod hazards;
 mod jumps;
 mod pace;
 mod reference;
+mod run;
 mod space;
 mod steps;
 mod terrain;

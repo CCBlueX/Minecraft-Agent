@@ -34,14 +34,15 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
   Its plugin jar bundles Kotlin and coroutines (1.8 has no `libraries`), and SLF4J relocated: servers that ship
   SLF4J 1.7 would otherwise load their own API, which never finds the bundled provider.
 - `native/` is the Rust core. `agent` knows no host: `world` (blocks; a `Region` is a copy for other threads),
-  `simulation` (the player tick), `pathfinder` (walking, flying and gliding routes), `testing` (small worlds for tests and benches).
+  `simulation` (the player tick), `pathfinder` (walking, flying and gliding routes, parkour runs in `run`), `testing`
+  (small worlds for tests and benches).
   `ffi` is its C ABI, which only converts and checks: a changed function or struct raises `ma_abi_version` and `NativeLibrary.ABI`.
   `net.ccbluex.agent.natives` in `common` wraps it, `blockRegistry()` and `toNative()` of an adapter fill it.
 - `WalkSearch` in `common` runs the walking search of `native/agent/src/pathfinder` when the library is loaded and
   the level's snapshot is a `SharedSnapshot`; `Planning.kt` falls back to Kotlin's `RouteSearch`. A change to a walking
   move belongs in both: `native/agent/testdata/walk-*.txt` holds Kotlin's results, which Rust may never exceed.
-- `SlicedSearch` is what walking and flying searches of the library share: slices of time, and Kotlin going on when the
-  library fails. `LivePassage` steers an elytra natively over copies of the blocks around the player, else in Kotlin.
+- `SlicedSearch` is what walking, flying and parkour searches of the library share: slices of time, and Kotlin going on
+  when the library fails. A parkour search (`createRunFinder`) works on threads of its own, its slices only wait for them. `LivePassage` steers an elytra natively over copies of the blocks around the player, else in Kotlin.
 - Flights and airways share `pathfinder/space` (open cells, the search) and `pathfinder/field` (steps to a goal). The
   field fills on the CPU or, with the cargo feature `gpu`, in a shader: both give the same numbers and `Fields` takes the
   faster one (`-Dnet.ccbluex.agent.fields=cpu|gpu|auto`): the CPU starts and hands over when its growth says it pays
