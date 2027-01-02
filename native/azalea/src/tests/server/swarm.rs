@@ -103,6 +103,18 @@ pub async fn join<T: Send + 'static, M>(
     limit: Duration,
     work: Arc<Work<T>>,
 ) -> Vec<T> {
+    join_every(None, server, count, plugins, limit, work).await
+}
+
+/// @agent claude-opus-5-6
+pub async fn join_every<T: Send + 'static, M>(
+    delay: Option<Duration>,
+    server: &Server,
+    count: usize,
+    plugins: impl Plugins<M>,
+    limit: Duration,
+    work: Arc<Work<T>>,
+) -> Vec<T> {
     let (done, mut results) = unbounded_channel();
     let mut swarm = SwarmBuilder::new_without_plugins()
         .add_plugins(plugins)
@@ -116,6 +128,9 @@ pub async fn join<T: Send + 'static, M>(
         };
         let account = Account::offline(&bot_name(index));
         swarm = swarm.add_account_with_state(account, Bot(Some(Arc::new(lane))));
+    }
+    if let Some(delay) = delay {
+        swarm = swarm.join_delay(delay);
     }
     let mut finished = Vec::new();
     let collect = async {
