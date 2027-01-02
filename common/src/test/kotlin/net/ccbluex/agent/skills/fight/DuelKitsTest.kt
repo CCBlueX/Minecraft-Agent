@@ -329,6 +329,19 @@ internal class DuelKitsTest {
             fight.runner.active?.kind,
             "Expected MaceSmash to skip launch on sword-lethal target",
         )
+
+        rival.health = 11f
+        fun skillAgainst(hand: EquipmentSlot, held: ItemStack): Skill? {
+            rival.setItemSlot(hand, held)
+            val totemFight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, rules, Random(1))
+            totemFight.engage(rival.toAgent())
+            totemFight.tick(testAgent(body))
+            return totemFight.runner.active?.kind
+        }
+        for (hand in listOf(EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND)) {
+            assertNull(skillAgainst(hand, ItemStack(Items.TOTEM_OF_UNDYING)), "totem in $hand")
+            assertEquals(Skill.MACE_SMASH, skillAgainst(hand, ItemStack.EMPTY))
+        }
     }
 
     @Test
