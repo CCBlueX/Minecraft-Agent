@@ -1,0 +1,13 @@
+{
+  "date": "2027-01-02",
+  "change": "fix(market): offer ids from the offer",
+  "tool": "claude-code",
+  "models": [
+    {
+      "model": "claude-opus-5-6",
+      "provider": "anthropic",
+      "tokens": { "input": 93, "cachedInput": 37754661, "cacheWrite": 349362, "output": 102176 },
+      "usd": 12.39
+    }
+  ]
+}
