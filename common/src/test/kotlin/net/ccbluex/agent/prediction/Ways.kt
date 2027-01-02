@@ -29,8 +29,12 @@ internal class Way(val weight: Double, val step: Vec3, val deviation: Double = 0
 /**
  * A player who was at [origin] [age] ticks ago and went one of some [ways] from there.
  */
-internal class Ways(override val origin: Vec3, private vararg val ways: Way, override val age: Int = 0) : Mixture {
-    override val staleTicks = 0
+internal class Ways(
+    override val origin: Vec3,
+    private vararg val ways: Way,
+    override val age: Int = 0,
+    override val staleTicks: Int = 0,
+) : Mixture {
     override val modeCount = ways.size
 
     override fun weight(mode: Int) = ways[mode].weight

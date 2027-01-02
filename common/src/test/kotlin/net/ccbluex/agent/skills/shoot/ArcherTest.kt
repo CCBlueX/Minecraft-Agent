@@ -47,6 +47,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlin.math.abs
 import kotlin.test.assertNotNull
 import net.minecraft.world.phys.Vec3 as McVec3
 
@@ -509,6 +510,31 @@ class ArcherTest {
                 behindLow.archer.shouldShoot(behindLow.target, DRAWN, overdrawnTicks = 20, mixture),
                 "should shoot over low cover with $clearance",
             )
+        }
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `stale ticks of a host mixture bound the lead and mark rest`() {
+        val unseen = Range()
+        val pos = unseen.target.position()
+        val fresh = assertNotNull(unseen.aim(Clearance.ANY, Ways(pos, Way(1.0, SPRINT), staleTicks = 0)))
+        val brief = assertNotNull(unseen.aim(Clearance.ANY, Ways(pos, Way(1.0, SPRINT), staleTicks = 3)))
+        val longStale = assertNotNull(unseen.aim(Clearance.ANY, Ways(pos, Way(1.0, SPRINT), staleTicks = 40)))
+        assertEquals(brief.rotation.yRot, longStale.rotation.yRot, 1e-4f)
+        assertTrue(abs(longStale.rotation.yRot - fresh.rotation.yRot) < 2f, "$fresh vs $longStale")
+
+        for (seenTicks in listOf(0, 1)) {
+            val resting = Range(feet = TestWorld.feet(0, 1, 16))
+            resting.watch(ticks = seenTicks, step = Vec3.ZERO)
+            val restPos = resting.target.position()
+            val moving = Ways(restPos, Way(0.5, SPRINT), Way(0.5, Vec3.ZERO), age = 8, staleTicks = 1)
+            val atRest = Ways(restPos, Way(0.5, SPRINT), Way(0.5, Vec3.ZERO), age = 8, staleTicks = 5)
+            val movingYaw = abs(assertNotNull(resting.aim(Clearance.ANY, moving)).rotation.yRot)
+            val restYaw = abs(assertNotNull(resting.aim(Clearance.ANY, atRest)).rotation.yRot)
+            assertTrue(restYaw < 1.5f && movingYaw - restYaw > 3f, "seen=$seenTicks moving=$movingYaw rest=$restYaw")
         }
     }
 }

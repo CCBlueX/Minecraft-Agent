@@ -44,12 +44,7 @@ internal class Kinematics(
 ) {
     val pos: Vec3 get() = sample.pos
 
-    val age: Double
-        get() = when (staleTicks) {
-            0 -> 0.0
-            1, 2 -> 1.0
-            else -> 0.5
-        }
+    val age: Double get() = ageOf(staleTicks)
 
     private val view: Vec3 = Math.toRadians(sample.yRot.toDouble()).let { Vec3(-sin(it), 0.0, cos(it)) }
     val speed: Double = momentum.delta.horizontalDistance()
@@ -88,4 +83,15 @@ internal class Kinematics(
             (sample.onGround || isSettled) &&
             abs(momentum.delta.y) < 0.04 &&
             opponentDistance >= 4.5
+
+    companion object {
+        /**
+         * @agent gemini-4-neon
+         */
+        fun ageOf(staleTicks: Int): Double = when {
+            staleTicks <= 0 -> 0.0
+            staleTicks <= 2 -> 1.0
+            else -> 0.5
+        }
+    }
 }

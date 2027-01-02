@@ -22,6 +22,7 @@ package net.ccbluex.agent.skills.shoot
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.prediction.Kinematics
 import net.ccbluex.agent.prediction.Mixture
 import net.ccbluex.agent.prediction.Place
 import net.ccbluex.agent.prediction.PlayerPrediction
@@ -174,11 +175,12 @@ public class Archer @JvmOverloads constructor(
      */
     private fun find(target: Player, shot: Shot, clearance: Clearance, delay: Int, mixture: Mixture?): Aim? {
         val prediction = prediction(target)
-        val anchored = mixture?.let { anchored(target, it) }
+        val staleTicks = prediction?.kinematics?.staleTicks ?: mixture?.staleTicks ?: 0
+        val anchored = mixture?.let { anchored(target, it, staleTicks) }
         if (prediction == null && anchored == null) {
             return null
         }
-        val lead = prediction?.let(::lead) ?: (latencyTicks + (mixture?.staleTicks ?: 0))
+        val lead = prediction?.let(::lead) ?: (latencyTicks + Kinematics.ageOf(staleTicks))
         return AimSearch(
             target = Target(
                 pos = target.serverPosition,
@@ -196,13 +198,13 @@ public class Archer @JvmOverloads constructor(
     /**
      * @agent gemini-4-neon
      */
-    private fun anchored(target: Player, mixture: Mixture): AnchoredMixture? = AnchoredMixture(
+    private fun anchored(target: Player, mixture: Mixture, staleTicks: Int): AnchoredMixture? = AnchoredMixture(
         mixture = mixture,
         level = body.level,
         player = target,
         pos = target.serverPosition,
         ownTrust = sources[target.uuid]?.first() ?: 0.5,
-        isAtRest = (trails[target.uuid]?.staleTicks ?: 0) >= Trail.REST_TICKS,
+        isAtRest = staleTicks >= Trail.REST_TICKS,
     ).takeUnless { it.isEmpty }
 
     private fun launch(target: Player, shot: Shot, delay: Int): Launch {
