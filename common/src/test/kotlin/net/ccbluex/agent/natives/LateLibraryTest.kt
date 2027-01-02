@@ -21,14 +21,16 @@ package net.ccbluex.agent.natives
 
 import it.unimi.dsi.fastutil.longs.LongSets
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.pathfinder.flight.FlyAbilities
 import net.ccbluex.agent.pathfinder.route.Limits
 import net.ccbluex.agent.pathfinder.route.NearDestination
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.pathfinder.walk.WalkAbilities
 import net.ccbluex.agent.world.LevelBlocks
 import org.junit.jupiter.api.Assumptions.assumeTrue
-import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import java.io.File
 import java.lang.reflect.Proxy
 import java.net.URLClassLoader
@@ -45,13 +47,14 @@ import kotlin.test.assertTrue
  */
 class LateLibraryTest {
 
-    @Test
-    fun `searches natively once the library is there`(@TempDir directory: Path) {
+    @ParameterizedTest
+    @ValueSource(classes = [Searches::class, Flights::class])
+    fun `searches natively once the library is there`(type: Class<*>, @TempDir directory: Path) {
         val entries = System.getProperty("java.class.path").split(File.pathSeparator)
         val urls = entries.map { File(it).toURI().toURL() }
         URLClassLoader(urls.toTypedArray(), ClassLoader.getPlatformClassLoader()).use { fresh ->
             @Suppress("UNCHECKED_CAST")
-            val searches = fresh.loadClass(Searches::class.java.name).getConstructor().newInstance() as Predicate<Path?>
+            val searches = fresh.loadClass(type.name).getConstructor().newInstance() as Predicate<Path?>
             assertFalse(searches.test(null))
             assumeTrue(NativeLibrary.load(directory), "the native library is not built")
             assertTrue(searches.test(directory))
@@ -68,6 +71,25 @@ class LateLibraryTest {
             directory?.let { NativeLibrary.load(it) }
             val goal = NearDestination(Vec3(8.0, 0.0, 0.0), 1.0)
             return createWalkSearch(Terrain(Unread), Vec3(0.0, 0.0, 0.0), goal, abilities, Limits(64.0)) != null
+        }
+    }
+
+    /**
+     * Whether a flight does, with fields chosen before the library is there.
+     *
+     * @agent claude-opus-5-6
+     */
+    class Flights : Predicate<Path?> {
+        override fun test(directory: Path?): Boolean {
+            if (directory == null) {
+                DistanceFields.shared = DistanceFields(FieldChoice.CPU)
+            } else {
+                NativeLibrary.load(directory)
+            }
+            val goal = NearDestination(Vec3(8.0, 0.0, 0.0), 1.0)
+            val abilities = FlyAbilities.creative(0.05f, isFlying = true)
+            val flight = createFlightSearch(Terrain(Unread), Vec3(0.0, 0.0, 0.0), goal, abilities, Limits(64.0))
+            return flight != null && DistanceFields.shared.segment.address() != 0L
         }
     }
 

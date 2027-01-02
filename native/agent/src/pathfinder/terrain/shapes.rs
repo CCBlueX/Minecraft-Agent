@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::heights::Fill;
+use super::clear::cells_in;
 use super::{HEIGHT, Terrain, body_at};
 use crate::math::{Aabb, BlockPos, Direction, IVec3, floor};
 use crate::world::{Block, BlockFlag, BlockKind, VoxelShape};
@@ -48,19 +48,6 @@ impl Terrain {
     pub(crate) fn has_room(&self, pos: BlockPos) -> bool {
         let feet = pos.as_dvec3();
         self.is_clear(&body_at(feet.x + 0.5, feet.y, feet.z + 0.5, HEIGHT))
-    }
-
-    pub fn is_clear(&self, bounds: &Aabb) -> bool {
-        !cells_in(bounds).any(|pos| {
-            !self.is_passable(pos) && {
-                let at = pos.as_dvec3();
-                let is_hit = |part: &Aabb| bounds.intersects(&part.moved(at));
-                match self.fill(pos) {
-                    Fill::Shaped(shape) => shape.boxes().iter().any(is_hit),
-                    _ => is_hit(&Aabb::BLOCK),
-                }
-            }
-        })
     }
 
     pub(crate) fn add_closed(
@@ -99,14 +86,4 @@ impl Terrain {
             self.is_solid(beside) || self.is_solid(beside + IVec3::Y)
         })
     }
-}
-
-/// @agent claude-opus-5-6
-fn cells_in(bounds: &Aabb) -> impl Iterator<Item = BlockPos> + use<> {
-    let low = (bounds.min + 1.0E-7).to_array().map(floor);
-    let high = (bounds.max - 1.0E-7).to_array().map(floor);
-    (low[0]..=high[0]).flat_map(move |x| {
-        (low[2]..=high[2])
-            .flat_map(move |z| (low[1] - 1..=high[1]).map(move |y| BlockPos::new(x, y, z)))
-    })
 }

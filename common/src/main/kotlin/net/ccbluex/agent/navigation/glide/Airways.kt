@@ -19,10 +19,10 @@
 
 package net.ccbluex.agent.navigation.glide
 
+import net.ccbluex.agent.natives.createAirwaySearch
 import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.pathfinder.flight.Route
 import net.ccbluex.agent.pathfinder.glide.AirwaySearch
-import net.ccbluex.agent.pathfinder.glide.Passage
 import net.ccbluex.agent.pathfinder.route.Limits
 import net.ccbluex.agent.pathfinder.route.NearDestination
 import net.ccbluex.agent.pathfinder.route.Outcome
@@ -32,7 +32,7 @@ import net.ccbluex.agent.math.Vec3
 import java.util.concurrent.TimeUnit
 
 /**
- * Searches the routes a [Passage] follows: from where the glide is, again when it drifts off, nears the end of a
+ * Searches the routes a [LivePassage] follows: from where the glide is, again when it drifts off, nears the end of a
  * route that stops where the loaded blocks end, the goal moves, or a while has passed and more blocks are known.
  *
  * @agent claude-opus-5-5
@@ -50,7 +50,7 @@ internal class Airways(private val context: NavigationContext) {
      * @agent claude-opus-5-5
      * @agent claude-opus-5-6
      */
-    fun tick(passage: Passage, goal: Vec3, radius: Double) {
+    fun tick(passage: LivePassage, goal: Vec3, radius: Double) {
         routes.tick()
         when (val result = routes.poll()) {
             is Outcome.Found -> {
@@ -78,15 +78,16 @@ internal class Airways(private val context: NavigationContext) {
         }
 
         val start = context.body.player.position()
-        val clearance = context.options().glideClearance
+        val clearance = context.options().glideRoom
         // The search ends where the clearance lets the body come; feet on the ground are below that.
         val destination = NearDestination(goal, radius + clearance + 1.0)
         routes.request(start, destination, MAX_LENGTH, clearance) { terrain, searchGoal ->
-            AirwaySearch(terrain, start, searchGoal, clearance, LIMITS)
+            createAirwaySearch(terrain, start, searchGoal, clearance, LIMITS)
+                ?: AirwaySearch(terrain, start, searchGoal, clearance, LIMITS)
         }
     }
 
-    private fun accept(passage: Passage, route: Route) {
+    private fun accept(passage: LivePassage, route: Route) {
         passage.follow(route, reachesGoal)
         hasRoute = true
         foundAt = routes.ticks

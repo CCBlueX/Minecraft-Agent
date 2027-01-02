@@ -49,7 +49,7 @@ val cargoBuild = tasks.register<Exec>("cargoBuild") {
     inputs.property("features", features)
     inputs.property("tool", nativeTool)
     inputs.files(fileTree(".") {
-        include("**/*.rs", "**/Cargo.toml", "Cargo.lock", ".cargo/config.toml")
+        include("**/*.rs", "**/*.wgsl", "**/Cargo.toml", "Cargo.lock", ".cargo/config.toml")
         exclude("target", "build")
     }).withPathSensitivity(PathSensitivity.RELATIVE)
     outputs.file("$folder/release/${system.getSharedLibraryName("minecraft_agent_ffi")}")

@@ -8,6 +8,9 @@ repository.workspace = true
 [lib]
 crate-type = ["cdylib"]
 
+[features]
+gpu = ["minecraft-agent/gpu"]
+
 [dependencies]
 minecraft-agent = { path = "../agent" }
 thiserror = "2"

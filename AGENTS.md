@@ -34,12 +34,21 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
   Its plugin jar bundles Kotlin and coroutines (1.8 has no `libraries`), and SLF4J relocated: servers that ship
   SLF4J 1.7 would otherwise load their own API, which never finds the bundled provider.
 - `native/` is the Rust core. `agent` knows no host: `world` (blocks; a `Region` is a copy for other threads),
-  `simulation` (the player tick), `pathfinder` (walking routes), `testing` (small worlds for tests and benches).
+  `simulation` (the player tick), `pathfinder` (walking, flying and gliding routes), `testing` (small worlds for tests and benches).
   `ffi` is its C ABI, which only converts and checks: a changed function or struct raises `ma_abi_version` and `NativeLibrary.ABI`.
   `net.ccbluex.agent.natives` in `common` wraps it, `blockRegistry()` and `toNative()` of an adapter fill it.
 - `WalkSearch` in `common` runs the walking search of `native/agent/src/pathfinder` when the library is loaded and
   the level's snapshot is a `SharedSnapshot`; `Planning.kt` falls back to Kotlin's `RouteSearch`. A change to a walking
   move belongs in both: `native/agent/testdata/walk-*.txt` holds Kotlin's results, which Rust may never exceed.
+- `SlicedSearch` is what walking and flying searches of the library share: slices of time, and Kotlin going on when the
+  library fails. `LivePassage` steers an elytra natively over copies of the blocks around the player, else in Kotlin.
+- Flights and airways share `pathfinder/space` (open cells, the search) and `pathfinder/field` (steps to a goal). The
+  field fills on the CPU or, with the cargo feature `gpu`, in a shader: both give the same numbers and `Fields` takes the
+  faster one (`-Dnet.ccbluex.agent.fields=cpu|gpu|auto`): the CPU starts and hands over when its growth says it pays
+  (`testdata/floods.txt`: region, bricks, open cells, steps, ms on CPU and GPU, cells reached every 8 steps).
+  `-PnativeFeatures=gpu` builds the library with it. All `Fields` share one device that is never closed: the Vulkan
+  loader crashes when one thread opens or closes a device while another names objects, opens one or makes a swapchain.
+  `ma_gpu_stop` ends its work before the host quits.
 - Gradle builds the library for this machine only; `-Pnatives=<dir>` takes `<target>/<file>` of all eight targets as the
   `natives` jobs of `build.yml` build them, and publishing to a repository fails without all of them. A new target goes
   into `agent.natives`, both matrices of `build.yml`, `about.toml` and `LibraryTarget`.
@@ -96,6 +105,8 @@ Rust, in `native/`:
 cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test
 PROPTEST_CASES=100000 cargo test --release plain   # after a change to the tick
 cargo bench
+cargo test --all-features field   # the shader; mesa-vulkan-drivers is enough
+cargo run --release --features gpu --example fields   # times of both field backends; --software allows lavapipe
 WALK_RECORDS=<folder> ./gradlew :common:test --tests '*RouteRecordsTest*' --rerun   # testdata/walk-*.txt
 flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmargs=-Xmx2g :v26_4_1-adapter:test --tests '*natives*'
 ```

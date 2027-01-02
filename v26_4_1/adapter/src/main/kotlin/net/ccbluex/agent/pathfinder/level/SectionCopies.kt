@@ -110,7 +110,8 @@ internal class SectionCopies(private val minY: Int, private val height: Int) : A
      * Drops the columns without one of [sections] when they would be too many together.
      */
     private fun makeRoom(world: LevelSections, sections: Long2ObjectMap<*>) {
-        if (copied.size + sections.keys.count { !copied.containsKey(it) } <= MAX_SECTIONS) return
+        val missing = sections.keys.count { !copied.containsKey(it) }
+        if (missing == 0 || copied.size + missing <= MAX_SECTIONS) return
         removeColumns(world, copied.keys.mapTo(HashSet(), ::column) - sections.keys.mapTo(HashSet(), ::column))
     }
 
