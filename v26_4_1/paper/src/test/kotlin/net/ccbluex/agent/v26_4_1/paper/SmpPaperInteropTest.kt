@@ -31,9 +31,9 @@ import net.ccbluex.agent.skills.games.smp.PartyOptions
 import net.ccbluex.agent.skills.games.smp.ServerEvent
 import net.ccbluex.agent.skills.games.smp.ShulkerEntry
 import net.ccbluex.agent.skills.games.smp.ShulkerLocation
-import net.ccbluex.agent.skills.games.smp.SmpConfig
-import net.ccbluex.agent.skills.games.smp.SmpSnapshot
-import net.ccbluex.agent.skills.games.smp.StashState
+import net.ccbluex.agent.skills.games.smp.Config
+import net.ccbluex.agent.skills.games.smp.Snapshot
+import net.ccbluex.agent.skills.games.smp.Base
 import net.ccbluex.agent.skills.games.smp.StatusKind
 import net.ccbluex.agent.skills.games.smp.StatusRules
 import net.ccbluex.agent.skills.games.smp.TeleportCommands
@@ -63,7 +63,7 @@ class SmpPaperInteropTest {
 
     @Test
     fun `a snapshot with bases in two dimensions reads back the same`(@TempDir dir: File) {
-        val overworld = StashState(
+        val overworld = Base(
             home = BlockPos(300, 12, 300),
             chest = BlockPos(301, 12, 300),
             isSealed = true,
@@ -71,7 +71,7 @@ class SmpPaperInteropTest {
             sealPos = BlockPos(300, 14, 300),
             dimensionId = Level.OVERWORLD,
         )
-        val nether = StashState(
+        val nether = Base(
             home = BlockPos(40, 64, 40),
             chest = BlockPos(41, 64, 40),
             isSealed = true,
@@ -82,7 +82,7 @@ class SmpPaperInteropTest {
         val original = snapshotOf(overworld, nether)
         val failures = ArrayList<Exception>()
         val file = SnapshotFile(
-            SmpSnapshot::class.java,
+            Snapshot::class.java,
             File(dir, "paper-smp-snapshot.json"),
             BiConsumer { _, failure -> failures += failure },
         )
@@ -101,7 +101,7 @@ class SmpPaperInteropTest {
         assertNull(file.load().join())
     }
 
-    private fun snapshotOf(overworld: StashState, nether: StashState): SmpSnapshot = SmpSnapshot(
+    private fun snapshotOf(overworld: Base, nether: Base): Snapshot = Snapshot(
         bases = BasesSnapshot(
             stashes = mapOf(Level.OVERWORLD to overworld, Level.NETHER to nether),
             serverHome = overworld.home,
@@ -139,7 +139,7 @@ class SmpPaperInteropTest {
             .with(StatusKind.BALANCE, """balance:\s*(?<value>.+)""")
             .with(StatusKind.MULTIPLIER, """(?<category>\w+) multiplier:\s*(?<value>.+)""")
             .with(StatusKind.COMBAT_TAG, """combat timer:\s*(?<value>.+)""")
-        val config = SmpConfig()
+        val config = Config()
             .withCommands(
                 Commands(
                     teleport = TeleportCommands(

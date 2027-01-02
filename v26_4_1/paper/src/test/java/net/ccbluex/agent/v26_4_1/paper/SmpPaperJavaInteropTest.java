@@ -39,9 +39,9 @@ import net.ccbluex.agent.skills.games.smp.Session;
 import net.ccbluex.agent.skills.games.smp.ShulkerEntry;
 import net.ccbluex.agent.skills.games.smp.ShulkerLocation;
 import net.ccbluex.agent.skills.games.smp.Smp;
-import net.ccbluex.agent.skills.games.smp.SmpConfig;
-import net.ccbluex.agent.skills.games.smp.SmpSnapshot;
-import net.ccbluex.agent.skills.games.smp.StashState;
+import net.ccbluex.agent.skills.games.smp.Config;
+import net.ccbluex.agent.skills.games.smp.Snapshot;
+import net.ccbluex.agent.skills.games.smp.Base;
 import net.ccbluex.agent.skills.games.smp.Stat;
 import net.ccbluex.agent.skills.games.smp.StatusKind;
 import net.ccbluex.agent.skills.games.smp.StatusRules;
@@ -91,7 +91,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * @agent claude-opus-5-6
  */
 class SmpPaperJavaInteropTest {
-    private static final StashState OVERWORLD_BASE = new StashState(
+    private static final Base OVERWORLD_BASE = new Base(
         new BlockPos(120, 12, 120), new BlockPos(121, 12, 120), true, 10, new BlockPos(120, 14, 120), Level.OVERWORLD
     );
 
@@ -106,7 +106,7 @@ class SmpPaperJavaInteropTest {
                 return true;
             }
         );
-        SmpConfig config = new SmpConfig()
+        Config config = new Config()
             .withCommands(new Commands(new TeleportCommands("/rtp")))
             .withRules(new StatusRules().with(StatusKind.BALANCE, "balance:\\s*(?<value>.+)"))
             .withParty(new PartyOptions(Role.TRADER, Set.of("JavaPartner")))
@@ -163,7 +163,7 @@ class SmpPaperJavaInteropTest {
             new Brewing(), new VillagerTrading(), new Anvil(), new Smithing(6.0, true), new Enchanting(),
             new Grindstone(), new NetheriteCrafting(), stasis,
         };
-        List<String> names = new SmpConfig().withStations(stations).getTasks().stream().map(Task::getName).toList();
+        List<String> names = new Config().withStations(stations).getTasks().stream().map(Task::getName).toList();
         for (Station station : stations) {
             assertEquals(1, Collections.frequency(names, station.getName()), station.getName());
         }
@@ -172,7 +172,7 @@ class SmpPaperJavaInteropTest {
 
     @Test
     void readsASnapshotBackAndFallsBackToTheSaveBefore(@TempDir File dir) throws IOException {
-        StashState nether = new StashState(
+        Base nether = new Base(
             new BlockPos(15, 64, 15), new BlockPos(16, 64, 15), false, 4, null, Level.NETHER
         );
         List<ShulkerEntry> shulkers = List.of(new ShulkerEntry(
@@ -182,14 +182,14 @@ class SmpPaperJavaInteropTest {
             Map.of(Level.OVERWORLD, OVERWORLD_BASE, Level.NETHER, nether), OVERWORLD_BASE.getHome(), null, true
         );
         Map<FarmSource, FarmYield> yields = Map.of(FarmSource.SPAWNER, new FarmYield(1_200.0, 200L));
-        SmpSnapshot first = new SmpSnapshot(
+        Snapshot first = new Snapshot(
             bases, new AuctionBook.Snapshot(), new MarketSnapshot(), yields, shulkers, 120L
         );
-        SmpSnapshot second = new SmpSnapshot(
+        Snapshot second = new Snapshot(
             bases, first.getAuctions(), first.getMarket(), yields, first.getShulkers(), 240L
         );
 
-        SnapshotFile<SmpSnapshot> file = new SnapshotFile<>(SmpSnapshot.class, new File(dir, "java-snapshot.json"));
+        SnapshotFile<Snapshot> file = new SnapshotFile<>(Snapshot.class, new File(dir, "java-snapshot.json"));
         file.save(first);
         file.flush();
         file.save(second);
@@ -206,7 +206,7 @@ class SmpPaperJavaInteropTest {
     @Test
     void sharesALedgerThatSurvivesARestart(@TempDir File dir) {
         PartyMarketLedger ledger = new PartyMarketLedger();
-        SmpHost host = new SmpHost(dir, new SmpConfig().withLedger(ledger));
+        SmpHost host = new SmpHost(dir, new Config().withLedger(ledger));
         ledger.register("JavaTraderA");
         Listing listing = new Listing("ah-1", ItemStack.EMPTY, 250.0, ListingSource.AUCTION);
         assertTrue(ledger.claim(listing, "JavaTraderA", 10L));
@@ -215,7 +215,7 @@ class SmpPaperJavaInteropTest {
         host.close();
 
         PartyMarketLedger restored = new PartyMarketLedger(new FairValueTracker());
-        new SmpHost(dir, new SmpConfig().withLedger(restored)).close();
+        new SmpHost(dir, new Config().withLedger(restored)).close();
         assertTrue(restored.isMember("JavaTraderA"));
         assertTrue(restored.getFairValue().snapshot().isEmpty());
         double budget = new ExposureLimits(0.35, 0.75, 0.15)

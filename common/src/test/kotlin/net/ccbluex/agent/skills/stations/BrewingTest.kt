@@ -23,7 +23,7 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.skills.games.smp.HOME
 import net.ccbluex.agent.skills.games.smp.MockSmpItems
 import net.ccbluex.agent.skills.games.smp.MockSmpServer
-import net.ccbluex.agent.skills.games.smp.StashState
+import net.ccbluex.agent.skills.games.smp.Base
 import net.ccbluex.agent.skills.games.smp.carried
 import net.ccbluex.agent.skills.games.smp.done
 import net.ccbluex.agent.skills.games.smp.homeServer
@@ -67,7 +67,7 @@ class BrewingTest {
         server.giveItem(Items.GUNPOWDER, 4)
         server.giveWaterBottles(9)
 
-        val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(Brewing()))
+        val smp = smpOf(server.senses, quickOptions(), Base(HOME), stations = listOf(Brewing()))
         server.runFor(smp, 260)
 
         val strength = server.splashPotions(MobEffects.STRENGTH)
@@ -95,7 +95,7 @@ class BrewingTest {
         server.giveItem(Items.BLAZE_ROD, 1)
         server.giveItem(Item.of("magma_cream"), 1)
 
-        val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(plainFireResistance()))
+        val smp = smpOf(server.senses, quickOptions(), Base(HOME), stations = listOf(plainFireResistance()))
         server.runFor(smp, 220)
 
         assertTrue(server.items.waterBottlesFilled >= 3, "filled ${server.items.waterBottlesFilled} bottles")
@@ -115,7 +115,7 @@ class BrewingTest {
         server.giveWaterBottles(3)
         assertTrue(plainFireResistance().canUse(server.agent, HOME))
 
-        val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(plainFireResistance()))
+        val smp = smpOf(server.senses, quickOptions(), Base(HOME), stations = listOf(plainFireResistance()))
         server.runFor(smp, 160)
 
         assertTrue(server.fireResistances() >= 3, "brewed ${server.fireResistances()} potions")
@@ -138,7 +138,7 @@ class BrewingTest {
         }
         assertTrue(plainFireResistance().canUse(server.agent, HOME), "did not recognize renamed awkward potion")
 
-        val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(plainFireResistance()))
+        val smp = smpOf(server.senses, quickOptions(), Base(HOME), stations = listOf(plainFireResistance()))
         server.runFor(smp, 160)
 
         assertTrue(server.fireResistances() >= 3, "brewed ${server.fireResistances()} potions")
@@ -164,7 +164,7 @@ class BrewingTest {
         server.giveItem(Item.of("redstone"), 1)
         server.giveWaterBottles(3)
         val brewing = Brewing(targets = listOf(MobEffect.of("poison")), preferSplash = false)
-        val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(brewing))
+        val smp = smpOf(server.senses, quickOptions(), Base(HOME), stations = listOf(brewing))
         server.runFor(smp, 160)
         assertEquals(listOf("minecraft:long_poison"), server.carried.mapNotNull { it.potionId }.distinct())
     }

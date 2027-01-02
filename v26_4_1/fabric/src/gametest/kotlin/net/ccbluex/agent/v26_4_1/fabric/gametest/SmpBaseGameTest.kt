@@ -30,10 +30,10 @@ import net.ccbluex.agent.skills.games.smp.Options
 import net.ccbluex.agent.skills.games.smp.PartyOptions
 import net.ccbluex.agent.skills.games.smp.Session
 import net.ccbluex.agent.skills.games.smp.Smp
-import net.ccbluex.agent.skills.games.smp.SmpConfig
-import net.ccbluex.agent.skills.games.smp.SmpSnapshot
+import net.ccbluex.agent.skills.games.smp.Config
+import net.ccbluex.agent.skills.games.smp.Snapshot
 import net.ccbluex.agent.skills.games.smp.StashOptions
-import net.ccbluex.agent.skills.games.smp.StashState
+import net.ccbluex.agent.skills.games.smp.Base
 import net.ccbluex.agent.skills.games.smp.StatusKind
 import net.ccbluex.agent.skills.games.smp.StatusRules
 import net.ccbluex.agent.skills.games.smp.TeleportCommands
@@ -54,7 +54,7 @@ import java.util.function.Consumer
 import net.ccbluex.agent.math.BlockPos as AgentBlockPos
 import net.ccbluex.agent.world.item.Items as AgentItems
 
-private val OVERWORLD_BASE = StashState(
+private val OVERWORLD_BASE = Base(
     home = AgentBlockPos(500, 12, 500),
     chest = AgentBlockPos(502, 12, 500),
     isSealed = true,
@@ -62,7 +62,7 @@ private val OVERWORLD_BASE = StashState(
     sealPos = AgentBlockPos(500, 14, 500),
     dimensionId = Level.OVERWORLD,
 )
-private val NETHER_BASE = StashState(
+private val NETHER_BASE = Base(
     home = AgentBlockPos(32, 64, 32),
     chest = AgentBlockPos(33, 64, 32),
     isSealed = true,
@@ -96,7 +96,7 @@ private fun GameTestScope.remembersWhatTheServerToldIt(agent: TestAgent) {
         .with(StatusKind.HEARTS, """hearts:\s*(?<value>.+)""")
         .with(StatusKind.COMBAT_TAG, """combat timer:\s*(?<value>.+)""")
         .with(StatusKind.TELEPORT_HERE_REQUEST, """(?<value>\w+) has requested that you teleport to them""")
-    val stash = StashState(home = AgentBlockPos(0, -60, 0), chest = AgentBlockPos(2, -60, 0))
+    val stash = Base(home = AgentBlockPos(0, -60, 0), chest = AgentBlockPos(2, -60, 0))
     val config = smpConfig()
         .withCommands(Commands(utility = UtilityCommands(denyTeleport = "/tpdeny")))
         .withParty(PartyOptions(trustedTeammates = setOf("LiveAlly")))
@@ -130,8 +130,8 @@ private fun GameTestScope.remembersWhatTheServerToldIt(agent: TestAgent) {
  * @agent claude-opus-5-6
  */
 private fun GameTestScope.readsBothBasesBackFromDisk(agent: TestAgent) = inTemporaryFolder { folder ->
-    val file = SnapshotFile(SmpSnapshot::class.java, File(folder, "bases.json"))
-    val saved = SmpSnapshot(
+    val file = SnapshotFile(Snapshot::class.java, File(folder, "bases.json"))
+    val saved = Snapshot(
         bases = BasesSnapshot(mapOf(Level.OVERWORLD to OVERWORLD_BASE, Level.NETHER to NETHER_BASE)),
         auctions = AuctionBook.Snapshot(
             auctions = listOf(OwnAuction(1, AgentItems.DIAMOND, 4, 1_500.0, 20L)),
@@ -160,7 +160,7 @@ private fun GameTestScope.readsBothBasesBackFromDisk(agent: TestAgent) = inTempo
  * @agent claude-opus-5-6
  */
 private fun GameTestScope.loadsTheBackupOfABrokenFile(agent: TestAgent) = inTemporaryFolder { folder ->
-    val file = SnapshotFile(SmpSnapshot::class.java, File(folder, "backup.json"))
+    val file = SnapshotFile(Snapshot::class.java, File(folder, "backup.json"))
     val first = context.fromClient { newSmp(agent, smpConfig().withStash(OVERWORLD_BASE), file = file) }
     playUntilLoaded(agent, first)
     repeat(2) {
@@ -211,7 +211,7 @@ private fun GameTestScope.buildsAHiddenVault(agent: TestAgent) {
         1200,
         "Did not build a vault",
         commandSink = sent::add,
-        prepare = startingFrom(SmpSnapshot(bases = BasesSnapshot(landing = AgentBlockPos(0, -60, 16)))),
+        prepare = startingFrom(Snapshot(bases = BasesSnapshot(landing = AgentBlockPos(0, -60, 16)))),
     ) { it.done("BuildingBase") > 0 }
 
     val stash = context.fromClient { session.stash }
@@ -247,9 +247,9 @@ private fun inTemporaryFolder(test: (File) -> Unit) {
  */
 private fun GameTestScope.newSmp(
     agent: TestAgent,
-    config: SmpConfig,
+    config: Config,
     sink: (String) -> Unit = {},
-    file: SnapshotFile<SmpSnapshot>? = null,
+    file: SnapshotFile<Snapshot>? = null,
 ): Smp = Smp(LevelSenses(agent.agent.body.level, playerName, config, Consumer(sink)), config, file)
 
 /**

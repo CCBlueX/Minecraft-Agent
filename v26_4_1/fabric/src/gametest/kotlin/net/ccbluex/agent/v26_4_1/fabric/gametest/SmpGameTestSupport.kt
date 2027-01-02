@@ -27,8 +27,8 @@ import net.ccbluex.agent.skills.games.smp.Options
 import net.ccbluex.agent.skills.games.smp.RestockOptions
 import net.ccbluex.agent.skills.games.smp.Session
 import net.ccbluex.agent.skills.games.smp.Smp
-import net.ccbluex.agent.skills.games.smp.SmpConfig
-import net.ccbluex.agent.skills.games.smp.SmpSnapshot
+import net.ccbluex.agent.skills.games.smp.Config
+import net.ccbluex.agent.skills.games.smp.Snapshot
 import net.ccbluex.agent.skills.games.smp.Tasks
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.gametest.harness.GameTestScope
@@ -104,10 +104,10 @@ internal fun GameTestScope.clearArena(floor: String = "minecraft:stone") {
  *
  * @agent claude-opus-5-6
  */
-internal fun smpConfig(vararg tasks: String, options: Options = Options()): SmpConfig {
+internal fun smpConfig(vararg tasks: String, options: Options = Options()): Config {
     val chosen = Tasks.DEFAULT.filter { it.name in tasks }
     check(chosen.size == tasks.size) { "Only ${chosen.map { it.name }} of ${tasks.toList()} are tasks" }
-    return SmpConfig(options.copy(restock = RestockOptions.NONE))
+    return Config(options.copy(restock = RestockOptions.NONE))
         .withTasks(chosen)
         .withSpawn(AgentVec3(60.0, -60.0, 60.0), 8.0)
 }
@@ -119,7 +119,7 @@ internal fun smpConfig(vararg tasks: String, options: Options = Options()): SmpC
  */
 internal fun GameTestScope.playSmp(
     agent: TestAgent,
-    config: SmpConfig,
+    config: Config,
     ticks: Int,
     failure: String,
     commandSink: (String) -> Unit = {},
@@ -144,7 +144,7 @@ internal fun GameTestScope.playSmp(
  *
  * @agent claude-opus-5-6
  */
-internal fun startingFrom(snapshot: SmpSnapshot): (Smp) -> Unit = { it.restore(snapshot) }
+internal fun startingFrom(snapshot: Snapshot): (Smp) -> Unit = { it.restore(snapshot) }
 
 /**
  * @agent gemini-4-neon

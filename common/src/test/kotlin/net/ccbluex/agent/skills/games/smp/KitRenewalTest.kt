@@ -79,7 +79,7 @@ class KitRenewalTest {
         )
 
         val options = quickOptions(reserve = 1_000.0, minStash = 4).copy(kit = KitOptions())
-        val smp = smpOf(server.senses, options, StashState(HOME, chest))
+        val smp = smpOf(server.senses, options, Base(HOME, chest))
         server.runFor(smp, 120)
 
         assertEquals(emptyMap(), KitOptions().missing(server.agent.body.player))
@@ -110,7 +110,7 @@ class KitRenewalTest {
     @Test
     fun `leaves an overpriced auction although it needs the item`() {
         val server = homeServer(10_000.0)
-        val session = Session(server.agent, server.senses, SmpConfig(quickOptions(reserve = 500.0)))
+        val session = Session(server.agent, server.senses, Config(quickOptions(reserve = 500.0)))
         session.trader.fairValue.observe(
             listOf(
                 auction("totem-a", Items.TOTEM_OF_UNDYING, 1, 500.0, "SellerA"),
@@ -138,7 +138,7 @@ class KitRenewalTest {
         server.opponents += "RivalFighter"
         val options = quickOptions().copy(kit = KitOptions())
 
-        val session = Session(server.agent, server.senses, SmpConfig(options))
+        val session = Session(server.agent, server.senses, Config(options))
         val decision = assertIs<CombatDecision.Flee>(session.defense.combat.assess())
         assertEquals(FleeReason.UNDER_KITTED, decision.reason)
 
@@ -175,7 +175,7 @@ class KitRenewalTest {
         server.giveItem(Items.DIAMOND_SWORD, 1)
         server.giveItem(Items.TOTEM_OF_UNDYING, 1)
         server.giveItem(Items.FIREWORK_ROCKET, 4)
-        val smp = smpOf(server.senses, quickOptions(), StashState(END_HOME, dimensionId = Level.END))
+        val smp = smpOf(server.senses, quickOptions(), Base(END_HOME, dimensionId = Level.END))
 
         val raider = server.level.playerNamed("EndRaider", Vec3(301.0, 10.0, 298.5))
         server.opponents += "EndRaider"
@@ -217,7 +217,7 @@ class KitRenewalTest {
             shopOffer("chestplate", Items.DIAMOND_CHESTPLATE, 1, 4_000.0),
         )
         val options = quickOptions(reserve = 500.0).copy(kit = EMPTY_KIT.copy(mendWithXpBottles = mendsWithBottles))
-        val smp = smpOf(server.senses, options, StashState(HOME))
+        val smp = smpOf(server.senses, options, Base(HOME))
         server.runFor(smp, 240)
         return server to smp
     }
@@ -239,7 +239,7 @@ class KitRenewalTest {
             server.giveItem(Items.GOLD_NUGGET, 32)
         }
         val kit = EMPTY_KIT.copy(minGoldenApples = 4, minFireworkRockets = 16, minFood = 8)
-        val smp = smpOf(server.senses, quickOptions().copy(kit = kit), StashState(HOME))
+        val smp = smpOf(server.senses, quickOptions().copy(kit = kit), Base(HOME))
         server.runFor(smp, ticks)
         return server to smp
     }

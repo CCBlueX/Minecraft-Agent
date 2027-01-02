@@ -29,7 +29,7 @@ import net.ccbluex.agent.skills.market.AuctionBook
  * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
-public data class SmpSnapshot @JvmOverloads constructor(
+public data class Snapshot @JvmOverloads constructor(
     public val bases: BasesSnapshot = BasesSnapshot(),
     public val auctions: AuctionBook.Snapshot = AuctionBook.Snapshot(),
     public val market: MarketSnapshot = MarketSnapshot(),

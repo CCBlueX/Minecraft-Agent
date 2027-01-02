@@ -68,7 +68,7 @@ class SmpRestartTest {
             farm = FarmOptions(dryKelp = false),
             restock = RestockOptions.NONE,
         )
-        val first = smpOf(server.senses, options, StashState(home = HOME))
+        val first = smpOf(server.senses, options, Base(home = HOME))
         server.runFor(first, 10)
         val known = assertNotNull(first.snapshot())
         first.stop(server.agent)
@@ -88,7 +88,7 @@ class SmpRestartTest {
             server.runFor(first, 1)
         }
         server.runFor(first, 4)
-        val inNether = StashState(
+        val inNether = Base(
             home = BlockPos(40, 64, 40),
             chest = BlockPos(41, 64, 40),
             isSealed = true,
@@ -108,7 +108,7 @@ class SmpRestartTest {
         assertEquals(listOf("bot.json"), folder.list().orEmpty().toList())
         assertEquals(known, file.load().join())
 
-        val session = Session(server.agent, server.senses, SmpConfig())
+        val session = Session(server.agent, server.senses, Config())
         session.restore(known)
         server.dimensionId = Level.NETHER
         assertEquals(inNether, session.stash)
@@ -140,7 +140,7 @@ class SmpRestartTest {
     fun `saves what it was given even when it never played`(@TempDir folder: File) {
         val file = snapshotFile(File(folder, "bot.json"))
         val smp = smpOf(MockSmpServer().senses, file = file)
-        smp.restore(SmpSnapshot(ticks = 42L))
+        smp.restore(Snapshot(ticks = 42L))
         smp.save()
         assertEquals(42L, file.load().join()?.ticks)
     }

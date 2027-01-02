@@ -32,8 +32,8 @@ import net.ccbluex.agent.skills.SnapshotFile
 import net.ccbluex.agent.skills.games.smp.Role
 import net.ccbluex.agent.skills.games.smp.ShulkerEntry
 import net.ccbluex.agent.skills.games.smp.ShulkerLocation
-import net.ccbluex.agent.skills.games.smp.SmpConfig
-import net.ccbluex.agent.skills.games.smp.SmpSnapshot
+import net.ccbluex.agent.skills.games.smp.Config
+import net.ccbluex.agent.skills.games.smp.Snapshot
 import net.ccbluex.agent.skills.stations.Enchanting
 import net.ccbluex.agent.skills.stations.Grindstone
 import net.ccbluex.agent.skills.stations.NetheriteCrafting
@@ -109,7 +109,7 @@ class SmpSpigotCommandParityTest {
 
     @Test
     fun `agent smp completes, reports and stops a bot that keeps its session over a respawn`(@TempDir dir: File) {
-        val config = SmpConfig()
+        val config = Config()
             .withStations(Smithing(), Enchanting(), Grindstone(), NetheriteCrafting(), Stasis(emptyList()))
         val bots = Bots(plugin, NoPlatform)
         val host = SmpHost(dir, config)
@@ -135,7 +135,7 @@ class SmpSpigotCommandParityTest {
         assertTrue(host.detach("LegacyCmdBot"))
         assertNull(host.get("LegacyCmdBot"))
         host.close()
-        val saved = SnapshotFile(SmpSnapshot::class.java, host.fileFor("LegacyCmdBot")).load().join()
+        val saved = SnapshotFile(Snapshot::class.java, host.fileFor("LegacyCmdBot")).load().join()
         assertEquals(listOf(kitShulker), assertNotNull(saved).shulkers)
     }
 

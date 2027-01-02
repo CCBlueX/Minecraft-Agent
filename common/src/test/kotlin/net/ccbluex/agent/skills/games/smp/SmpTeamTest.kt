@@ -158,7 +158,7 @@ class SmpTeamTest {
             tpaExpiryTicks = 40L,
             sharedFuel = 8,
         )
-        return Member(server, smpOf(server.senses, options, StashState(home = HOME, chest = HOME), party = party))
+        return Member(server, smpOf(server.senses, options, Base(home = HOME, chest = HOME), party = party))
     }
 
     @Test
@@ -197,7 +197,7 @@ class SmpTeamTest {
     @Test
     fun `sets the home where it stands and respects protected blocks`() {
         val server = MockSmpServer(mode = Mode.COOP).livingAt(HOME)
-        val session = Session(server.agent, server.senses, SmpConfig())
+        val session = Session(server.agent, server.senses, Config())
         val protected = BlockPos(314, 10, 300)
         server.protectedRegion += protected
         assertFalse(session.senses.canModify(protected))

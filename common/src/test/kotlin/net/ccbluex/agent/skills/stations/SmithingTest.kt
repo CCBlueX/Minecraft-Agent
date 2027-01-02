@@ -22,7 +22,7 @@ package net.ccbluex.agent.skills.stations
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.skills.games.smp.HOME
 import net.ccbluex.agent.skills.games.smp.MockSmpVillagers
-import net.ccbluex.agent.skills.games.smp.StashState
+import net.ccbluex.agent.skills.games.smp.Base
 import net.ccbluex.agent.skills.games.smp.carried
 import net.ccbluex.agent.skills.games.smp.done
 import net.ccbluex.agent.skills.games.smp.homeServer
@@ -69,7 +69,7 @@ class SmithingTest {
         server.giveItem(Items.LAPIS_LAZULI, 16)
 
         val stations = listOf(Smithing(), Enchanting(minLevel = 15))
-        val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = stations)
+        val smp = smpOf(server.senses, quickOptions(), Base(HOME), stations = stations)
         server.runFor(smp, 240)
 
         val chest = server.worn(EquipmentSlot.CHEST)
@@ -93,7 +93,7 @@ class SmithingTest {
         server.giveItem(Item.of("diamond_spear"), 1)
         server.giveItem(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE, 1)
         server.giveItem(Items.NETHERITE_INGOT, 1)
-        server.runFor(smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(Smithing())), 80)
+        server.runFor(smpOf(server.senses, quickOptions(), Base(HOME), stations = listOf(Smithing())), 80)
         assertEquals(1, server.carried.count { it.itemId == "netherite_spear" })
     }
 }

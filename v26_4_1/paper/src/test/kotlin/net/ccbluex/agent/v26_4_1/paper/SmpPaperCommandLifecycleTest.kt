@@ -27,8 +27,8 @@ import net.ccbluex.agent.skills.SnapshotFile
 import net.ccbluex.agent.skills.games.smp.Role
 import net.ccbluex.agent.skills.games.smp.ShulkerEntry
 import net.ccbluex.agent.skills.games.smp.ShulkerLocation
-import net.ccbluex.agent.skills.games.smp.SmpConfig
-import net.ccbluex.agent.skills.games.smp.SmpSnapshot
+import net.ccbluex.agent.skills.games.smp.Config
+import net.ccbluex.agent.skills.games.smp.Snapshot
 import net.ccbluex.agent.skills.stations.Enchanting
 import net.ccbluex.agent.skills.stations.Grindstone
 import net.ccbluex.agent.skills.stations.NetheriteCrafting
@@ -69,7 +69,7 @@ class SmpPaperCommandLifecycleTest {
             NetheriteCrafting(),
             Stasis(emptyList()),
         )
-        val host = SmpHost(dir, SmpConfig().withStations(*stations)).bind(server.bots)
+        val host = SmpHost(dir, Config().withStations(*stations)).bind(server.bots)
         val agentCommand = AgentCommand(server.bots, Skins(server.plugin), host)
         val bot = server.spawn("CmdTrader")
         assertNotNull(bot.body)
@@ -121,7 +121,7 @@ class SmpPaperCommandLifecycleTest {
         host.died(bot)
         host.despawned(bot)
         server.flush()
-        val saved = SnapshotFile(SmpSnapshot::class.java, host.fileFor("CmdTrader")).load().join()
+        val saved = SnapshotFile(Snapshot::class.java, host.fileFor("CmdTrader")).load().join()
         assertEquals(listOf(kitShulker), assertNotNull(saved).shulkers)
 
         server.bots.respawn(bot)

@@ -193,7 +193,7 @@ internal fun hiddenSite(
  * @agent gemini-4-neon
  * @agent claude-opus-5-6
  */
-internal suspend fun Session.buildHiddenBase(landing: BlockPos, abort: BooleanSupplier = this.abort): StashState? {
+internal suspend fun Session.buildHiddenBase(landing: BlockPos, abort: BooleanSupplier = this.abort): Base? {
     val site = hiddenSite(agent.body.level, landing, options.stash.minBaseOffset, senses::canModify) ?: return null
     if (abort.asBoolean || agent.goTo(Vec3.atBottomCenterOf(site), 0.5) != Ending.ARRIVED) return null
     if (abort.asBoolean || !agent.digIn()) return null
@@ -201,7 +201,7 @@ internal suspend fun Session.buildHiddenBase(landing: BlockPos, abort: BooleanSu
     val chest = agent.placeHiddenChest(room)
     val isSealed = agent.isShutIn()
     setServerHome(room)
-    return StashState(
+    return Base(
         home = room,
         chest = chest,
         isSealed = isSealed,

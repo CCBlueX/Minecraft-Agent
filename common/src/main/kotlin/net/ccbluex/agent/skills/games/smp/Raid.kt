@@ -44,7 +44,7 @@ internal fun Session.strangersNear(pos: BlockPos, range: Double): List<Player> =
  * @agent gemini-4-neon
  * @agent claude-opus-5-6
  */
-internal fun Session.raidOn(stash: StashState): Raid? {
+internal fun Session.raidOn(stash: Base): Raid? {
     val level = agent.body.level
     val home = bases.home ?: return null
     val seal = stash.sealPos ?: home.above(2)

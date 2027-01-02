@@ -30,21 +30,21 @@ import java.io.File
 internal fun smpOf(
     senses: Senses,
     options: Options = Options(),
-    stash: StashState = StashState(),
+    stash: Base = Base(),
     rules: StatusRules = sampleRules,
     party: PartyOptions = PartyOptions(),
     ledger: PartyMarketLedger? = null,
     stations: List<Station> = emptyList(),
-    file: SnapshotFile<SmpSnapshot>? = null,
+    file: SnapshotFile<Snapshot>? = null,
 ): Smp {
-    val config = SmpConfig(options, rules = rules, party = party, ledger = ledger, stash = stash)
+    val config = Config(options, rules = rules, party = party, ledger = ledger, stash = stash)
     return Smp(senses, config.withStations(*stations.toTypedArray()), file).also { file?.flush() }
 }
 
 /**
  * @agent claude-opus-5-6
  */
-internal fun snapshotFile(file: File): SnapshotFile<SmpSnapshot> = SnapshotFile(SmpSnapshot::class.java, file)
+internal fun snapshotFile(file: File): SnapshotFile<Snapshot> = SnapshotFile(Snapshot::class.java, file)
 
 /**
  * @agent claude-opus-5-6

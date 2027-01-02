@@ -60,7 +60,7 @@ class SmpShulkerTest {
         }
         server.giveItem(Items.IRON_PICKAXE, 1)
 
-        val smp = smpOf(server.senses, quickOptions(minStash = 1), StashState(HOME))
+        val smp = smpOf(server.senses, quickOptions(minStash = 1), Base(HOME))
         server.runFor(smp, 160)
 
         assertTrue(smp.done("UnpackingShulker") >= 2, "unpacked both boxes")
@@ -89,7 +89,7 @@ class SmpShulkerTest {
         val kit = EMPTY_KIT.copy(minTotems = 1, minGoldenApples = 4, minEnderPearls = 4, minFireworkRockets = 8)
         val options = quickOptions().copy(kit = kit)
         val file = File(dir, "bot.json")
-        val first = smpOf(server.senses, options, StashState(HOME), file = snapshotFile(file))
+        val first = smpOf(server.senses, options, Base(HOME), file = snapshotFile(file))
         server.runFor(first, 120)
 
         assertEquals(1, first.done("PackingKitShulker"))
@@ -137,7 +137,7 @@ class SmpShulkerTest {
             server.enderChest[0] = MockSmpItems.filledShulker(gear.map { mcStack(it) })
         }
         val kit = EMPTY_KIT.copy(minTotems = 2, minFood = 8)
-        val smp = smpOf(server.senses, quickOptions().copy(kit = kit), StashState(HOME))
+        val smp = smpOf(server.senses, quickOptions().copy(kit = kit), Base(HOME))
         server.runFor(smp, ticks)
         return server to smp
     }
@@ -185,7 +185,7 @@ class SmpShulkerTest {
             ),
         )
         if (withSpawner) buildGrinder(server)
-        val smp = smpOf(server.senses, quickOptions(), StashState(HOME))
+        val smp = smpOf(server.senses, quickOptions(), Base(HOME))
         server.runFor(smp, 140)
         return server to smp
     }

@@ -34,7 +34,7 @@ import net.ccbluex.agent.skills.stations.Station
  * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
-public data class SmpConfig @JvmOverloads constructor(
+public data class Config @JvmOverloads constructor(
     public val options: Options = Options(),
     public val commands: Commands = Commands.NONE,
     public val rules: StatusRules = StatusRules(),
@@ -42,42 +42,42 @@ public data class SmpConfig @JvmOverloads constructor(
     public val tasks: List<Task> = Tasks.DEFAULT,
     public val economy: Economy? = null,
     public val ledger: PartyMarketLedger? = null,
-    public val stash: StashState = StashState(),
+    public val stash: Base = Base(),
     public val spawn: Vec3? = null,
     public val spawnRadius: Double = 128.0,
 ) {
-    public fun withOptions(options: Options): SmpConfig = copy(options = options)
+    public fun withOptions(options: Options): Config = copy(options = options)
 
-    public fun withCommands(commands: Commands): SmpConfig = copy(commands = commands)
+    public fun withCommands(commands: Commands): Config = copy(commands = commands)
 
-    public fun withRules(rules: StatusRules): SmpConfig = copy(rules = rules)
+    public fun withRules(rules: StatusRules): Config = copy(rules = rules)
 
-    public fun withParty(party: PartyOptions): SmpConfig = copy(party = party)
+    public fun withParty(party: PartyOptions): Config = copy(party = party)
 
-    public fun withRole(role: Role): SmpConfig = copy(party = party.copy(role = role))
+    public fun withRole(role: Role): Config = copy(party = party.copy(role = role))
 
-    public fun withEconomy(economy: Economy?): SmpConfig = copy(economy = economy)
+    public fun withEconomy(economy: Economy?): Config = copy(economy = economy)
 
-    public fun withLedger(ledger: PartyMarketLedger?): SmpConfig = copy(ledger = ledger)
+    public fun withLedger(ledger: PartyMarketLedger?): Config = copy(ledger = ledger)
 
-    public fun withStash(stash: StashState): SmpConfig = copy(stash = stash)
+    public fun withStash(stash: Base): Config = copy(stash = stash)
 
-    public fun withSpawn(center: Vec3, radius: Double): SmpConfig = copy(spawn = center, spawnRadius = radius)
+    public fun withSpawn(center: Vec3, radius: Double): Config = copy(spawn = center, spawnRadius = radius)
 
-    public fun withTasks(tasks: List<Task>): SmpConfig = copy(tasks = tasks)
+    public fun withTasks(tasks: List<Task>): Config = copy(tasks = tasks)
 
     /**
      * Adds [task] before the task named [before], or as the last one. It replaces a task of the same name.
      */
     @JvmOverloads
-    public fun withTask(task: Task, before: String? = null): SmpConfig {
+    public fun withTask(task: Task, before: String? = null): Config {
         val others = tasks.filter { it.name != task.name }
         val index = if (before == null) others.size else others.indexOfFirst { it.name == before }
         require(index >= 0) { "No task named $before, only ${others.map { it.name }}" }
         return copy(tasks = others.take(index) + task + others.drop(index))
     }
 
-    public fun withoutTasks(vararg names: String): SmpConfig = copy(tasks = tasks.filter { it.name !in names })
+    public fun withoutTasks(vararg names: String): Config = copy(tasks = tasks.filter { it.name !in names })
 
     /**
      * Adds a task for each of [stations], in their order, right after the bot has renewed its kit, or for [Stasis]
@@ -85,14 +85,14 @@ public data class SmpConfig @JvmOverloads constructor(
      *
      * @agent gemini-4-neon
      */
-    public fun withStations(vararg stations: Station): SmpConfig {
+    public fun withStations(vararg stations: Station): Config {
         val (rescues, others) = stations.map { StationTask(it) }.partition { it.station is Stasis }
         return insert(rescues, after = Tasks.EVACUATE, atEnd = false)
             .insert(others, after = Tasks.RENEW_KIT, atEnd = true)
     }
 
     /** @agent gemini-4-neon */
-    private fun insert(added: List<Task>, after: String, atEnd: Boolean): SmpConfig {
+    private fun insert(added: List<Task>, after: String, atEnd: Boolean): Config {
         val others = tasks.filter { task -> added.none { it.name == task.name } }
         val index = others.indexOfFirst { it.name == after }
             .let { if (it >= 0) it + 1 else if (atEnd) others.size else 0 }

@@ -39,7 +39,7 @@ import net.ccbluex.agent.v26_4_1.toAgent
 class LevelSensesTest {
     private val server = MockSmpServer(mode = Mode.LIFESTEAL, startingHearts = null)
     private val sent = ArrayList<String>()
-    private val config = SmpConfig(
+    private val config = Config(
         options = Options(mode = Mode.LIFESTEAL, restock = RestockOptions.NONE),
         commands = server.senses.commands,
         rules = sampleRules,

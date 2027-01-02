@@ -70,15 +70,15 @@ class SmpConfigTest {
         }
     }
 
-    private fun play(config: SmpConfig, ticks: Int = 30): Smp = Smp(server.senses, config).also {
+    private fun play(config: Config, ticks: Int = 30): Smp = Smp(server.senses, config).also {
         server.runFor(it, ticks)
     }
 
-    private val SmpConfig.names get() = tasks.map { it.name }
+    private val Config.names get() = tasks.map { it.name }
 
     @Test
     fun `runs a host's task before another one`() {
-        val config = SmpConfig(tasks = emptyList()).withTask(Chore("Sweeping")).withTask(Chore("Waving"), "Sweeping")
+        val config = Config(tasks = emptyList()).withTask(Chore("Sweeping")).withTask(Chore("Waving"), "Sweeping")
         assertEquals(listOf("Waving", "Sweeping"), config.names)
 
         val smp = play(config)
@@ -91,14 +91,14 @@ class SmpConfigTest {
     fun `runs a host's task among its own ones`() {
         server.place(McBlocks.DIRT, BlockPos(302, 9, 300))
         server.place(McBlocks.BAMBOO, BlockPos(302, 10, 300), BlockPos(302, 11, 300))
-        val smp = play(SmpConfig().withTask(Chore("Waving"), before = "Farming"), ticks = 100)
+        val smp = play(Config().withTask(Chore("Waving"), before = "Farming"), ticks = 100)
         assertEquals(listOf("Waving"), log)
         assertTrue(smp.done("Farming") >= 1)
     }
 
     @Test
     fun `replaces a task of the same name and knows all others`() {
-        val config = SmpConfig().withTask(Chore("Farming"), before = "Evacuating")
+        val config = Config().withTask(Chore("Farming"), before = "Evacuating")
         assertEquals("Farming", config.names.first())
         assertEquals(1, config.names.count { it == "Farming" })
         assertFailsWith<IllegalArgumentException> { config.withTask(Chore("Waving"), before = "Swimming") }
@@ -108,7 +108,7 @@ class SmpConfigTest {
     fun `leaves out a removed task`() {
         server.place(McBlocks.DIRT, BlockPos(302, 9, 300))
         server.place(McBlocks.BAMBOO, BlockPos(302, 10, 300), BlockPos(302, 11, 300))
-        val config = SmpConfig().withoutTasks("Farming", "ExpandingFarm")
+        val config = Config().withoutTasks("Farming", "ExpandingFarm")
         assertEquals(Tasks.DEFAULT.size - 2, config.tasks.size)
 
         val smp = play(config, ticks = 100)
@@ -118,14 +118,14 @@ class SmpConfigTest {
 
     @Test
     fun `the order of the tasks is their priority`() {
-        val config = SmpConfig(tasks = listOf(Chore("Waving"), Chore("Sweeping")))
+        val config = Config(tasks = listOf(Chore("Waving"), Chore("Sweeping")))
         play(config.withTasks(config.tasks.reversed()))
         assertEquals(listOf("Sweeping", "Waving"), log)
     }
 
     @Test
     fun `tasks hear what the server says`() {
-        val smp = play(SmpConfig(rules = sampleRules, tasks = listOf(Chore("Waving"))))
+        val smp = play(Config(rules = sampleRules, tasks = listOf(Chore("Waving"))))
         log.clear()
         smp.onActionBar("Combat Timer: 10s")
         assertEquals(listOf("Waving heard ${ServerEvent.CombatTagUpdated(200)}"), log)
@@ -135,21 +135,21 @@ class SmpConfigTest {
     fun `ticks a task without coroutines until it is done`() {
         var ticks = 0
         val ticking = Task.ticking("Counting", { it.done("Counting") == 0 }) { ++ticks == 5 }
-        val smp = play(SmpConfig(tasks = listOf(ticking)))
+        val smp = play(Config(tasks = listOf(ticking)))
         assertEquals(5, ticks)
         assertEquals(1, smp.done("Counting"))
     }
 
     @Test
     fun `uses a host's station at its base`() {
-        val smp = play(SmpConfig().withStations(Bell()))
+        val smp = play(Config().withStations(Bell()))
         assertEquals(listOf("Ringing"), log)
         assertEquals(1, smp.done("Ringing"))
     }
 
     @Test
     fun `stations come after the kit and rescues after leaving a raided base`() {
-        val names = SmpConfig().withStations(Bell(), Anvil(), Stasis(emptyList())).names
+        val names = Config().withStations(Bell(), Anvil(), Stasis(emptyList())).names
         val kit = names.indexOf("RenewingKit")
         assertEquals(listOf("RenewingKit", "Ringing", Anvil().name), names.subList(kit, kit + 3))
         assertEquals(listOf("Evacuating", Stasis(emptyList()).name), names.take(2))
@@ -158,7 +158,7 @@ class SmpConfigTest {
     /** @agent gemini-4-neon */
     @Test
     fun `places stations after existing tasks when RenewingKit is missing`() {
-        val names = SmpConfig()
+        val names = Config()
             .withoutTasks(Tasks.RENEW_KIT)
             .withStations(Bell(), Anvil(), Stasis(emptyList()))
             .names
@@ -168,7 +168,7 @@ class SmpConfigTest {
 
     @Test
     fun `a role leaves out the tasks of others`() {
-        val config = SmpConfig(tasks = listOf(object : Task("Guarding", roles = setOf(Role.WATCHER)) {
+        val config = Config(tasks = listOf(object : Task("Guarding", roles = setOf(Role.WATCHER)) {
             override fun canUse(session: Session): Boolean = true
 
             override suspend fun run(session: Session): Int = 1

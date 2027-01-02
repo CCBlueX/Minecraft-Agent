@@ -47,8 +47,8 @@ import java.util.function.BooleanSupplier
 public class Session internal constructor(
     public val agent: Agent,
     hostSenses: Senses,
-    public val config: SmpConfig,
-    private val save: (SmpSnapshot) -> Unit = {},
+    public val config: Config,
+    private val save: (Snapshot) -> Unit = {},
 ) {
     public val options: Options get() = config.options
 
@@ -98,7 +98,7 @@ public class Session internal constructor(
      */
     public val auctions: AuctionBook get() = trader.book
 
-    public val stash: StashState get() = bases.here
+    public val stash: Base get() = bases.here
 
     /**
      * Where the bot works: its base, or where it stands without one.
@@ -232,7 +232,7 @@ public class Session internal constructor(
         save(snapshot())
     }
 
-    internal fun snapshot(): SmpSnapshot = SmpSnapshot(
+    internal fun snapshot(): Snapshot = Snapshot(
         bases = bases.snapshot(),
         auctions = trader.book.snapshot(),
         market = trader.market.snapshot(),
@@ -241,7 +241,7 @@ public class Session internal constructor(
         ticks = ticks,
     )
 
-    internal fun restore(snapshot: SmpSnapshot) {
+    internal fun restore(snapshot: Snapshot) {
         ticks = maxOf(ticks, snapshot.ticks)
         savedAt = ticks
         bases.restore(snapshot.bases)

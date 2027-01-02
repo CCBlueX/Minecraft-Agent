@@ -48,7 +48,7 @@ class SmpEvacuationTest {
 
         val raider = server.level.playerNamed("BaseRaider", Vec3(oldHome.x + 14.0, 10.0, oldHome.z.toDouble()))
         server.place(McBlocks.AIR, oldHome.above(2))
-        assertEquals(Raid.RAIDER_NEAR_BASE, Session(server.agent, server.senses, SmpConfig()).raidOn(stash))
+        assertEquals(Raid.RAIDER_NEAR_BASE, Session(server.agent, server.senses, Config()).raidOn(stash))
 
         raider.snapTo(oldHome.x + 19.0, 10.0, oldHome.z.toDouble(), 0f, 0f)
         server.runFor(smp, 320)
@@ -64,7 +64,7 @@ class SmpEvacuationTest {
         assertTrue(server.setHomeConfirmCount >= 1)
     }
 
-    private fun raidedCellar(home: BlockPos): Pair<MockSmpServer, StashState> {
+    private fun raidedCellar(home: BlockPos): Pair<MockSmpServer, Base> {
         val server = MockSmpServer(warmupDurationTicks = 40, combatTagDurationTicks = 80).livingAt(home)
         val chest = home.east()
         val seal = home.above(2)
@@ -75,7 +75,7 @@ class SmpEvacuationTest {
         server.giveItem(Items.STONE_PICKAXE, 1)
         server.giveItem(Items.COBBLESTONE, 24)
         server.giveItem(Items.CHEST, 1)
-        return server to StashState(home = home, chest = chest, isSealed = true, sealPos = seal)
+        return server to Base(home = home, chest = chest, isSealed = true, sealPos = seal)
     }
 
     @Test
@@ -115,7 +115,7 @@ class SmpEvacuationTest {
         restock = restock,
     )
 
-    private fun richVault(): Pair<MockSmpServer, StashState> {
+    private fun richVault(): Pair<MockSmpServer, Base> {
         val home = BlockPos(298, 10, 298)
         val server = MockSmpServer(warmupDurationTicks = 30, combatTagDurationTicks = 80).livingAt(home)
         val diamonds = List(26) { mcStack(Items.DIAMOND, 64) }
@@ -127,7 +127,7 @@ class SmpEvacuationTest {
         server.giveItem(Items.COBBLESTONE, 16)
         server.giveItem(Items.CHEST, 1)
         server.level.playerNamed("VaultRaider", Vec3(home.x + 16.0, 10.0, home.z.toDouble()))
-        return server to StashState(home = home, chest = home.east())
+        return server to Base(home = home, chest = home.east())
     }
 
     private fun MockSmpServer.vaultWorth(): Double =

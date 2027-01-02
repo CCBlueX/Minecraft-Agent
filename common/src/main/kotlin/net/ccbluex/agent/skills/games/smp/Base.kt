@@ -29,7 +29,7 @@ import net.ccbluex.agent.world.Level
  * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
-public data class StashState @JvmOverloads constructor(
+public data class Base @JvmOverloads constructor(
     public val home: BlockPos? = null,
     public val chest: BlockPos? = null,
     public val isSealed: Boolean = false,

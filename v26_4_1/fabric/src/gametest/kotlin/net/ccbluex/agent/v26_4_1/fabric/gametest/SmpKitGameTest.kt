@@ -24,7 +24,7 @@ package net.ccbluex.agent.v26_4_1.fabric.gametest
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.skills.games.smp.KitOptions
 import net.ccbluex.agent.skills.games.smp.Options
-import net.ccbluex.agent.skills.games.smp.StashState
+import net.ccbluex.agent.skills.games.smp.Base
 import net.ccbluex.agent.skills.games.smp.Stat
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.gametest.harness.GameTestScope
@@ -77,7 +77,7 @@ private fun GameTestScope.completesItsKitFromTheVault(agent: TestAgent) {
     }
 
     val config = smpConfig("RenewingKit", options = Options(kit = KitOptions()))
-        .withStash(StashState(chest = VAULT.toAgent()))
+        .withStash(Base(chest = VAULT.toAgent()))
     playSmp(agent, config, 900, "Did not complete its kit") { it.count(Stat.KIT_RESTORED) >= 40 }
     ticks(4)
     check(worn(agent, EquipmentSlot.HEAD).damageValue == 0) { "Kept its broken helmet on" }

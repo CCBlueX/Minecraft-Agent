@@ -31,9 +31,9 @@ import net.ccbluex.agent.skills.games.smp.PartyOptions
 import net.ccbluex.agent.skills.games.smp.RestockOptions
 import net.ccbluex.agent.skills.games.smp.Role
 import net.ccbluex.agent.skills.games.smp.Smp
-import net.ccbluex.agent.skills.games.smp.SmpConfig
-import net.ccbluex.agent.skills.games.smp.SmpSnapshot
-import net.ccbluex.agent.skills.games.smp.StashState
+import net.ccbluex.agent.skills.games.smp.Config
+import net.ccbluex.agent.skills.games.smp.Snapshot
+import net.ccbluex.agent.skills.games.smp.Base
 import net.ccbluex.agent.skills.market.Arbitrage
 import net.ccbluex.agent.skills.market.BuyOrder
 import net.ccbluex.agent.skills.market.Economy
@@ -78,7 +78,7 @@ import net.minecraft.server.v1_8_R3.Items as McItems
  * @agent claude-opus-5-6
  */
 class SmpSpigotParityTest {
-    private val stash = StashState(BlockPos(50, 64, 50), BlockPos(51, 64, 50), isSealed = true)
+    private val stash = Base(BlockPos(50, 64, 50), BlockPos(51, 64, 50), isSealed = true)
 
     @BeforeTest
     fun bootstrap() {
@@ -117,8 +117,8 @@ class SmpSpigotParityTest {
 
     @Test
     fun `a broken file falls back to the save before`(@TempDir dir: File) {
-        val file = SnapshotFile(SmpSnapshot::class.java, File(dir, "legacy.json"))
-        val first = SmpSnapshot(bases = BasesSnapshot(mapOf(Level.OVERWORLD to stash)), ticks = 50L)
+        val file = SnapshotFile(Snapshot::class.java, File(dir, "legacy.json"))
+        val first = Snapshot(bases = BasesSnapshot(mapOf(Level.OVERWORLD to stash)), ticks = 50L)
         for (snapshot in listOf(first, first.copy(ticks = 90L))) {
             file.save(snapshot)
             file.flush()
@@ -192,13 +192,13 @@ class SmpSpigotParityTest {
         assertTrue(host.fileFor("LegacyTrader").isFile)
     }
 
-    private fun SmpHost.play(name: String, config: SmpConfig): Smp {
+    private fun SmpHost.play(name: String, config: Config): Smp {
         val agent = stubAgent(name)
         return attach(name, agent.body.level, config, Consumer {}).begin(agent)
     }
 
-    private fun configOf(ledger: PartyMarketLedger): SmpConfig =
-        SmpConfig(Options(restock = RestockOptions.NONE)).withRole(Role.TRADER).withLedger(ledger)
+    private fun configOf(ledger: PartyMarketLedger): Config =
+        Config(Options(restock = RestockOptions.NONE)).withRole(Role.TRADER).withLedger(ledger)
 
     private fun offer(item: McItem, count: Int, price: String, seller: String): Listing {
         val lore = NBTTagList().apply {

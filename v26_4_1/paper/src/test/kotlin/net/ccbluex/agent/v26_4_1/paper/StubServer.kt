@@ -27,7 +27,7 @@ import net.ccbluex.agent.bukkit.Platform
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.skills.SnapshotFile
 import net.ccbluex.agent.skills.games.smp.Smp
-import net.ccbluex.agent.skills.games.smp.SmpSnapshot
+import net.ccbluex.agent.skills.games.smp.Snapshot
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.Player
@@ -95,7 +95,7 @@ internal class StubServer(level: Level = StubLevel()) {
      * @agent claude-opus-5-6
      */
     fun flush() {
-        SnapshotFile(SmpSnapshot::class.java, File("unused")).flush()
+        SnapshotFile(Snapshot::class.java, File("unused")).flush()
     }
 }
 

@@ -24,7 +24,7 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.skills.games.smp.HOME
 import net.ccbluex.agent.skills.games.smp.MockSmpServer
 import net.ccbluex.agent.skills.games.smp.MockSmpVillagers
-import net.ccbluex.agent.skills.games.smp.StashState
+import net.ccbluex.agent.skills.games.smp.Base
 import net.ccbluex.agent.skills.games.smp.carried
 import net.ccbluex.agent.skills.games.smp.done
 import net.ccbluex.agent.skills.games.smp.homeServer
@@ -76,7 +76,7 @@ class AnvilTest {
         server.giveBook(McEnchantments.LOOTING, 3)
 
         val anvil = Anvil(maxLevelCost = 30, repairDurabilityThreshold = 0.50)
-        val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(anvil))
+        val smp = smpOf(server.senses, quickOptions(), Base(HOME), stations = listOf(anvil))
         server.runFor(smp, 260)
 
         val chestplate = server.worn(EquipmentSlot.CHEST)
@@ -104,7 +104,7 @@ class AnvilTest {
         repeat(2) { server.giveBook(McEnchantments.PROTECTION, 3) }
         repeat(2) { server.giveBook(McEnchantments.SHARPNESS, 4) }
 
-        val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(Anvil(maxLevelCost = 30)))
+        val smp = smpOf(server.senses, quickOptions(), Base(HOME), stations = listOf(Anvil(maxLevelCost = 30)))
         server.runFor(smp, 280)
 
         val sword = server.carried.single { it.`is`(Items.DIAMOND_SWORD) }
@@ -123,7 +123,7 @@ class AnvilTest {
         server.giveBook(McEnchantments.PROTECTION, 4)
 
         val anvil = Anvil()
-        val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(anvil))
+        val smp = smpOf(server.senses, quickOptions(), Base(HOME), stations = listOf(anvil))
         server.runFor(smp, 120)
         assertEquals(0, smp.done("Anvil"))
         assertFalse(anvil.canUse(server.agent, HOME), "tries again without the levels")
@@ -176,7 +176,7 @@ class AnvilTest {
         server.giveItem(Items.DIAMOND, 2)
 
         val anvil = Anvil(repairDurabilityThreshold = 0.55)
-        val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(anvil))
+        val smp = smpOf(server.senses, quickOptions(), Base(HOME), stations = listOf(anvil))
         server.runFor(smp, 120)
 
         val repaired = server.carried.single { it.`is`(Items.DIAMOND_PICKAXE) && it.levelOf("efficiency") == 5 }
@@ -224,7 +224,7 @@ class AnvilTest {
         swordServer.mcPlayer.inventory.add(swordServer.enchanted(Items.DIAMOND_SWORD, McEnchantments.SHARPNESS to 5))
         swordServer.giveBook(McEnchantments.SMITE, 5)
         val swordAnvil = Anvil()
-        val smp = smpOf(swordServer.senses, quickOptions(), StashState(HOME), stations = listOf(swordAnvil))
+        val smp = smpOf(swordServer.senses, quickOptions(), Base(HOME), stations = listOf(swordAnvil))
         swordServer.runFor(smp, 60)
         swordServer.mcPlayer.experienceLevel = 15
         assertFalse(swordAnvil.canUse(swordServer.agent, HOME), "retried incompatible sharpness and smite")
@@ -239,7 +239,7 @@ class AnvilTest {
         server.mcPlayer.inventory.add(McItemStack(Item.of("trident").toMinecraft(), 1))
         repeat(2) { server.giveBook(McEnchantments.IMPALING, 4) }
 
-        val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(Anvil()))
+        val smp = smpOf(server.senses, quickOptions(), Base(HOME), stations = listOf(Anvil()))
         server.runFor(smp, 160)
         assertEquals(5, server.carried.single { it.`is`(Item.of("trident")) }.levelOf("impaling"))
     }
@@ -275,7 +275,7 @@ class AnvilTest {
         )
         server.giveItem(Item.of("phantom_membrane"), 1)
 
-        val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(Anvil()))
+        val smp = smpOf(server.senses, quickOptions(), Base(HOME), stations = listOf(Anvil()))
         server.runFor(smp, 60)
         val worn = server.worn(EquipmentSlot.CHEST)
         assertTrue(worn.`is`(Items.ELYTRA), "wears $worn")

@@ -41,7 +41,7 @@ class StrangerChatTest {
     private val smp = smpOf(
         senses = server.senses,
         options = Options(mode = Mode.COOP, restock = RestockOptions.NONE),
-        stash = StashState(home = BlockPos(300, 10, 300)),
+        stash = Base(home = BlockPos(300, 10, 300)),
         party = PartyOptions(trustedTeammates = setOf("Mate")),
         stations = listOf(Stasis(listOf(StasisChamber("Mate", BlockPos(302, 10, 300))))),
     )

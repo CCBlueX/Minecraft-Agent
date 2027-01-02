@@ -153,7 +153,7 @@ internal fun largeOrderScene(): Triple<MockSmpServer, Smp, BlockPos> {
             farm = FarmOptions(dryKelp = false),
             restock = RestockOptions.NONE,
         ),
-        stash = StashState(home = HOME, chest = chest),
+        stash = Base(home = HOME, chest = chest),
     )
     return Triple(server, smp, chest)
 }

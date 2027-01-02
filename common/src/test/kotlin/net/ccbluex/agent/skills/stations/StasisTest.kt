@@ -33,7 +33,7 @@ import net.ccbluex.agent.skills.games.smp.PartyOptions
 import net.ccbluex.agent.skills.games.smp.Role
 import net.ccbluex.agent.skills.games.smp.SharedWorldEnv
 import net.ccbluex.agent.skills.games.smp.Smp
-import net.ccbluex.agent.skills.games.smp.StashState
+import net.ccbluex.agent.skills.games.smp.Base
 import net.ccbluex.agent.skills.games.smp.Stat
 import net.ccbluex.agent.skills.games.smp.count
 import net.ccbluex.agent.skills.games.smp.done
@@ -152,7 +152,7 @@ class StasisTest {
         val smp = smpOf(
             senses = server.senses,
             options = quickOptions().copy(mode = Mode.COOP),
-            stash = StashState(HOME),
+            stash = Base(HOME),
             party = PartyOptions(role, trustedTeammates = setOf(teammate)),
             stations = listOf(stasis),
         )

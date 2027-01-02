@@ -23,7 +23,7 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.skills.games.smp.HOME
 import net.ccbluex.agent.skills.games.smp.MockSmpServer
 import net.ccbluex.agent.skills.games.smp.MockSmpVillagers
-import net.ccbluex.agent.skills.games.smp.StashState
+import net.ccbluex.agent.skills.games.smp.Base
 import net.ccbluex.agent.skills.games.smp.carried
 import net.ccbluex.agent.skills.games.smp.done
 import net.ccbluex.agent.skills.games.smp.homeServer
@@ -60,7 +60,7 @@ class GrindstoneTest {
         val smp = smpOf(
             senses = server.senses,
             options = quickOptions(),
-            stash = StashState(HOME),
+            stash = Base(HOME),
             stations = listOf(Grindstone(), Enchanting(minLevel = 12)),
         )
         server.runFor(smp, 180)

@@ -233,7 +233,7 @@ private class SoakTeam(private val dir: File) {
         server.agent.game = smpOf(
             senses = server.senses,
             options = options,
-            stash = StashState(HOME),
+            stash = Base(HOME),
             party = PartyOptions(role, servers.map { it.playerName }.toSet() - server.playerName),
             ledger = ledger,
             stations = if (role == Role.FARMER) farmerStations() else emptyList(),

@@ -195,7 +195,7 @@ class SmpAuctionTest {
             farm = FarmOptions(dryKelp = false),
             restock = RestockOptions.NONE,
         )
-        return smpOf(server.senses, options, StashState(home = HOME))
+        return smpOf(server.senses, options, Base(home = HOME))
     }
 
     @Test

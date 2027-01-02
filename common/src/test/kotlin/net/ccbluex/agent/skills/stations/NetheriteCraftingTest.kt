@@ -24,7 +24,7 @@ import net.ccbluex.agent.math.copy
 import net.ccbluex.agent.skills.games.smp.FarmOptions
 import net.ccbluex.agent.skills.games.smp.HOME
 import net.ccbluex.agent.skills.games.smp.MockSmpServer
-import net.ccbluex.agent.skills.games.smp.StashState
+import net.ccbluex.agent.skills.games.smp.Base
 import net.ccbluex.agent.skills.games.smp.carried
 import net.ccbluex.agent.skills.games.smp.done
 import net.ccbluex.agent.skills.games.smp.homeServer
@@ -68,7 +68,7 @@ class NetheriteCraftingTest {
         val smp = smpOf(
             senses = server.senses,
             options = quickOptions().copy(farm = FarmOptions()),
-            stash = StashState(HOME),
+            stash = Base(HOME),
             stations = listOf(
                 NetheriteCrafting(targetTemplates = 2, targetIngots = 1),
                 Smithing(keepLastTemplate = true),

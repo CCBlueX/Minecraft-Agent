@@ -30,9 +30,9 @@ import net.ccbluex.agent.skills.games.smp.Options
 import net.ccbluex.agent.skills.games.smp.PartyOptions
 import net.ccbluex.agent.skills.games.smp.RestockOptions
 import net.ccbluex.agent.skills.games.smp.Role
-import net.ccbluex.agent.skills.games.smp.SmpConfig
-import net.ccbluex.agent.skills.games.smp.SmpSnapshot
-import net.ccbluex.agent.skills.games.smp.StashState
+import net.ccbluex.agent.skills.games.smp.Config
+import net.ccbluex.agent.skills.games.smp.Snapshot
+import net.ccbluex.agent.skills.games.smp.Base
 import net.ccbluex.agent.skills.games.smp.UtilityCommands
 import net.ccbluex.agent.skills.market.AuctionBook
 import net.ccbluex.agent.skills.market.Economy
@@ -70,12 +70,12 @@ class SmpPaperHostLifecycleTest {
     @Test
     fun `a session survives despawn, respawn and a restart with a broken file`(@TempDir dir: File) {
         val ledger = PartyMarketLedger()
-        val config = SmpConfig(options)
+        val config = Config(options)
             .withCommands(Commands(utility = UtilityCommands(enderChest = "/ec")))
             .withParty(PartyOptions(Role.TRADER, trustedTeammates = setOf("PaperHostFarmer")))
             .withLedger(ledger)
         val chest = BlockPos(201, 12, 200)
-        val stash = StashState(BlockPos(200, 12, 200), chest, isSealed = true, stashedItems = 14)
+        val stash = Base(BlockPos(200, 12, 200), chest, isSealed = true, stashedItems = 14)
         val auction = OwnAuction(1, Items.DIAMOND, 4, 1_600.0, 120L)
 
         val server = StubServer()
@@ -109,7 +109,7 @@ class SmpPaperHostLifecycleTest {
 
         restarted.close()
         File(dir, "${file.name}.bak").delete()
-        assertNotNull(SnapshotFile(SmpSnapshot::class.java, file).load().join(), "the next save repaired the file")
+        assertNotNull(SnapshotFile(Snapshot::class.java, file).load().join(), "the next save repaired the file")
     }
 
     @Test
@@ -145,7 +145,7 @@ class SmpPaperHostLifecycleTest {
         File(dir, "StressTrader-smp.json").writeText("{corrupt-trader")
 
         val ledger = PartyMarketLedger()
-        val config = SmpConfig(options).withLedger(ledger)
+        val config = Config(options).withLedger(ledger)
         val host = SmpHost(dir, config)
         assertTrue(ledger.isMember("StressTrader"))
         assertEquals(fairValues, ledger.fairValue.snapshot())
@@ -165,12 +165,12 @@ class SmpPaperHostLifecycleTest {
     @Test
     fun `a config of its own gives a bot another party, stash and stations than the host has`(@TempDir dir: File) {
         val economy = EconomyOptions(fairValue = FairValueOptions(minSamples = 3, minDistinctSellers = 3))
-        val hostConfig = SmpConfig(options.copy(economy = economy))
+        val hostConfig = Config(options.copy(economy = economy))
             .withParty(PartyOptions(Role.FARMER, trustedTeammates = setOf("PaperMate")))
             .withStations(Brewing(minPerTarget = 2), VillagerTrading(maxTradesPerPass = 12), Anvil(maxLevelCost = 25))
         val own = hostConfig
             .withParty(PartyOptions(Role.TRADER, trustedTeammates = setOf("PaperAlly")))
-            .withStash(StashState(BlockPos(90, 64, 90), BlockPos(91, 64, 90), isSealed = true))
+            .withStash(Base(BlockPos(90, 64, 90), BlockPos(91, 64, 90), isSealed = true))
             .withStations(Brewing(minPerTarget = 3), VillagerTrading(maxEmeraldCost = 20), Anvil(maxLevelCost = 28))
         assertEquals(hostConfig.tasks.map { it.name }, own.tasks.map { it.name }, "each station is there once")
 
@@ -190,8 +190,8 @@ class SmpPaperHostLifecycleTest {
 
     private fun runTeam(dir: File, roles: Map<String, Role>): Map<String, FairValueTracker.History> {
         val ledger = PartyMarketLedger()
-        val config = SmpConfig(options).withLedger(ledger)
-            .withStash(StashState(BlockPos(100, 64, 100), BlockPos(101, 64, 100), isSealed = true))
+        val config = Config(options).withLedger(ledger)
+            .withStash(Base(BlockPos(100, 64, 100), BlockPos(101, 64, 100), isSealed = true))
         val samples = listOf("a" to 400.0, "b" to 410.0, "c" to 390.0).mapIndexed { index, (id, price) ->
             FairValueTracker.Sample(id, price, "Seller$index", 10L * index)
         }

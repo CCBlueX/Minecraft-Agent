@@ -125,7 +125,7 @@ class SmpTrapTest {
         server.mcPlayer.inventory.add(MockSmpItems.potion(Potions.FIRE_RESISTANCE, splash = true))
         server.combatTagTicks = 20
 
-        val portals = Session(server.agent, server.senses, SmpConfig()).defense.portals
+        val portals = Session(server.agent, server.senses, Config()).defense.portals
         val trap = assertNotNull(portals.find())
         assertTrue(PortalHazard.OBSIDIAN_CAGE in trap.hazards)
         assertTrue(PortalHazard.LAVA_TRAP in trap.hazards)
@@ -135,7 +135,7 @@ class SmpTrapTest {
             farm = FarmOptions(dryKelp = false),
             restock = RestockOptions.NONE,
         )
-        val smp = smpOf(server.senses, options, StashState(home = home, dimensionId = Level.NETHER))
+        val smp = smpOf(server.senses, options, Base(home = home, dimensionId = Level.NETHER))
         server.runFor(smp, 80)
 
         assertEquals(0, server.combatTagViolations)

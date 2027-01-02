@@ -25,7 +25,7 @@ import net.ccbluex.agent.skills.games.smp.HOME
 import net.ccbluex.agent.skills.games.smp.MockOffer
 import net.ccbluex.agent.skills.games.smp.MockSmpServer
 import net.ccbluex.agent.skills.games.smp.MockSmpVillagers
-import net.ccbluex.agent.skills.games.smp.StashState
+import net.ccbluex.agent.skills.games.smp.Base
 import net.ccbluex.agent.skills.games.smp.auction
 import net.ccbluex.agent.skills.games.smp.carried
 import net.ccbluex.agent.skills.games.smp.done
@@ -64,7 +64,7 @@ class VillagerTradingTest {
         server.giveItem(Item.of("book"), 4)
 
         val hall = VillagerTrading(maxTradesPerPass = 24, maxEmeraldCost = 24)
-        val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(hall))
+        val smp = smpOf(server.senses, quickOptions(), Base(HOME), stations = listOf(hall))
         server.runFor(smp, 220)
 
         val books = server.carried.filter { it.`is`(Items.ENCHANTED_BOOK) }
@@ -87,7 +87,7 @@ class VillagerTradingTest {
         server.villagers.spawnVillager(Vec3(300.5, 10.0, 302.5), listOf(stickOffer(maxUses = 2)))
 
         val hall = VillagerTrading(maxTradesPerPass = 1, restockBackoffTicks = 1_200)
-        val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(hall))
+        val smp = smpOf(server.senses, quickOptions(), Base(HOME), stations = listOf(hall))
         server.runFor(smp, 280)
 
         assertEquals(2, smp.done("VillagerTrading"), "used up the villager that had stock")
@@ -107,7 +107,7 @@ class VillagerTradingTest {
             listOf(MockOffer(emeralds(12), McItemStack(Item.of("book").toMinecraft(), 1), mending.copy(), maxUses = 4)),
         )
 
-        val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(VillagerTrading()))
+        val smp = smpOf(server.senses, quickOptions(), Base(HOME), stations = listOf(VillagerTrading()))
         server.runFor(smp, 120)
 
         assertEquals(2, server.carried.count { it.`is`(Items.ENCHANTED_BOOK) }, "bought past the reserve")
@@ -129,7 +129,7 @@ class VillagerTradingTest {
             ),
         )
 
-        val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(VillagerTrading()))
+        val smp = smpOf(server.senses, quickOptions(), Base(HOME), stations = listOf(VillagerTrading()))
         server.runFor(smp, 160)
 
         assertEquals(0, server.villagers.droppedOnClose, "dropped leftover payment items on close")

@@ -54,10 +54,10 @@ class SmpDimensionTest {
         prepareNether(server)
         val smp = smpOf(server.senses, quickOptions(minStash = 4))
         val stashes = listOf(
-            StashState(HOME, netherChest, dimensionId = Level.NETHER),
-            StashState(HOME, overworldChest, dimensionId = Level.OVERWORLD),
+            Base(HOME, netherChest, dimensionId = Level.NETHER),
+            Base(HOME, overworldChest, dimensionId = Level.OVERWORLD),
         )
-        smp.restore(SmpSnapshot(BasesSnapshot(stashes.associateBy { it.dimensionId })))
+        smp.restore(Snapshot(BasesSnapshot(stashes.associateBy { it.dimensionId })))
 
         server.runFor(smp, 160)
         val fromNether = smp.done("DimensionHarvest")
@@ -85,7 +85,7 @@ class SmpDimensionTest {
         val server = islandServer("EndBot")
         server.wear(Items.ELYTRA)
         server.giveItem(Items.FIREWORK_ROCKET, 4)
-        val smp = smpOf(server.senses, quickOptions(), StashState(END_HOME, dimensionId = Level.END))
+        val smp = smpOf(server.senses, quickOptions(), Base(END_HOME, dimensionId = Level.END))
         server.runFor(smp, 30)
         server.fallOffIsland()
         server.runFor(smp, 40)
@@ -104,7 +104,7 @@ class SmpDimensionTest {
         server.giveItem(Items.ENDER_PEARL, 2)
         server.fallOffIsland(y = 8.0)
 
-        val session = Session(server.agent, server.senses, SmpConfig())
+        val session = Session(server.agent, server.senses, Config())
         val recovery = Flight(session).leaveVoid(Vec3.atBottomCenterOf(END_HOME))
 
         assertEquals(VoidRecovery.PEARL_BACK, recovery)
@@ -117,7 +117,7 @@ class SmpDimensionTest {
         edge.dimensionId = Level.END
         edge.mcPlayer.snapTo(304.5, 10.0, 296.5, 0f, 0f)
         edge.mcPlayer.setOnGround(true)
-        val edgeSmp = smpOf(edge.senses, quickOptions(), StashState(END_HOME, dimensionId = Level.END))
+        val edgeSmp = smpOf(edge.senses, quickOptions(), Base(END_HOME, dimensionId = Level.END))
         edge.runFor(edgeSmp, 2)
         assertTrue(edge.body.safeWalk, "safeWalk near the End void was overwritten by the navigator")
 
@@ -126,7 +126,7 @@ class SmpDimensionTest {
         harvester.mcPlayer.snapTo(296.5, 10.0, 296.5, 0f, 0f)
         harvester.mcPlayer.setOnGround(true)
         harvester.place(McBlocks.CHORUS_FLOWER, BlockPos(301, 10, 296))
-        val harvestSmp = smpOf(harvester.senses, quickOptions(), StashState(END_HOME, dimensionId = Level.END))
+        val harvestSmp = smpOf(harvester.senses, quickOptions(), Base(END_HOME, dimensionId = Level.END))
         var safeWalkedWhileHarvesting = false
         repeat(20) {
             harvester.runFor(harvestSmp, 1)
@@ -144,7 +144,7 @@ class SmpDimensionTest {
         server.giveItem(Items.ELYTRA, 1)
         server.giveItem(Items.FIREWORK_ROCKET, 4)
         server.giveItem(Items.ENDER_PEARL, 2)
-        val smp = smpOf(server.senses, quickOptions(), StashState(END_HOME, dimensionId = Level.END))
+        val smp = smpOf(server.senses, quickOptions(), Base(END_HOME, dimensionId = Level.END))
         server.runFor(smp, 2)
 
         server.mcPlayer.snapTo(300.5, 11.0, 296.5, 0f, 0f)

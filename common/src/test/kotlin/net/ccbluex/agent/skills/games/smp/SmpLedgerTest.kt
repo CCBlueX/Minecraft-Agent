@@ -92,7 +92,7 @@ class SmpLedgerTest {
         val earlySmp = smpOf(
             senses = early.senses,
             options = quickOptions(fairValue = fairValueOptions),
-            stash = StashState(HOME),
+            stash = Base(HOME),
             party = PartyOptions(Role.TRADER, setOf("LateBot")),
             ledger = ledger,
         )
@@ -108,7 +108,7 @@ class SmpLedgerTest {
         val lateSmp = smpOf(
             senses = late.senses,
             options = quickOptions(fairValue = fairValueOptions),
-            stash = StashState(HOME),
+            stash = Base(HOME),
             party = PartyOptions(Role.TRADER, setOf(early.playerName)),
             ledger = ledger,
         )
@@ -191,11 +191,11 @@ class SmpLedgerTest {
         val smp = smpOf(
             senses = server.senses,
             options = options.copy(economy = options.economy.copy(maxPostedOrders = 1)),
-            stash = StashState(HOME),
+            stash = Base(HOME),
         )
         if (knowsPrices) {
             val prices = MarketSnapshot(learnedPrices(server, fairValue).snapshot())
-            smp.restore(SmpSnapshot(market = prices, ticks = 310L))
+            smp.restore(Snapshot(market = prices, ticks = 310L))
         }
         server.runFor(smp, ticks)
         val spentShare = if (server.flipSpent >= cash * 0.75) server.flipSpent / cash else 0.0
@@ -307,11 +307,11 @@ class SmpLedgerTest {
             val smp = smpOf(
                 senses = server.senses,
                 options = quickOptions(minStash = 100, exposure = ExposureLimits(0.35, 0.75, 0.15)),
-                stash = StashState(HOME),
+                stash = Base(HOME),
                 party = PartyOptions(role, members.map { it.playerName }.toSet() - server.playerName),
                 ledger = ledger,
             )
-            if (ledger == null) smp.restore(SmpSnapshot(market = MarketSnapshot(prices.snapshot())))
+            if (ledger == null) smp.restore(Snapshot(market = MarketSnapshot(prices.snapshot())))
             server.agent.game = smp
         }
 

@@ -32,7 +32,7 @@ import net.ccbluex.agent.skills.build.isPlaced
  */
 @ExperimentalAgentApi
 public data class BasesSnapshot @JvmOverloads constructor(
-    public val stashes: Map<String, StashState> = emptyMap(),
+    public val stashes: Map<String, Base> = emptyMap(),
     public val serverHome: BlockPos? = null,
     public val landing: BlockPos? = null,
     public val isBuilt: Boolean = false,
@@ -45,7 +45,7 @@ public data class BasesSnapshot @JvmOverloads constructor(
 internal class Bases(private val session: Session) {
     private val agent = session.agent
     private val senses = session.senses
-    private val stashes = LinkedHashMap<String, StashState>()
+    private val stashes = LinkedHashMap<String, Base>()
     private val compromised = LinkedHashSet<BlockPos>()
     private var homeDimension = session.config.stash.dimensionId
     private var lastDimension = dimension
@@ -62,7 +62,7 @@ internal class Bases(private val session: Session) {
 
     val dimension: String get() = agent.body.level.dimension()
 
-    val here: StashState get() = stashes[dimension] ?: StashState(dimensionId = dimension)
+    val here: Base get() = stashes[dimension] ?: Base(dimensionId = dimension)
 
     val home: BlockPos? get() = here.home ?: senses.serverHome?.takeIf { homeDimension == dimension }
 
@@ -73,7 +73,7 @@ internal class Bases(private val session: Session) {
 
     fun enteredDimension(): Boolean = (lastDimension != dimension).also { lastDimension = dimension }
 
-    fun settle(stash: StashState) {
+    fun settle(stash: Base) {
         stashes[stash.dimensionId] = stash
         homeDimension = stash.dimensionId
         isBuilt = isBuilt || stash.home != null && (stash.isSealed || stash.chest != null)
@@ -92,7 +92,7 @@ internal class Bases(private val session: Session) {
         session.goal = reason
     }
 
-    fun moved(to: StashState?) {
+    fun moved(to: Base?) {
         if (to != null) {
             compromised += listOfNotNull(home, here.chest)
             settle(to)

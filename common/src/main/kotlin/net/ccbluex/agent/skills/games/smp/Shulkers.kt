@@ -76,7 +76,7 @@ internal fun Inventory.emptyShulkerSlot(): Int = stacks.indexOfFirst { it.isShul
  * @agent gemini-4-neon
  * @agent claude-opus-5-6
  */
-internal fun Session.vaultChests(stash: StashState): List<BlockPos> {
+internal fun Session.vaultChests(stash: Base): List<BlockPos> {
     val level = agent.body.level
     val anchor = stash.home ?: stash.chest ?: return emptyList()
     val around = level.nearestBlocks(anchor, 6, 2, Int.MAX_VALUE) { _, state -> state.`is`(Blocks.CHEST) }

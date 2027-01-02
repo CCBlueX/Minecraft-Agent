@@ -23,8 +23,8 @@ import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.skills.SnapshotFile
 import net.ccbluex.agent.skills.games.smp.LevelSenses
 import net.ccbluex.agent.skills.games.smp.Smp
-import net.ccbluex.agent.skills.games.smp.SmpConfig
-import net.ccbluex.agent.skills.games.smp.SmpSnapshot
+import net.ccbluex.agent.skills.games.smp.Config
+import net.ccbluex.agent.skills.games.smp.Snapshot
 import net.ccbluex.agent.skills.market.PartyMarketLedger
 import net.ccbluex.agent.world.Level
 import java.io.File
@@ -40,13 +40,13 @@ import java.util.function.Consumer
 @ExperimentalAgentApi
 public class SmpHost @JvmOverloads constructor(
     public val storageDir: File,
-    public val config: SmpConfig = SmpConfig(),
+    public val config: Config = Config(),
 ) : BotListener {
     private class Entry(
         val name: String,
-        val config: SmpConfig,
+        val config: Config,
         val commandSink: Consumer<String>,
-        val file: SnapshotFile<SmpSnapshot>,
+        val file: SnapshotFile<Snapshot>,
         var senses: LevelSenses,
         var smp: Smp,
     )
@@ -72,14 +72,14 @@ public class SmpHost @JvmOverloads constructor(
      * Lets [bot] play by [config]; without a [commandSink] it runs its commands as a player.
      */
     @JvmOverloads
-    public fun attach(bot: Bot, config: SmpConfig = this.config, commandSink: Consumer<String>? = null): Smp {
+    public fun attach(bot: Bot, config: Config = this.config, commandSink: Consumer<String>? = null): Smp {
         val level = checkNotNull(bot.body?.level) { "Bot ${bot.name} has no spawned body" }
         val sink = commandSink ?: Consumer { bot.player?.performCommand(it.trim().removePrefix("/")) }
         return attach(bot.name, level, config, sink).also(bot::play)
     }
 
-    internal fun attach(name: String, level: Level, config: SmpConfig, commandSink: Consumer<String>): Smp {
-        val file = SnapshotFile(SmpSnapshot::class.java, fileFor(name))
+    internal fun attach(name: String, level: Level, config: Config, commandSink: Consumer<String>): Smp {
+        val file = SnapshotFile(Snapshot::class.java, fileFor(name))
         val senses = LevelSenses(level, name, config, commandSink)
         val smp = Smp(senses, config, file)
         entries[key(name)] = Entry(name, config, commandSink, file, senses, smp)

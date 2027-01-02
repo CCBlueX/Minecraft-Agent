@@ -28,8 +28,8 @@ import net.ccbluex.agent.skills.games.smp.RestockOptions
 import net.ccbluex.agent.skills.games.smp.Role
 import net.ccbluex.agent.skills.games.smp.ServerEvent
 import net.ccbluex.agent.skills.games.smp.Smp
-import net.ccbluex.agent.skills.games.smp.SmpConfig
-import net.ccbluex.agent.skills.games.smp.StashState
+import net.ccbluex.agent.skills.games.smp.Config
+import net.ccbluex.agent.skills.games.smp.Base
 import net.ccbluex.agent.skills.games.smp.UtilityCommands
 import net.ccbluex.agent.skills.market.AuctionBook
 import net.ccbluex.agent.skills.market.OwnAuction
@@ -56,7 +56,7 @@ class SmpPaperMultiBotTest {
         "PaperTrader" to Role.TRADER,
         "PaperWatcher" to Role.WATCHER,
     )
-    private val config = SmpConfig(Options(restock = RestockOptions.NONE))
+    private val config = Config(Options(restock = RestockOptions.NONE))
         .withCommands(
             Commands(
                 utility = UtilityCommands(
@@ -67,7 +67,7 @@ class SmpPaperMultiBotTest {
                 ),
             ),
         )
-        .withStash(StashState(BlockPos(300, 12, 300), sharedChest, isSealed = true))
+        .withStash(Base(BlockPos(300, 12, 300), sharedChest, isSealed = true))
 
     @Test
     fun `a team heeds only its own alarms and comes back from its files and backups`(@TempDir dir: File) {

@@ -55,7 +55,7 @@ class SmpCombatTest {
     fun `sees crystals, charged anchors and diving maces`() {
         val server = MockSmpServer()
         server.mcPlayer.snapTo(325.5, 10.0, 300.5, 0f, 0f)
-        val session = Session(server.agent, server.senses, SmpConfig())
+        val session = Session(server.agent, server.senses, Config())
         val combat = session.defense.combat
 
         val crystal = server.spawnCrystal(Vec3(327.5, 10.0, 300.5))
@@ -153,7 +153,7 @@ class SmpCombatTest {
         server.spawnCrystal(origin)
         server.giveItem(Items.OBSIDIAN, 4)
         server.giveItem(Items.TOTEM_OF_UNDYING, 1)
-        val hazards = Hazards(Session(server.agent, server.senses, SmpConfig()))
+        val hazards = Hazards(Session(server.agent, server.senses, Config()))
         assertTrue(hazards.isExposedTo(origin))
         val healthWithoutCover = server.healthAfterBlast(origin)
 
@@ -289,7 +289,7 @@ class SmpCombatTest {
         server.mcPlayer.startFallFlying()
         server.mcPlayer.cooldowns.addCooldown(mcStack(Items.FIREWORK_ROCKET), 40)
         val hunter = server.spawnOpponent("Hunter", Vec3(305.5, 15.0, 300.5), Items.NETHERITE_SWORD)
-        val session = Session(server.agent, server.senses, SmpConfig())
+        val session = Session(server.agent, server.senses, Config())
 
         assertFalse(Flight(session).flee(hunter.toAgent(), usesPearl = false, usesElytra = true))
         assertEquals(0, server.combat.rocketsFired)
@@ -306,7 +306,7 @@ class SmpCombatTest {
         server.mcPlayer.snapTo(300.5, 10.0, 300.5, 0f, 0f)
         server.giveItem(Items.DIAMOND_SWORD, 1)
         val target = server.spawnOpponent("Hunter", Vec3(303.95, 10.0, 300.5), Items.NETHERITE_SWORD)
-        val combat = Session(server.agent, server.senses, SmpConfig()).defense.combat
+        val combat = Session(server.agent, server.senses, Config()).defense.combat
 
         assertFalse(combat.strike(target.toAgent(), slot = 0), "hit a hitbox more than three blocks away")
         target.snapTo(303.0, 10.0, 300.5, 0f, 0f)

@@ -44,7 +44,7 @@ import java.util.function.Predicate
 public class LevelSenses @JvmOverloads constructor(
     level: Level,
     ownName: String,
-    private val config: SmpConfig,
+    private val config: Config,
     private val commandSink: Consumer<String>,
     private val mayModify: Predicate<BlockPos>? = null,
     private val clock: LongSupplier = LongSupplier(System::currentTimeMillis),

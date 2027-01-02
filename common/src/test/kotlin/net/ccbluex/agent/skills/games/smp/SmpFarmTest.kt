@@ -113,7 +113,7 @@ class SmpFarmTest {
             farm = FarmOptions(range = 14.0, dryKelp = false, expandReserve = 0),
             restock = RestockOptions.NONE,
         )
-        val smp = smpOf(server.senses, options, StashState(home = HOME, chest = chest))
+        val smp = smpOf(server.senses, options, Base(home = HOME, chest = chest))
         assertEquals(8, crops(server).size)
 
         runUntil(server, smp, 320) { smp.phase == "Idle" && smp.done("ExpandingFarm") >= 8 }
@@ -215,7 +215,7 @@ class SmpFarmTest {
             restock = RestockOptions.NONE,
             kit = kit,
         )
-        val smp = smpOf(server.senses, options, StashState(home = HOME, chest = vault))
+        val smp = smpOf(server.senses, options, Base(home = HOME, chest = vault))
         server.runFor(smp, 180)
 
         assertEquals(emptyMap(), kit.missing(server.agent.body.player))
@@ -234,7 +234,7 @@ class SmpFarmTest {
         server.giveItem(Items.COAL, 8)
         server.giveItem(Items.POTATO, 16)
         val options = Options(farm = FarmOptions(range = 8.0), restock = RestockOptions.NONE)
-        server.runFor(smpOf(server.senses, options, StashState(home = HOME)), 120)
+        server.runFor(smpOf(server.senses, options, Base(home = HOME)), 120)
 
         assertEquals(16, server.carried(Items.POTATO), "the smoker got potatoes it has no recipe for")
     }
@@ -253,7 +253,7 @@ class SmpFarmTest {
             server.giveItem(Items.SUGAR_CANE, 3)
             val farm = FarmOptions(range = 8.0, dryKelp = false, expandFarm = true, expandReserve = 0)
             val options = Options(farm = farm, restock = RestockOptions.NONE)
-            server.runFor(smpOf(server.senses, options, StashState(home = HOME)), 160)
+            server.runFor(smpOf(server.senses, options, Base(home = HOME)), 160)
             return crops(server).count { it.z == 302 } - 1
         }
         assertTrue(planted(McBlocks.ROOTED_DIRT) > 0, "left rooted dirt empty")
@@ -280,7 +280,7 @@ class SmpFarmTest {
     @Test
     fun `finds what the Nether and the End have to gather`() {
         val server = MockSmpServer()
-        val session = Session(server.agent, server.senses, SmpConfig())
+        val session = Session(server.agent, server.senses, Config())
         val level = server.agent.body.level
         server.dimensionId = Level.NETHER
         server.place(McBlocks.NETHER_QUARTZ_ORE, BlockPos(303, 10, 300))

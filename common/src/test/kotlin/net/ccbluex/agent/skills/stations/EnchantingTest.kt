@@ -21,7 +21,7 @@ package net.ccbluex.agent.skills.stations
 
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.skills.games.smp.HOME
-import net.ccbluex.agent.skills.games.smp.StashState
+import net.ccbluex.agent.skills.games.smp.Base
 import net.ccbluex.agent.skills.games.smp.carried
 import net.ccbluex.agent.skills.games.smp.done
 import net.ccbluex.agent.skills.games.smp.homeServer
@@ -55,7 +55,7 @@ class EnchantingTest {
         server.giveItem(Items.NETHERITE_INGOT, 1)
         assertFalse(Smithing().canUse(server.agent, HOME))
 
-        val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(Smithing(), Enchanting()))
+        val smp = smpOf(server.senses, quickOptions(), Base(HOME), stations = listOf(Smithing(), Enchanting()))
         server.runFor(smp, 120)
 
         assertEquals(0, smp.done("Smithing"))

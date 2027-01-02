@@ -25,7 +25,7 @@ import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.Skills
 import net.ccbluex.agent.skills.SnapshotFile
 import net.ccbluex.agent.skills.games.smp.Smp
-import net.ccbluex.agent.skills.games.smp.SmpSnapshot
+import net.ccbluex.agent.skills.games.smp.Snapshot
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.entity.Player
 import java.io.File
@@ -74,7 +74,7 @@ internal fun Smp.begin(agent: Agent): Smp {
  * @agent claude-opus-5-6
  */
 internal fun flushSaves() {
-    SnapshotFile(SmpSnapshot::class.java, File("unused")).flush()
+    SnapshotFile(Snapshot::class.java, File("unused")).flush()
 }
 
 /**

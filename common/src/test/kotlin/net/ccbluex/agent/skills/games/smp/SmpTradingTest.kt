@@ -173,7 +173,7 @@ class SmpTradingTest {
             farm = FarmOptions(dryKelp = false),
             restock = RestockOptions.NONE,
         )
-        val smp = smpOf(server.senses, options, StashState(home = HOME))
+        val smp = smpOf(server.senses, options, Base(home = HOME))
         server.runFor(smp, 240)
 
         assertTrue(smp.done("Arbitrage") >= 1)
@@ -233,7 +233,7 @@ class SmpTradingTest {
         val noAuction = object : Senses by server.senses {
             override val commands: Commands = Commands(market = MarketCommands(shop = "/shop", auction = null))
         }
-        val session = Session(server.agent, noAuction, SmpConfig(options = quickOptions()))
+        val session = Session(server.agent, noAuction, Config(options = quickOptions()))
         val scope = TickScope()
         var bought = true
         val job = scope.launch { bought = session.buy(listing) }

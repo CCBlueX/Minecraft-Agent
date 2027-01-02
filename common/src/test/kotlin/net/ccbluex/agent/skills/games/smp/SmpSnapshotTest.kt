@@ -48,7 +48,7 @@ class SmpSnapshotTest {
         val server = auctionServer(chest)
         val options = quickOptions(reserve = 500.0, minStash = 4)
         val oneSlot = options.copy(economy = options.economy.copy(auctionSlots = 1, listingTtlTicks = 2_000L))
-        val first = smpOf(server.senses, oneSlot, StashState(HOME, chest, isSealed = true, sealPos = HOME.above(2)))
+        val first = smpOf(server.senses, oneSlot, Base(HOME, chest, isSealed = true, sealPos = HOME.above(2)))
         server.runFor(first, 12)
         assertEquals(1, first.auctions.auctions.size)
         assertEquals(1, server.market.ownAuctions.size)
@@ -94,7 +94,7 @@ class SmpSnapshotTest {
         ranker.record(FarmSource.DIMENSION, 1_800.0, 200L)
         val server = homeServer()
         val smp = smpOf(server.senses, quickOptions())
-        smp.restore(SmpSnapshot(farmYields = ranker.snapshot()))
+        smp.restore(Snapshot(farmYields = ranker.snapshot()))
 
         val yields = reloaded(smp).farmYields
         assertEquals(ranker.snapshot(), yields)
@@ -110,7 +110,7 @@ class SmpSnapshotTest {
         server.sellQuotes += SellQuote(Items.BAMBOO, 20.0, "crops")
         server.giveItem(Items.BAMBOO, 16)
         val options = quickOptions(minStash = 4)
-        val smp = smpOf(server.senses, options.copy(saveIntervalTicks = 200), StashState(HOME), file = file)
+        val smp = smpOf(server.senses, options.copy(saveIntervalTicks = 200), Base(HOME), file = file)
 
         server.runFor(smp, 40)
         assertTrue(server.totalEarned > 0.0)
@@ -133,7 +133,7 @@ class SmpSnapshotTest {
     fun `plays on from the backup when its file is cut off and writes a whole one again`() {
         val file = File(dir, "bot.json")
         val server = homeServer(2_000.0)
-        val stash = StashState(HOME, BlockPos(301, 10, 300), isSealed = true, stashedItems = 8)
+        val stash = Base(HOME, BlockPos(301, 10, 300), isSealed = true, stashedItems = 8)
         val options = quickOptions(minStash = 4).copy(saveIntervalTicks = 10)
         val first = smpOf(server.senses, options, stash, file = snapshotFile(file))
         server.runFor(first, 40)
@@ -183,7 +183,7 @@ class SmpSnapshotTest {
     /**
      * What [smp] knows, written to a file and read again.
      */
-    private fun reloaded(smp: Smp): SmpSnapshot {
+    private fun reloaded(smp: Smp): Snapshot {
         val file = snapshotFile(File(dir, "reloaded.json"))
         file.save(assertNotNull(smp.snapshot()))
         return assertNotNull(file.load().join())

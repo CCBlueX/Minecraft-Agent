@@ -36,11 +36,11 @@ import java.util.concurrent.CompletableFuture
 @ExperimentalAgentApi
 public class Smp @JvmOverloads constructor(
     override val senses: Senses,
-    public val config: SmpConfig = SmpConfig(),
-    private val file: SnapshotFile<SmpSnapshot>? = null,
+    public val config: Config = Config(),
+    private val file: SnapshotFile<Snapshot>? = null,
 ) : GameMode {
-    private var loading: CompletableFuture<SmpSnapshot?>? = file?.load()
-    private var restored: SmpSnapshot? = null
+    private var loading: CompletableFuture<Snapshot?>? = file?.load()
+    private var restored: Snapshot? = null
     private var board: List<String> = emptyList()
     private val earlyEvents = ArrayList<ServerEvent>()
 
@@ -57,12 +57,12 @@ public class Smp @JvmOverloads constructor(
     /**
      * What the bot knows, null before it played or read its [file].
      */
-    public fun snapshot(): SmpSnapshot? = session?.snapshot() ?: restored
+    public fun snapshot(): Snapshot? = session?.snapshot() ?: restored
 
     /**
      * Continues from [snapshot] instead of the saved one.
      */
-    public fun restore(snapshot: SmpSnapshot) {
+    public fun restore(snapshot: Snapshot) {
         loading = null
         restored = snapshot
         session?.restore(snapshot)

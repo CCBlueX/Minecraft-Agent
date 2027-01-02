@@ -134,7 +134,7 @@ class SmpBaseTest {
         server.hearts = 3
         server.giveItem(Items.DIAMOND_SWORD, 1)
         val hunter = server.spawnOpponent("Hunter", Vec3(335.5, 10.0, 330.5))
-        val combat = Session(server.agent, server.senses, SmpConfig(options)).defense.combat
+        val combat = Session(server.agent, server.senses, Config(options)).defense.combat
         val decision = assertIs<CombatDecision.Flee>(combat.assess(hunter.toAgent()))
         assertEquals(FleeReason.CRITICAL_HEARTS, decision.reason)
 
