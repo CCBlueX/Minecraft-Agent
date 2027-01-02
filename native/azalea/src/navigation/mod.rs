@@ -27,15 +27,16 @@ pub(crate) use walk::Navigation;
 pub use walk::NavigationEvent;
 
 use crate::body::{
-    look_around, release_dug, reset_slots, tick_hands, tick_interpolations, tick_senses,
-    update_hands, update_hud, update_interpolations, update_senses,
+    look_around, release_dug, reset_slots, send_clicks, tick_hands, tick_interpolations,
+    tick_senses, update_hands, update_hud, update_interpolations, update_senses,
 };
 use crate::motion::adopt_state;
 use azalea::app::{App, Plugin, PreUpdate, Update};
-use azalea::client_inventory::InventorySystems;
+use azalea::client_inventory::{InventorySystems, ensure_has_sent_carried_item};
 use azalea::connection::read_packets;
 use azalea::core::tick::GameTick;
 use azalea::ecs::prelude::*;
+use azalea::ecs::schedule::ScheduleCleanupPolicy;
 use azalea::interact::handle_start_use_item_queued;
 use azalea::mining::MiningSystems;
 use azalea::movement::MoveEventsSystems;
@@ -52,6 +53,12 @@ pub(crate) struct NavigationPlugin;
 
 impl Plugin for NavigationPlugin {
     fn build(&self, app: &mut App) {
+        app.world_mut()
+            .schedule_scope(GameTick, |world, ticking| {
+                let policy = ScheduleCleanupPolicy::RemoveSystemsOnly;
+                ticking.remove_systems_in_set(ensure_has_sent_carried_item, world, policy)
+            })
+            .expect("azalea sends the selected slot");
         app.add_message::<GotoEvent>()
             .add_message::<PathFoundEvent>()
             .add_message::<StopPathfindingEvent>()
@@ -87,6 +94,8 @@ impl Plugin for NavigationPlugin {
             .add_systems(
                 GameTick,
                 (
+                    send_clicks,
+                    ensure_has_sent_carried_item,
                     adopt_state,
                     follow,
                     tick_senses,

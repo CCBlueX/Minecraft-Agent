@@ -184,8 +184,9 @@ impl Agent {
                 let is_free =
                     self.read(|body| !body.player().bounds(body.motion()).intersects(&cell));
                 let aim = self.aim(is_wanted, &targets);
-                if let (Aim::On(hit), true, 0) = (&aim, is_free, delay) {
-                    self.act(|body| body.use_item_on(hit));
+                if let (Aim::On(hit), true, 0) = (&aim, is_free, delay)
+                    && self.act(|body| body.use_item_on(hit))
+                {
                     delay = 8;
                 }
                 delay = delay.max(1) - 1;
@@ -199,8 +200,10 @@ impl Agent {
         let is_used = within(10, async {
             loop {
                 let is_wanted = |hit: &Hit| hit.pos == pos && sides.contains(&hit.side);
-                if let Aim::On(hit) = self.aim(is_wanted, &[(pos, sides)]) {
-                    return self.act(|body| body.use_item_on(&hit));
+                if let Aim::On(hit) = self.aim(is_wanted, &[(pos, sides)])
+                    && self.act(|body| body.use_item_on(&hit))
+                {
+                    return true;
                 }
                 next_tick().await;
             }

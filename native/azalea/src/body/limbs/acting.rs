@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::Limbs;
+use super::{Deed, Limbs};
 use crate::body::digging::DESTROY_DELAY;
 use crate::body::hands::{can_start_using, item_in};
 use crate::body::{catalog, spending_catalog, stacks, tools};
@@ -27,8 +27,8 @@ use azalea::core::direction::Direction;
 use azalea::core::entity_id::MinecraftEntityId;
 use azalea::protocol::packets::game::s_interact::InteractionHand;
 use azalea::protocol::packets::game::{
-    ServerboundAttack, ServerboundContainerClose, ServerboundInteract, ServerboundPlayerAction,
-    ServerboundPlayerCommand, ServerboundSelectTrade, ServerboundUseItem,
+    ServerboundAttack, ServerboundContainerClose, ServerboundGamePacket, ServerboundInteract,
+    ServerboundPlayerAction, ServerboundPlayerCommand, ServerboundSelectTrade, ServerboundUseItem,
 };
 use azalea::protocol::packets::game::{s_player_action, s_player_command};
 use azalea::registry::builtin::EntityKind;
@@ -118,27 +118,36 @@ impl Body for Limbs {
     }
 
     fn click(&mut self, click: Click) {
+        if self.hands.used().is_some() {
+            self.release_item();
+        }
         let packet = stacks::click(&mut self.inventory, click);
-        self.send(packet);
+        self.clicks
+            .hold(ServerboundGamePacket::ContainerClick(packet));
         self.orders.changes_inventory = true;
         self.show_inventory();
     }
 
     fn select_offer(&mut self, index: usize) {
-        self.send(ServerboundSelectTrade { item: index as u32 });
+        let packet = ServerboundSelectTrade { item: index as u32 };
+        self.clicks.hold(ServerboundGamePacket::SelectTrade(packet));
     }
 
     fn close_menu(&mut self) {
-        self.send(ServerboundContainerClose {
+        let packet = ServerboundContainerClose {
             container_id: self.inventory.id,
-        });
+        };
+        self.clicks
+            .hold(ServerboundGamePacket::ContainerClose(packet));
         stacks::close(&mut self.inventory);
         self.orders.changes_inventory = true;
         self.show_inventory();
     }
 
     fn attack(&mut self, entity: i32) {
-        self.send_slot();
+        if self.hands.used().is_some() || !self.can_do(Deed::Attack) {
+            return;
+        }
         self.send(ServerboundAttack {
             entity_id: MinecraftEntityId(entity),
         });
@@ -153,7 +162,9 @@ impl Body for Limbs {
     }
 
     fn interact(&mut self, entity: i32, point: DVec3) {
-        self.send_slot();
+        if self.hands.used().is_some() || !self.can_do(Deed::Use) {
+            return;
+        }
         let seen = self.entities.iter().find(|seen| seen.id == entity);
         let pos = seen.map_or(point, |seen| seen.pos);
         self.send(ServerboundInteract {
@@ -165,10 +176,10 @@ impl Body for Limbs {
     }
 
     fn use_item(&mut self, hand: Hand) -> bool {
-        if self.orders.is_digging || self.hands.used().is_some() {
+        let is_busy = self.orders.is_digging || self.hands.used().is_some();
+        if is_busy || !self.can_do(Deed::Use) {
             return false;
         }
-        self.send_slot();
         let seq = self.predictions.start_predicting();
         self.send(ServerboundUseItem {
             hand: match hand {
@@ -192,7 +203,10 @@ impl Body for Limbs {
         if self.hands.used().is_none() {
             return;
         }
-        self.send_slot();
+        if !self.can_do(Deed::Release) {
+            self.is_releasing = true;
+            return;
+        }
         self.hands.stop_using();
         self.send(ServerboundPlayerAction {
             action: s_player_action::Action::ReleaseUseItem,

@@ -19,10 +19,12 @@
 
 mod haste;
 mod process;
+mod respawn;
 mod swarm;
 
 pub use haste::HastePlugin;
-pub use process::{Console, Server, anticheat};
+pub use process::{Console, Server};
+pub use respawn::RespawnPlugin;
 pub use swarm::{bot_name, join};
 
 use azalea::ClientInformation;

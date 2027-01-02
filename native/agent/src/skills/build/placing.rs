@@ -164,9 +164,12 @@ impl Agent {
                 let seen = pick(terrain.region(), eye, view, REACH + 0.2);
                 if let Some(seen) = seen.filter(|seen| gives(ways, pos, seen, view)) {
                     self.stand();
-                    return self.act(|body| body.use_item_on(&seen));
+                    if self.act(|body| body.use_item_on(&seen)) {
+                        return true;
+                    }
+                } else {
+                    self.look_at(hit.point - hit.side.step().as_dvec3() * 0.01);
                 }
-                self.look_at(hit.point - hit.side.step().as_dvec3() * 0.01);
                 next_tick().await;
             }
         });

@@ -21,6 +21,7 @@ mod acting;
 mod moving;
 
 use super::bot::BotItem;
+use super::clicks::Clicks;
 use super::digging::{DestroySpeed, Digging, Dug, show};
 use super::hands::Hands;
 use super::packets::Cooldowns;
@@ -49,10 +50,10 @@ use azalea::protocol::packets::game::{
 };
 use azalea::registry::builtin::{Attribute, MobEffect};
 use minecraft_agent::item::{self, Offer};
-use minecraft_agent::math::{self, Direction};
+use minecraft_agent::math::{self, Aabb, Direction};
 use minecraft_agent::navigation::{Hit, Rotation};
 use minecraft_agent::simulation::{Input, Motion, MotionTraits, Player};
-use minecraft_agent::skills::{Effect, EffectKind, Entity as Seen, Screen, Vitals};
+use minecraft_agent::skills::{Body, Effect, EffectKind, Entity as Seen, Screen, Vitals};
 use minecraft_agent::world::{BlockFlag, BlockKind, Mechanics};
 use std::mem;
 
@@ -61,6 +62,7 @@ pub(crate) struct Limbs {
     pub entities: Vec<Seen>,
     pub screen: Screen,
     spends_materials: bool,
+    pub clicks: Clicks,
     id: MinecraftEntityId,
     player: Player,
     motion: Motion,
@@ -85,12 +87,25 @@ pub(crate) struct Limbs {
     is_sneaking: bool,
     predictions: BlockStatePredictionHandler,
     sent_slot: Option<u8>,
+    is_releasing: bool,
     orders: Orders,
+}
+
+/// @agent claude-opus-5-6
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Deed {
+    #[default]
+    None,
+    Release,
+    Attack,
+    Use,
+    Dig,
 }
 
 /// @agent claude-opus-5-6
 #[derive(Default)]
 struct Orders {
+    last: Deed,
     input: Option<Input>,
     packets: Vec<ServerboundGamePacket>,
     messages: Vec<String>,
@@ -107,6 +122,7 @@ impl Default for Limbs {
             entities: Vec::new(),
             screen: Screen::default(),
             spends_materials: false,
+            clicks: Clicks::default(),
             id: MinecraftEntityId::default(),
             player: Player::default(),
             motion: Motion::new(Mechanics::V26_4_1, MotionTraits::default()),
@@ -131,6 +147,7 @@ impl Default for Limbs {
             is_sneaking: false,
             predictions: BlockStatePredictionHandler::default(),
             sent_slot: None,
+            is_releasing: false,
             orders: Orders::default(),
         }
     }
@@ -212,10 +229,17 @@ impl Limbs {
         let speed = attributes.get(Attribute::AttackSpeed).unwrap_or(4.0);
         let ticks = f64::from(**bot.attacked) + 0.5;
         self.attack_strength = (ticks * speed / 20.0).clamp(0.0, 1.0) as f32;
+        if mem::take(&mut self.is_releasing) {
+            self.release_item();
+        }
     }
 
     pub fn finish(&mut self, bot: &mut BotItem, commands: &mut Commands) {
         let entity = bot.entity;
+        if !self.clicks.is_empty() {
+            self.let_go(bot.state.flies);
+            self.orders.is_digging = false;
+        }
         if !self.orders.is_digging {
             self.release_block();
         }
@@ -281,6 +305,39 @@ impl Limbs {
         self.attack_strength = 0.0;
     }
 
+    fn let_go(&mut self, flies: bool) {
+        let still = Input {
+            flies: self.orders.input.map_or(flies, |input| input.flies),
+            ..self.rotation.still()
+        };
+        if self.orders.input.is_some_and(|input| input != still) {
+            self.clicks.leave();
+        }
+        self.orders.input = Some(still);
+    }
+
+    fn can_do(&mut self, deed: Deed) -> bool {
+        let slot = self.inventory.selected_hotbar_slot;
+        let is_slot_sent = self.sent_slot.unwrap_or(0) == slot;
+        if !self.clicks.is_empty() {
+            self.clicks.leave();
+            return false;
+        }
+        let last = self.orders.last;
+        let is_in_order = match last {
+            Deed::None => true,
+            Deed::Release => deed == Deed::Dig,
+            Deed::Use => deed == Deed::Use || deed == Deed::Dig,
+            Deed::Attack | Deed::Dig => deed == last,
+        };
+        if !is_in_order || last != Deed::None && !is_slot_sent {
+            return false;
+        }
+        self.orders.last = deed;
+        self.send_slot();
+        true
+    }
+
     fn send_slot(&mut self) {
         let slot = self.inventory.selected_hotbar_slot;
         if self.sent_slot.unwrap_or(0) != slot {
@@ -307,6 +364,7 @@ impl Limbs {
 
     fn release_block(&mut self) {
         if let Some(pos) = self.digging.release() {
+            self.orders.last = Deed::Dig;
             self.send_dig(Action::AbortDestroyBlock, pos, Direction::Down, 0);
             self.orders.is_digging = true;
             self.orders.has_attacked = true;
@@ -349,6 +407,17 @@ impl Limbs {
         }
     }
 
+    fn can_place_at(&self, pos: math::BlockPos) -> bool {
+        let cell = Aabb::BLOCK.moved(pos.as_dvec3());
+        let others = self.entities.iter().filter(|seen| seen.living.is_some());
+        let own = self.player.bounds(&self.motion);
+        let mut bounds = others.map(|seen| seen.bounds).chain([own]);
+        registry()
+            .state(self.state_at(pos))
+            .is(BlockFlag::Replaceable)
+            && !bounds.any(|bounds| bounds.intersects(&cell))
+    }
+
     fn predict_used(&mut self, hit: &Hit) {
         let clicked = self.state_at(hit.pos);
         if registry().block(clicked).is(BlockKind::Interactive) && !self.is_sneaking {
@@ -366,7 +435,9 @@ impl Limbs {
         } else {
             hit.pos + hit.side.step()
         };
-        self.predict(pos, placed);
+        if self.can_place_at(pos) {
+            self.predict(pos, placed);
+        }
     }
 }
 
