@@ -44,7 +44,6 @@ import net.ccbluex.agent.world.entity.Player
 private const val RISE_MARGIN = 0.01
 private const val JUMP_REACH = 1.5
 private const val PREDICT_TICKS = 20
-private const val FLOAT_HEIGHT = 1.0
 
 /**
  * Whether [mover] jumps on [step]: up a rise in reach, up ladders and out of water level with it; never up stairs,
@@ -116,7 +115,7 @@ internal fun isWalkableStair(state: BlockState): Boolean =
  * @agent claude-opus-5-6
  */
 internal fun wantsJump(step: Step, position: Vec3, stable: Boolean, inWater: Boolean): Boolean {
-    val keepsLevel = step.to.y >= step.from.y && position.y < step.feet.y + FLOAT_HEIGHT
+    val keepsLevel = step.to.y >= step.from.y && position.y < step.feet.y + 1.0
     return when (step.move) {
         Move.SWIM -> keepsLevel
         Move.CLIMB_UP -> true
