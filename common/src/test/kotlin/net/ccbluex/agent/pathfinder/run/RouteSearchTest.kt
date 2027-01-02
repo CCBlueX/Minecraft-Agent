@@ -299,7 +299,7 @@ internal class RouteSearchTest {
     @ParameterizedTest
     @ValueSource(floats = [0.055f, 0.07f, 0.1f])
     fun `the field of a slowed player keeps ways around the shortest`(walkingSpeed: Float) {
-        val world = TestWorld().fill(-2, 0, -10, 42, 0, 10)
+        val world = TestWorld().fill(-2, 0, -14, 42, 0, 14)
         val traits = MotionTraits(walkingSpeed, MotionTraits.DEFAULT.jumpStrength, jumpBoostPower = 0f)
         val field = Course(
             terrain = world.terrain(), position = TestWorld.feet(0, 1, 0), yRot = 0f,
@@ -308,7 +308,7 @@ internal class RouteSearchTest {
         ).field
         while (!field.isDone) field.advance()
         val beside = PlayerMotion(world.terrain())
-        beside.reset(TestWorld.feet(20, 1, 5), PlayerMotion.RESTING, onGround = true)
+        beside.reset(TestWorld.feet(20, 1, 12), PlayerMotion.RESTING, onGround = true)
         assertNotNull(field.spotOf(beside))
     }
 }
