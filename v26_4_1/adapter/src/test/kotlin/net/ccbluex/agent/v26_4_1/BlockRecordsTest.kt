@@ -18,10 +18,10 @@
  */
 package net.ccbluex.agent.v26_4_1
 
-import net.ccbluex.agent.natives.NativeBlock
-import net.ccbluex.agent.natives.NativeFlag
-import net.ccbluex.agent.natives.NativeShape
-import net.ccbluex.agent.natives.NativeState
+import net.ccbluex.agent.natives.BlockEntry
+import net.ccbluex.agent.natives.BlockFlag
+import net.ccbluex.agent.natives.BlockShape
+import net.ccbluex.agent.natives.BlockStateEntry
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.world.block.BlockKind
 import net.minecraft.core.registries.BuiltInRegistries
@@ -44,15 +44,15 @@ class BlockRecordsTest {
             MinecraftBootstrap.ensureInitialized()
         }
 
-        private val UNREAD = setOf(NativeFlag.SOLID_RENDER, NativeFlag.OCCLUDES)
+        private val UNREAD = setOf(BlockFlag.SOLID_RENDER, BlockFlag.OCCLUDES)
     }
 
     @Test
     fun `the recorded blocks are those of the game`() {
-        val states = nativeStates().groupBy(NativeState::block, ::text)
+        val states = blockStateEntries().groupBy(BlockStateEntry::block, ::text)
         val blocks = BuiltInRegistries.BLOCK.mapIndexed { index, block ->
             val name = BuiltInRegistries.BLOCK.getKey(block).path
-            "$name ${text(nativeBlock(block))} ${"%016x".format(digest(states.getValue(index)))}"
+            "$name ${text(blockEntry(block))} ${"%016x".format(digest(states.getValue(index)))}"
         }
         System.getenv("BLOCK_RECORDS")?.let { folder ->
             Path.of(folder, "blocks.txt").writeLines(blocks)
@@ -61,16 +61,16 @@ class BlockRecordsTest {
         assertEquals(Path.of(System.getProperty("blockRecords")).readLines(), blocks)
     }
 
-    private fun text(block: NativeBlock): String {
+    private fun text(block: BlockEntry): String {
         val kinds = (block.kinds - BlockKind.ENTITY_BLOCK).sumOf { 1L shl it.ordinal } +
-            block.nativeKinds.sumOf { 1L shl BlockKind.entries.size + it.ordinal }
+            block.movementKinds.sumOf { 1L shl BlockKind.entries.size + it.ordinal }
         val numbers = listOf(
             block.friction, block.speedFactor, block.jumpFactor, block.bounceRestitution, block.fallDistanceReduction,
         )
         return "%x ".format(kinds) + numbers.joinToString(" ", transform = ::text)
     }
 
-    private fun text(state: NativeState) = listOf(
+    private fun text(state: BlockStateEntry) = listOf(
         state.toggled,
         "%x".format((state.flags - UNREAD).sumOf { 1 shl it.ordinal }),
         "${state.fluid.type.ordinal}:${state.fluid.amount}:${state.fluid.isSource}",
@@ -81,14 +81,14 @@ class BlockRecordsTest {
         text(state.outlineShape),
     ).joinToString(" ")
 
-    private fun text(shape: NativeShape): String {
+    private fun text(shape: BlockShape): String {
         val full = shape.coords.map { axis -> axis.toList().zipWithNext { from, to -> (from + to) / 2 } }
             .let { (xs, ys, zs) -> xs.flatMap { x -> ys.flatMap { y -> zs.map { z -> shape.contains(x, y, z) } } } }
         val coords = shape.coords.joinToString("/") { axis -> axis.joinToString(",") { "%x".format(it.toRawBits()) } }
         return coords + "/" + full.joinToString("") { if (it) "1" else "0" }
     }
 
-    private fun NativeShape.contains(x: Double, y: Double, z: Double) = boxes.toList().chunked(6)
+    private fun BlockShape.contains(x: Double, y: Double, z: Double) = boxes.toList().chunked(6)
         .any { box -> listOf(x, y, z).withIndex().all { (axis, at) -> at > box[axis] && at < box[axis + 3] } }
 
     private fun text(number: Float) = "%x".format(number.toRawBits())

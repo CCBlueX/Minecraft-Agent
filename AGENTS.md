@@ -44,7 +44,7 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
   tick. `obtain::Sources` are the chests and offers `obtain` knows. Long work goes through `Agent::compute`, whose
   jobs the host runs on other threads (`take_jobs`).
   `ffi` is its C ABI, which only converts and checks: a changed function or struct raises `ma_abi_version` and `NativeLibrary.ABI`.
-  `net.ccbluex.agent.natives` in `common` wraps it, `nativeRegistry()` and `toNative()` of an adapter fill it.
+  `net.ccbluex.agent.natives` in `common` wraps it, `blockRegistry()` and `toNative()` of an adapter fill it.
 - `native/azalea` plugs `agent` into azalea, pinned to a commit; `agent` never depends on it. `blocks` builds the
   registry from azalea's tables, checked against `testdata/blocks.txt` of `BlockRecordsTest`; `body` is its
   `skills::Body`. A dug block stays in the copied world until the server confirms it (`body/digging.rs`); only the
@@ -52,8 +52,8 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
   order and looks of the client. The server tests are `#[ignore]`d and need `MINECRAFT_SERVER=<vanilla server.jar>`;
   `survival` and `flight` play a natural world (`SURVIVAL_SEED`), `TICK_RATE=100` runs `survival` and `building`
   faster. `timer` runs all due ticks in one frame. `schematic` reads `.litematic` and `.schem`.
-- `NativeSearch` in `common` runs the walking search of `native/agent/src/pathfinder` when the library is loaded and
-  the level's snapshot is a `NativeSnapshot`; `Planning.kt` falls back to Kotlin's `RouteSearch`. A change to a walking
+- `WalkSearch` in `common` runs the walking search of `native/agent/src/pathfinder` when the library is loaded and
+  the level's snapshot is a `SharedSnapshot`; `Planning.kt` falls back to Kotlin's `RouteSearch`. A change to a walking
   move belongs in both: `native/agent/testdata/walk-*.txt` holds Kotlin's results, which Rust may never exceed.
 - `SlicedSearch` is what walking and flying searches of the library share: slices of time, and Kotlin going on when the
   library fails. `LivePassage` steers an elytra natively over copies of the blocks around the player, else in Kotlin.
@@ -68,8 +68,8 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
   `ma_gpu_stop` ends its work before the host quits.
 - Gradle builds the library for this machine only; `-Pnatives=<dir>` takes `<target>/<file>` of all eight targets as the
   `natives` jobs of `build.yml` build them, and publishing to a repository fails without all of them. A new target goes
-  into `agent.natives`, both matrices of `build.yml`, `about.toml` and `NativeTarget`.
-- `natives.properties` in `common` lists size and SHA-256 per target; `NativeCache` lets nothing else onto the disk.
+  into `agent.natives`, both matrices of `build.yml`, `about.toml` and `LibraryTarget`.
+- `natives.properties` in `common` lists size and SHA-256 per target; `LibraryCache` lets nothing else onto the disk.
 - `nativeSource` in `gradle.properties` is the default of every host: `bundled`, or `download` for releases
   (snapshots always bundle). Cargo features per target: `features` in the `natives` matrix, locally `-PnativeFeatures`.
 - `agent.platform` modules load the library in the background; code checks `NativeLibrary.isAvailable` first and has a
@@ -147,7 +147,7 @@ Readable:
 
 Rust:
 1. The tick equals the game's to the last bit: its order of operations, float widths and `-0.0`. No `mul_add`, no fast
-   math. `NativePlayerTest` compares with the game without tolerance, `runSmoke` with a 1.8.8 server.
+   math. `PlayerStateTest` compares with the game without tolerance, `runSmoke` with a 1.8.8 server.
 2. `fast.rs` is a short cut for plain blocks; a property test holds it to the general tick.
 3. A tick allocates nothing and never panics, whatever a host passes.
 4. `foo/mod.rs` modules; tests in `src/tests/`, mirroring the module path; imports at the top.
