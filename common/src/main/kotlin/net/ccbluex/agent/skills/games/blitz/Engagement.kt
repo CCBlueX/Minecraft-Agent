@@ -214,9 +214,10 @@ private fun Round.evade(): Boolean {
  * From LiquidBounce: [GameBotBlitz.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/player/gamebot/games/GameBotBlitz.kt#L759-L767)
  *
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
 private fun Round.isThreat(other: Player): Boolean {
-    val step = other.position().subtract(other.xo, other.yo, other.zo)
+    val step = other.position().subtract(other.oldPosition())
     val toAgent = player.position().subtract(other.position()).normalize()
     return isThreat(other.distanceTo(player).toDouble(), step.dot(toAgent), evading)
 }

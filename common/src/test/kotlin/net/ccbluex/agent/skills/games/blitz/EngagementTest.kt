@@ -99,6 +99,24 @@ class EngagementTest {
         assertTrue(isThreat(distance = 2.5, approach = 0.0, evading = false))
     }
 
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a player who walks up is kept away from, one who walks off is not`() {
+        TestInventories.bootstrap()
+        for ((step, isThreat) in mapOf(-0.2 to true, 0.2 to false)) {
+            val level = TestLevel(TestWorld.flat())
+            val agent = testAgent(FakeAgentBody(level.playerNamed("Me", Vec3(0.5, 1.0, 0.5))))
+            val foe = level.playerNamed("Foe", Vec3(5.5, 1.0, 0.5))
+            foe.setOldPosAndRot()
+            foe.absSnapTo(foe.x + step, foe.y, foe.z)
+            val round = Round(agent, FakeSenses())
+            round.targets.tick(agent)
+            assertEquals(isThreat, round.engage(), "step $step")
+        }
+    }
+
     @Test
     fun `engage stops immediately when opponent dies or becomes spectator without waiting calm ticks`() {
         TestInventories.bootstrap()
