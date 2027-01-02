@@ -59,6 +59,7 @@ class SmeltingTest {
         assertTrue(burnTicks(Item.of("oak_planks")) > 0)
         assertTrue(burnTicks(Items.COAL) > 0)
         assertTrue(burnTicks(Items.BLAZE_ROD) > 0)
+        assertEquals(4001, burnTicks(Items.DRIED_KELP_BLOCK))
     }
 
     @Test
