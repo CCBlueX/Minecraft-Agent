@@ -21,6 +21,7 @@ package net.ccbluex.agent.skills.shoot
 
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
+import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.prediction.Mixture
 import net.ccbluex.agent.prediction.Movement
@@ -28,6 +29,8 @@ import net.ccbluex.agent.prediction.Way
 import net.ccbluex.agent.prediction.Ways
 import net.ccbluex.agent.prediction.ground
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.HALF_WIDTH
+import net.ccbluex.agent.v26_4_1.toAgent
+import net.minecraft.world.entity.ai.attributes.Attributes
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -99,6 +102,17 @@ class AnchoredMixtureTest {
             growing.anchored().placesAfter(it).single().varianceAlong(Vec3(1.0, 0.0, 0.0))
         }
         assertEquals(4.0, later / soon, 1.0E-9)
+    }
+
+    @Test
+    fun `who is half as wide gets closer to a wall`() {
+        val player = TestLevel(ground().fill(1, 0, -5, 1, 4, 5)).player(START)
+        val ways = Ways(START, Way(0.5, Vec3(0.03, 0.0, 0.0)), Way(0.5, Vec3.ZERO))
+        fun besideWall() = ways.anchored(player = player.toAgent()).placesAfter(10.0).first().weight
+        assertEquals(0.2, besideWall(), 1.0E-9)
+        assertNotNull(player.getAttribute(Attributes.SCALE)).baseValue = 0.5
+        player.refreshDimensions()
+        assertEquals(0.5, besideWall(), 1.0E-9)
     }
 
     @Test

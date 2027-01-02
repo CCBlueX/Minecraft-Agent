@@ -25,6 +25,8 @@ import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.v26_4_1.toAgent
+import net.minecraft.world.entity.Pose
+import net.minecraft.world.entity.ai.attributes.Attributes
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -75,6 +77,37 @@ class GroundTest {
         assertTrue(ground.collides(0.5, 2.4, 0.5))
         assertFalse(ground.collides(0.5, 2.5, 0.5))
         assertEquals(2.5, ground.floorBelow(x = 0.5, y = 2.6, z = 0.5, maxDrop = 1.0, maxRise = 0.0))
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `who crawls fits where who stands does not`() {
+        val level = TestLevel(TestWorld.flat().set(0, 2, 0, Blocks.STONE.defaultBlockState()))
+        val player = level.player(TestWorld.feet(0, 1, 0))
+        assertTrue(Ground(level.toAgent(), player.toAgent()).collides(0.5, 1.0, 0.5))
+        player.pose = Pose.SWIMMING
+        player.refreshDimensions()
+        assertFalse(Ground(level.toAgent(), player.toAgent()).collides(0.5, 1.0, 0.5))
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `who is twice as wide runs into a wall earlier and stands on an edge longer`() {
+        val level = TestLevel(TestWorld().set(0, 0, 0, Blocks.STONE.defaultBlockState()))
+        val player = level.player(TestWorld.feet(0, 1, 0))
+        fun ground() = Ground(level.toAgent(), player.toAgent())
+        assertFalse(ground().collides(1.5, 0.0, 0.5))
+        assertFalse(ground().isGrounded(Vec3(1.5, 1.0, 0.5)))
+        assertNull(ground().floorBelow(x = 1.5, y = 1.0, z = 0.5, maxDrop = 0.5, maxRise = 0.0))
+        assertNotNull(player.getAttribute(Attributes.SCALE)).baseValue = 2.0
+        player.refreshDimensions()
+        assertTrue(ground().collides(1.5, 0.0, 0.5))
+        assertTrue(ground().isGrounded(Vec3(1.5, 1.0, 0.5)))
+        assertEquals(1.0, ground().floorBelow(x = 1.5, y = 1.0, z = 0.5, maxDrop = 0.5, maxRise = 0.0))
     }
 
     @Test

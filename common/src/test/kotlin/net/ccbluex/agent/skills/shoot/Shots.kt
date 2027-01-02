@@ -27,6 +27,7 @@ import net.ccbluex.agent.prediction.Movement
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.HALF_WIDTH
 import net.ccbluex.agent.simulation.Shot
 import net.ccbluex.agent.v26_4_1.toAgent
+import net.ccbluex.agent.world.entity.Player
 
 /**
  * An arrow that leaves [eye] in [world], by a bow drawn to the end unless its [speed] says otherwise.
@@ -58,7 +59,5 @@ internal fun Mixture.anchored(
     world: TestWorld = TestWorld.flat(),
     ownTrust: Double = 0.5,
     isAtRest: Boolean = false,
-): AnchoredMixture {
-    val player = TestLevel(world).player(pos).toAgent()
-    return AnchoredMixture(this, player.level(), player, pos, ownTrust, isAtRest)
-}
+    player: Player = TestLevel(world).player(pos).toAgent(),
+) = AnchoredMixture(this, player.level(), player, pos, ownTrust, isAtRest)

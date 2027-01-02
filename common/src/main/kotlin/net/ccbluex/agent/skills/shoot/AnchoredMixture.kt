@@ -47,6 +47,7 @@ internal class AnchoredMixture(
     private val ownTrust: Double,
     private val isAtRest: Boolean,
 ) {
+    private val width = player.bbWidth.toDouble()
     private val height = player.bbHeight.toDouble()
     private val age = mixture.age.toDouble()
     private val anchors = List(mixture.modeCount) { pos.subtract(mixture.offsetAt(it, age)) }
@@ -74,11 +75,11 @@ internal class AnchoredMixture(
      * Where a block is in the way the player stands on it when it is low, else it rarely gets there.
      */
     private fun Place.amongBlocks(): Place {
-        val body = AABB.ofSize(feet.add(0.0, 0.5 * height, 0.0), 0.52, height - 0.1, 0.52)
+        val body = AABB.ofSize(feet.add(0.0, 0.5 * height, 0.0), width - 0.08, height - 0.1, width - 0.08)
         if (isFree(body)) {
             return this
         }
-        val step = AABB.ofSize(feet.add(0.0, 0.33, 0.0), 0.32, 0.62, 0.32)
+        val step = AABB.ofSize(feet.add(0.0, 0.33, 0.0), width - 0.28, 0.62, width - 0.28)
         val rise = level.getBlockCollisions(player, step).maxOfOrNull { it.max(Direction.Axis.Y) }?.minus(feet.y)
         return when {
             rise != null && rise in 0.0..0.62 && isFree(body.move(0.0, rise, 0.0)) -> risen(rise)
