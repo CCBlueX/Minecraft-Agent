@@ -23,8 +23,8 @@ import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.ItemMatch
-import net.ccbluex.agent.skills.SCRATCH_SLOT
 import net.ccbluex.agent.skills.gear.GearScore
+import net.ccbluex.agent.skills.gear.swapWorn
 import net.ccbluex.agent.skills.hold
 import net.ccbluex.agent.skills.slotOf
 import net.ccbluex.agent.skills.stacks
@@ -86,7 +86,7 @@ internal fun Agent.swapChestTo(mode: ChestMode): Boolean {
     val player = body.player
     if (mode.matches(player.getItemBySlot(EquipmentSlot.CHEST))) return false
     val slot = player.inventory.bestArmor(mode::matches) ?: return false
-    wear(slot, EquipmentSlot.CHEST)
+    body.swapWorn(GearScore.wornIndex(EquipmentSlot.CHEST), slot)
     return true
 }
 
@@ -102,32 +102,21 @@ internal fun Session.swapChestTo(mode: ChestMode): Boolean =
  * @agent gemini-4-neon
  * @agent claude-opus-5-6
  */
-internal fun Agent.wearHealthyArmor(minDurability: Double) {
+internal fun Session.wearHealthyArmor(minDurability: Double) {
+    val body = agent.body
     val player = body.player
     for (slot in GearScore.ARMOR_SLOTS) {
         if (player.getItemBySlot(slot).isHealthyArmor(slot, minDurability)) continue
-        player.inventory.bestArmor { it.isHealthyArmor(slot, minDurability) }?.let { wear(it, slot) }
+        val better = player.inventory.bestArmor { it.isHealthyArmor(slot, minDurability) } ?: continue
+        body.swapWorn(GearScore.wornIndex(slot), better)
     }
-    if (player.inventory.getItem(Inventory.SLOT_OFFHAND).`is`(Items.TOTEM_OF_UNDYING)) return
-    val totem = player.inventory.stacks.indexOfFirst { it.`is`(Items.TOTEM_OF_UNDYING) }
-    if (totem >= 0) body.swapWithOffhand(totem)
+    equipTotem()
 }
 
 private fun Inventory.bestArmor(matches: (ItemStack) -> Boolean): Int? = stacks.withIndex()
     .filter { matches(it.value) }
     .maxWithOrNull(compareBy({ GearScore.armorScore(it.value) }, { it.value.durabilityRatio }))
     ?.index
-
-private fun Agent.wear(slot: Int, target: EquipmentSlot) {
-    val inventory = body.player.inventory
-    val hotbar = if (Inventory.isHotbarSlot(slot)) {
-        slot
-    } else {
-        (0 until Inventory.SELECTION_SIZE).firstOrNull { inventory.getItem(it).isEmpty } ?: SCRATCH_SLOT
-    }
-    if (hotbar != slot) body.swapWithHotbar(slot, hotbar)
-    body.swapWithHotbar(GearScore.wornIndex(target), hotbar)
-}
 
 private fun Player.mendableArmor(): List<ItemStack> = GearScore.ARMOR_SLOTS.map { getItemBySlot(it) }
     .filter { it.hasMending && it.isDamageableItem && it.maxDamage > 0 }

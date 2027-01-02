@@ -57,7 +57,7 @@ internal val renewKit: Task = task(
 ) {
     val kit = options.kit ?: return@task 0
     val thrown = if (canMend(kit)) mendArmor(kit) else 0
-    agent.wearHealthyArmor(kit.minArmorDurabilityRatio)
+    wearHealthyArmor(kit.minArmorDurabilityRatio)
     val restored = restoreFromEnderChest(kit) + restoreFromChests(kit) + restoreFromShulkers(kit)
     val crafted = craftSupplies()
     val bought = buyMissing(kit)
@@ -80,7 +80,7 @@ private suspend fun Session.restoreFromEnderChest(kit: KitOptions): Int {
         taken = takeKit(agent.openedMenu(spec, abort), kit)
         MenuOutcome.Succeeded(taken, taken)
     }
-    agent.wearHealthyArmor(kit.minArmorDurabilityRatio)
+    wearHealthyArmor(kit.minArmorDurabilityRatio)
     return taken
 }
 
@@ -90,7 +90,7 @@ private suspend fun Session.restoreFromChests(kit: KitOptions): Int {
         if (isCombatReady()) break
         if (!agent.body.level.getBlockState(chest).`is`(Blocks.CHEST)) continue
         taken += agent.atContainer(chest, abort) { takeKit(it, kit) }
-        agent.wearHealthyArmor(kit.minArmorDurabilityRatio)
+        wearHealthyArmor(kit.minArmorDurabilityRatio)
     }
     return taken
 }
@@ -105,7 +105,7 @@ private suspend fun Session.restoreFromShulkers(kit: KitOptions): Int {
         val taken = atPlacedShulker(slot) { takeKit(it, kit, keepFree = 1) }
         if (taken == 0) break
         restored += taken
-        agent.wearHealthyArmor(kit.minArmorDurabilityRatio)
+        wearHealthyArmor(kit.minArmorDurabilityRatio)
     }
     return restored
 }
@@ -159,7 +159,7 @@ private suspend fun Session.buyMissing(kit: KitOptions): Int {
         val amount = buyForKit(offer)
         if (amount == 0) return bought
         bought += amount
-        agent.wearHealthyArmor(kit.minArmorDurabilityRatio)
+        wearHealthyArmor(kit.minArmorDurabilityRatio)
     }
     return bought
 }

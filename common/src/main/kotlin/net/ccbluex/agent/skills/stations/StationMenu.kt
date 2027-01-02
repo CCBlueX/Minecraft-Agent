@@ -21,13 +21,13 @@ package net.ccbluex.agent.skills.stations
 
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.skills.Agent
-import net.ccbluex.agent.skills.SCRATCH_SLOT
 import net.ccbluex.agent.skills.craft.clearCarried
 import net.ccbluex.agent.skills.craft.openStation
 import net.ccbluex.agent.skills.craft.putBack
 import net.ccbluex.agent.skills.craft.take
 import net.ccbluex.agent.skills.gather.blocksNear
 import net.ccbluex.agent.skills.gear.GearScore
+import net.ccbluex.agent.skills.gear.swapWorn
 import net.ccbluex.agent.skills.stacks
 import net.ccbluex.agent.skills.standStill
 import net.ccbluex.agent.skills.useBlock
@@ -196,7 +196,7 @@ internal suspend fun Agent.withGear(slot: Int, work: suspend (Int) -> Int): Int 
     if (free < 0) return 0
     val worn = body.player.inventory.getItem(slot).item
     return try {
-        swapWorn(slot, free)
+        body.swapWorn(slot, free)
         waitTicks(2)
         work(free).also { waitTicks(4) }
     } finally {
@@ -204,13 +204,6 @@ internal suspend fun Agent.withGear(slot: Int, work: suspend (Int) -> Int): Int 
         val fitting = stacks.indices.filter { stacks[it].equipmentSlot == armorSlot }
         val back = free.takeIf { it in fitting }
             ?: fitting.maxWithOrNull(compareBy({ stacks[it].`is`(worn) }, { GearScore.armorScore(stacks[it]) }))
-        if (back != null) swapWorn(slot, back)
+        if (back != null) body.swapWorn(slot, back)
     }
-}
-
-private fun Agent.swapWorn(wornSlot: Int, slot: Int) {
-    val isHotbarSlot = Inventory.isHotbarSlot(slot)
-    if (!isHotbarSlot) body.swapWithHotbar(slot, SCRATCH_SLOT)
-    body.swapWithHotbar(wornSlot, if (isHotbarSlot) slot else SCRATCH_SLOT)
-    if (!isHotbarSlot) body.swapWithHotbar(slot, SCRATCH_SLOT)
 }

@@ -20,6 +20,7 @@
 package net.ccbluex.agent.skills.gear
 
 import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.AgentBody
 import net.ccbluex.agent.skills.SCRATCH_SLOT
 import net.ccbluex.agent.skills.bestSlot
 import net.ccbluex.agent.world.entity.Inventory
@@ -98,4 +99,17 @@ internal class Wardrobe : Gear {
     private companion object {
         const val CHECK_TICKS = 20
     }
+}
+
+/**
+ * Swaps the armor worn at [wornSlot] with what is in [slot], through the hotbar, which keeps its items.
+ *
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+internal fun AgentBody.swapWorn(wornSlot: Int, slot: Int) {
+    val isHotbarSlot = Inventory.isHotbarSlot(slot)
+    if (!isHotbarSlot) swapWithHotbar(slot, SCRATCH_SLOT)
+    swapWithHotbar(wornSlot, if (isHotbarSlot) slot else SCRATCH_SLOT)
+    if (!isHotbarSlot) swapWithHotbar(slot, SCRATCH_SLOT)
 }

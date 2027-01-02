@@ -91,6 +91,22 @@ class KitRenewalTest {
         assertTrue(server.worn(EquipmentSlot.FEET).`is`(Items.DIAMOND_BOOTS))
     }
 
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun `puts on what it carries without moving its hotbar and counts the totem`() {
+        val server = homeServer()
+        repeat(9) { server.mcPlayer.inventory.setItem(it, mcStack(Items.COBBLESTONE, it + 1)) }
+        server.mcPlayer.inventory.setItem(20, mcStack(Items.DIAMOND_HELMET))
+        server.mcPlayer.inventory.setItem(21, mcStack(Items.TOTEM_OF_UNDYING))
+        val smp = smpOf(server.senses, quickOptions().copy(kit = KitOptions()))
+        server.runFor(smp, 10)
+
+        assertEquals(Items.DIAMOND_HELMET, server.worn(EquipmentSlot.HEAD).item)
+        assertEquals((1..9).toList(), (0..8).map { server.mcPlayer.inventory.getItem(it).count })
+        assertTrue(server.holdsTotem())
+        assertEquals(1, smp.count(Stat.TOTEMS_RESTOCKED))
+    }
+
     @Test
     fun `leaves an overpriced auction although it needs the item`() {
         val server = homeServer(10_000.0)
