@@ -58,7 +58,7 @@ internal fun NavigationContext.captureWalk(avoid: LongSet, unbreakable: LongSet)
         safeFall = safeFall(),
         waterFall = WATER_FALL,
         breakTicks = if (options.canBreak) {
-            val ticks = BreakTimes.capture(player.inventory)
+            val ticks = BreakTimes.capture((0 until Inventory.INVENTORY_SIZE).map(player.inventory::getItem))
             val breakable = options.breakableBlocks
             ToDoubleFunction { state ->
                 if (breakable.isBreakable(state)) ticks.applyAsDouble(state) else Double.POSITIVE_INFINITY

@@ -51,10 +51,9 @@ internal fun Activities.digTarget(bed: BlockPos): BlockPos {
     var bestTarget = bed
     var bestTicks = Double.MAX_VALUE
     var bestDist = Double.MAX_VALUE
-    val breakTimes = BreakTimes.capture(self.inventory)
     for (half in halves) {
         val hit = rayTarget(eye, half, own)
-        val ticks = if (isBed(level, hit)) 0.0 else breakTimes.applyAsDouble(level.getBlockState(hit))
+        val ticks = if (isBed(level, hit)) 0.0 else digTicks(hit)
         val dist = eye.distanceToSqr(Vec3.atCenterOf(hit))
         if (ticks < bestTicks || ticks == bestTicks && dist < bestDist) {
             bestTarget = hit
@@ -63,6 +62,16 @@ internal fun Activities.digTarget(bed: BlockPos): BlockPos {
         }
     }
     return bestTarget
+}
+
+/**
+ * The ticks [dig] takes for the block at [pos], with the tool it holds for it.
+ *
+ * @agent claude-opus-5-6
+ */
+private fun Activities.digTicks(pos: BlockPos): Double {
+    val stack = tool(pos).takeIf { it >= 0 }?.let(self.inventory::getItem)
+    return BreakTimes.capture(listOfNotNull(stack)).applyAsDouble(level.getBlockState(pos))
 }
 
 private fun Activities.rayTarget(eye: Vec3, half: BlockPos, own: List<BlockPos>): BlockPos {

@@ -366,7 +366,7 @@ internal class ActivitiesBehaviorTest {
      */
     @Test
     fun `bedBreaking digs the cover that breaks first with the tools at hand`() {
-        fun target(near: Block, other: Block, tool: Item? = null): BlockPos {
+        fun target(near: Block, other: Block, vararg tools: Item): BlockPos {
             val bedHead = Blocks.BED.blue().defaultBlockState().setValue(BedBlock.PART, BedPart.HEAD)
             val bedFoot = Blocks.BED.blue().defaultBlockState().setValue(BedBlock.PART, BedPart.FOOT)
             val covers = listOf(BlockPos(-3, 2, 0), BlockPos(-3, 2, 1))
@@ -376,7 +376,7 @@ internal class ActivitiesBehaviorTest {
                 .set(-4, 2, 0, bedHead)
                 .set(-4, 2, 1, bedFoot)
             val (activities, body, senses) = setup(world = world, meFeet = Vec3(0.5, 1.0, 0.5))
-            tool?.let { activities.self.toMinecraft().inventory.add(McItemStack(it)) }
+            tools.forEach { activities.self.toMinecraft().inventory.add(McItemStack(it)) }
             senses.playerPlaced += covers
             return activities.digTarget(BlockPos(-4, 2, 0))
         }
@@ -388,6 +388,7 @@ internal class ActivitiesBehaviorTest {
         assertEquals(near, target(Blocks.TERRACOTTA, Blocks.OAK_PLANKS, McItems.DIAMOND_PICKAXE))
         assertEquals(near, target(Blocks.OAK_PLANKS, Blocks.END_STONE, McItems.WOODEN_AXE))
         assertEquals(other, target(Blocks.OAK_PLANKS, Blocks.END_STONE, McItems.DIAMOND_PICKAXE))
+        assertEquals(near, target(Blocks.DIRT, Blocks.END_STONE, McItems.DIAMOND_SHOVEL, McItems.DIAMOND_PICKAXE))
     }
 
     /**
