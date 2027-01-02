@@ -69,7 +69,7 @@ public class MenuScanner @JvmOverloads constructor(private val spec: MenuSpec = 
         offers(menu) { _, stack -> spec.prices.toSellQuote(stack, category) }
 
     private fun <T : Any> offers(menu: ContainerMenu, read: (Slot, ItemStack) -> T?): List<T> = menu.slots
-        .filter { slot -> slot.isOffered && !isPane(slot) && buttons.none { it.matches(slot) } }
+        .filter { slot -> slot.isOffered && !isPane(slot) && buttons.none { it.matches(slot, spec.prices) } }
         .mapNotNull { read(it, it.item) }
 
     private fun isPane(slot: Slot) = slot.item.item.id.endsWith("glass_pane")
@@ -100,7 +100,7 @@ public suspend fun <T> Agent.scanMenu(
             val menu = openedMenu(spec, abort)
             if (!seen.add(contentsOf(menu))) break
             entries += read(menu, page)
-            val next = findButton(menu, spec.nextPage)?.takeIf { page < spec.maxPages } ?: break
+            val next = findButton(menu, spec.nextPage, spec.prices)?.takeIf { page < spec.maxPages } ?: break
             if (!clickButton(next, spec, abort)) break
         }
         MenuOutcome.Succeeded(seen.size)

@@ -35,6 +35,13 @@ import net.ccbluex.agent.world.Slot
 public sealed interface MenuButton {
     public fun matches(slot: Slot): Boolean
 
+    /**
+     * Whether [slot] matches this button when prices are read with [prices].
+     *
+     * @agent gemini-4-neon
+     */
+    public fun matches(slot: Slot, prices: PriceParser): Boolean = matches(slot)
+
     public data class ByItem(public val match: ItemMatch) : MenuButton {
         override fun matches(slot: Slot): Boolean = !slot.isPlayerInventory && match.matches(slot.item)
     }
@@ -60,6 +67,8 @@ public sealed interface MenuButton {
         public constructor(vararg buttons: MenuButton) : this(buttons.toList())
 
         override fun matches(slot: Slot): Boolean = buttons.all { it.matches(slot) }
+
+        override fun matches(slot: Slot, prices: PriceParser): Boolean = buttons.all { it.matches(slot, prices) }
     }
 
     /**
@@ -70,12 +79,17 @@ public sealed interface MenuButton {
         public val maxPrice: Double,
         public val seller: String = "",
         public val minCount: Int = 1,
+        public val secondaryCurrency: Boolean = false,
     ) : MenuButton {
-        override fun matches(slot: Slot): Boolean {
+        override fun matches(slot: Slot): Boolean = matches(slot, PriceParser.DEFAULT)
+
+        override fun matches(slot: Slot, prices: PriceParser): Boolean {
             if (!slot.isOffered || !item.matches(slot.item) || slot.item.count < minCount) return false
-            val offer = PriceParser.DEFAULT.parseTooltip(slot.item)
+            val offer = prices.parseTooltip(slot.item)
+            val price = offer.price?.takeIf { it > 0.0 } ?: offer.unitPrice?.times(slot.item.count)
+            if (price == null || price <= 0.0 || offer.secondaryCurrency != secondaryCurrency) return false
             val isSameSeller = seller.isEmpty() || offer.seller?.equals(seller, ignoreCase = true) ?: true
-            return isSameSeller && (offer.price ?: 0.0) <= maxPrice * 1.001
+            return isSameSeller && price <= maxPrice * 1.001
         }
     }
 }

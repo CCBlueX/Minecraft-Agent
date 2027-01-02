@@ -184,6 +184,55 @@ class MenuDriverTest {
         assertNull(harness.body.containerMenu)
     }
 
+    @Test
+    fun `ByListing uses MenuSpec prices, rejects unreadable prices and matches currency`() {
+        val parser = PriceParser(currencies = setOf("coins"), secondaryCurrencies = setOf("shards"))
+        val spec = MenuSpec(confirm = null, pageDelayTicks = 2, prices = parser)
+        val button = MenuButton.ByListing(ItemMatch.of(Items.DIAMOND_SWORD), maxPrice = 500.0)
+
+        val rejected = MenuHarness()
+        val scope = TickScope()
+        var outcome: MenuOutcome? = null
+        scope.launch {
+            outcome = rejected.agent.buyFromMenu(
+                openCommand = {
+                    rejected.openListings(
+                        10 to listOf("§aPrice: §f50000 coins"),
+                        11 to listOf("§aPrice: §funknown"),
+                        12 to listOf("§aPrice: §f400 shards"),
+                    )
+                },
+                category = null,
+                target = button,
+                spec = spec,
+            )
+        }
+        rejected.runTicks(scope, 40)
+        assertIs<MenuOutcome.NotFound>(outcome)
+        assertEquals(emptyList(), rejected.clickedSlots)
+
+        val matched = MenuHarness()
+        var matchedOutcome: MenuOutcome? = null
+        scope.launch {
+            matchedOutcome = matched.agent.buyFromMenu(
+                openCommand = {
+                    matched.openListings(
+                        10 to listOf("§aPrice: §f50000 coins"),
+                        11 to listOf("§aPrice: §funknown"),
+                        12 to listOf("§aPrice: §f400 shards"),
+                        13 to listOf("§aPrice: §f400 coins"),
+                    )
+                },
+                category = null,
+                target = button,
+                spec = spec,
+            )
+        }
+        matched.runTicks(scope, 40)
+        assertIs<MenuOutcome.Succeeded>(matchedOutcome)
+        assertEquals(listOf(13), matched.clickedSlots)
+    }
+
     private class MenuHarness {
         private val world = TestWorld.flat()
         private val level = TestLevel(world)
@@ -195,6 +244,7 @@ class MenuDriverTest {
         var purchased = false
         var soldCount = 0
         var orderDelivered = 0
+        val clickedSlots = ArrayList<Int>()
         private var menuSlots = Array<ItemStack>(27) { ItemStack.EMPTY }
         private var closeTriggersSell = false
 
@@ -259,6 +309,15 @@ class MenuDriverTest {
             openCurrentMenu()
         }
 
+        fun openListings(vararg offers: Pair<Int, List<String>>) {
+            screenKind = "listings"
+            menuSlots = Array(27) { ItemStack.EMPTY }
+            for ((slot, lore) in offers) {
+                menuSlots[slot] = named(Items.DIAMOND_SWORD, "§bOffer $slot", lore)
+            }
+            openCurrentMenu()
+        }
+
         private fun openCurrentMenu() {
             val menu = object : ContainerMenu {
                 override val slots: List<Slot>
@@ -291,6 +350,10 @@ class MenuDriverTest {
                     populateTwoPage()
                 }
                 "orders", "order-deliver" -> handleOrderClick(clicked, label)
+                "listings" -> {
+                    clickedSlots += slotIndex
+                    body.closeContainer()
+                }
             }
         }
 

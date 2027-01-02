@@ -52,7 +52,7 @@ public suspend fun Agent.clickMenuSteps(
     abort: BooleanSupplier = BooleanSupplier { false },
 ): MenuOutcome = inMenu(openCommand, spec, abort) {
     for (step in steps) {
-        val slot = findButton(openedMenu(spec, abort), step) ?: throw MenuClosed(MenuOutcome.NotFound(1))
+        val slot = findButton(openedMenu(spec, abort), step, spec.prices) ?: throw MenuClosed(MenuOutcome.NotFound(1))
         clickButton(slot, spec, abort)
     }
     MenuOutcome.Succeeded(steps.size)
@@ -195,15 +195,17 @@ internal suspend fun Agent.openedMenu(spec: MenuSpec, abort: BooleanSupplier): C
  */
 internal suspend fun Agent.openCategory(category: MenuButton?, spec: MenuSpec, abort: BooleanSupplier): Boolean {
     if (category == null) return false
-    val slot = findButton(openedMenu(spec, abort), category) ?: throw MenuClosed(MenuOutcome.NotFound(1))
+    val slot = findButton(openedMenu(spec, abort), category, spec.prices) ?: throw MenuClosed(MenuOutcome.NotFound(1))
     clickButton(slot, spec, abort)
     return true
 }
 
 /**
  * @agent claude-opus-5-6
+ * @agent gemini-4-neon
  */
-internal fun findButton(menu: ContainerMenu, button: MenuButton): Slot? = menu.slots.firstOrNull(button::matches)
+internal fun findButton(menu: ContainerMenu, button: MenuButton, prices: PriceParser = PriceParser.DEFAULT): Slot? =
+    menu.slots.firstOrNull { button.matches(it, prices) }
 
 /**
  * Clicks and waits for the menu to change; false when it stays the same.
@@ -231,12 +233,12 @@ internal fun contentsOf(menu: ContainerMenu): List<Any?> = menu.slots
 private suspend fun Agent.clickOnAnyPage(target: MenuButton, spec: MenuSpec, abort: BooleanSupplier): Int {
     for (page in 1..spec.maxPages) {
         val menu = openedMenu(spec, abort)
-        val slot = findButton(menu, target)
+        val slot = findButton(menu, target, spec.prices)
         if (slot != null) {
             clickButton(slot, spec, abort)
             return page
         }
-        val next = findButton(menu, spec.nextPage)
+        val next = findButton(menu, spec.nextPage, spec.prices)
         if (next == null || !clickButton(next, spec, abort)) throw MenuClosed(MenuOutcome.NotFound(page))
     }
     throw MenuClosed(MenuOutcome.NotFound(spec.maxPages))
@@ -255,7 +257,7 @@ private suspend fun Agent.deposit(
 }
 
 private suspend fun Agent.clickConfirm(spec: MenuSpec): Int {
-    val slot = body.containerMenu?.let { menu -> spec.confirm?.let { findButton(menu, it) } } ?: return 0
+    val slot = body.containerMenu?.let { menu -> spec.confirm?.let { findButton(menu, it, spec.prices) } } ?: return 0
     body.clickContainer(slot.index, 0, ContainerInput.PICKUP)
     waitTicks(2)
     return 1

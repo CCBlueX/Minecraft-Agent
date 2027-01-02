@@ -4826,6 +4826,7 @@ public final class net/ccbluex/agent/skills/market/ListingSource : java/lang/Enu
 
 public abstract interface class net/ccbluex/agent/skills/market/MenuButton {
 	public abstract fun matches (Lnet/ccbluex/agent/world/Slot;)Z
+	public fun matches (Lnet/ccbluex/agent/world/Slot;Lnet/ccbluex/agent/skills/market/PriceParser;)Z
 }
 
 public final class net/ccbluex/agent/skills/market/MenuButton$AllOf : net/ccbluex/agent/skills/market/MenuButton {
@@ -4838,6 +4839,7 @@ public final class net/ccbluex/agent/skills/market/MenuButton$AllOf : net/ccblue
 	public final fun getButtons ()Ljava/util/List;
 	public fun hashCode ()I
 	public fun matches (Lnet/ccbluex/agent/world/Slot;)Z
+	public fun matches (Lnet/ccbluex/agent/world/Slot;Lnet/ccbluex/agent/skills/market/PriceParser;)Z
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -4857,20 +4859,24 @@ public final class net/ccbluex/agent/skills/market/MenuButton$ByListing : net/cc
 	public fun <init> (Lnet/ccbluex/agent/skills/ItemMatch;D)V
 	public fun <init> (Lnet/ccbluex/agent/skills/ItemMatch;DLjava/lang/String;)V
 	public fun <init> (Lnet/ccbluex/agent/skills/ItemMatch;DLjava/lang/String;I)V
-	public synthetic fun <init> (Lnet/ccbluex/agent/skills/ItemMatch;DLjava/lang/String;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lnet/ccbluex/agent/skills/ItemMatch;DLjava/lang/String;IZ)V
+	public synthetic fun <init> (Lnet/ccbluex/agent/skills/ItemMatch;DLjava/lang/String;IZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Lnet/ccbluex/agent/skills/ItemMatch;
 	public final fun component2 ()D
 	public final fun component3 ()Ljava/lang/String;
 	public final fun component4 ()I
-	public final fun copy (Lnet/ccbluex/agent/skills/ItemMatch;DLjava/lang/String;I)Lnet/ccbluex/agent/skills/market/MenuButton$ByListing;
-	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/market/MenuButton$ByListing;Lnet/ccbluex/agent/skills/ItemMatch;DLjava/lang/String;IILjava/lang/Object;)Lnet/ccbluex/agent/skills/market/MenuButton$ByListing;
+	public final fun component5 ()Z
+	public final fun copy (Lnet/ccbluex/agent/skills/ItemMatch;DLjava/lang/String;IZ)Lnet/ccbluex/agent/skills/market/MenuButton$ByListing;
+	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/market/MenuButton$ByListing;Lnet/ccbluex/agent/skills/ItemMatch;DLjava/lang/String;IZILjava/lang/Object;)Lnet/ccbluex/agent/skills/market/MenuButton$ByListing;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getItem ()Lnet/ccbluex/agent/skills/ItemMatch;
 	public final fun getMaxPrice ()D
 	public final fun getMinCount ()I
+	public final fun getSecondaryCurrency ()Z
 	public final fun getSeller ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun matches (Lnet/ccbluex/agent/world/Slot;)Z
+	public fun matches (Lnet/ccbluex/agent/world/Slot;Lnet/ccbluex/agent/skills/market/PriceParser;)Z
 	public fun toString ()Ljava/lang/String;
 }
 

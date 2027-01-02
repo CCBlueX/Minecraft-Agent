@@ -60,7 +60,7 @@ internal suspend fun Session.buy(listing: Listing): Boolean {
         openCommand = { senses.sendCommand(command) },
         category = listing.category?.let(MenuButton::ByName),
         target = if (isAuction) {
-            MenuButton.ByListing(item, listing.price, listing.seller, listing.stack.count)
+            MenuButton.ByListing(item, listing.price, listing.seller, listing.stack.count, listing.secondaryCurrency)
         } else {
             MenuButton.ByItem(item)
         },
