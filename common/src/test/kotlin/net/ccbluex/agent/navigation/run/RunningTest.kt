@@ -19,6 +19,7 @@
 package net.ccbluex.agent.navigation.run
 
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.math.turned
@@ -74,7 +75,11 @@ internal class RunningTest {
      * A client turns the player before it moves, a server with the view asked for a tick ago. While the player stands,
      * its ticks last as long as the game's, so the searches get their time.
      */
-    private inner class Host(private val isClient: Boolean = true, speedrun: Speedrun? = Speedrun()) {
+    private inner class Host(
+        private val isClient: Boolean = true,
+        speedrun: Speedrun? = Speedrun(),
+        private val maxTurn: Float = 180f,
+    ) {
         val player = TestLevel(world).player(START, 90f)
         private val terrain = world.terrain()
         private val motion = PlayerMotion(terrain).also { it.reset(START, PlayerMotion.RESTING, onGround = true) }
@@ -87,7 +92,7 @@ internal class RunningTest {
             override val traits = BodyTraits(exactSimulation = false, navigatesInMovementTick = isClient)
 
             override fun look(rotation: ViewRotation, purpose: LookPurpose) {
-                view = rotation.yRot
+                view = player.yRot + Mth.wrapDegrees(rotation.yRot - player.yRot).coerceIn(-maxTurn, maxTurn)
             }
         }, Options(riskyJumps = true, speedrun = speedrun))
 
@@ -231,5 +236,17 @@ internal class RunningTest {
         assertNull(search.run)
         search.cancel()
         assertNotNull(search.run)
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `a host that turns slower than 36 degrees a tick completes the run`(isClient: Boolean) {
+        val host = Host(isClient, Speedrun().withTurnSpeed(10f), maxTurn = 10f)
+        host.tickUntil("started") { host.hasStarted }
+        val ticks = host.tickUntil("arrived") { host.position.closerThan(GOAL, RADIUS) }
+        assertTrue(ticks < 80, "Took $ticks ticks")
     }
 }

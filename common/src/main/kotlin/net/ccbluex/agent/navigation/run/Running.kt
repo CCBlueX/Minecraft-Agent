@@ -176,6 +176,9 @@ internal class Running(private val context: NavigationContext) : Progress {
 
     /**
      * Waits for the search and for the player to end its meal.
+     *
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
      */
     private fun plan(phase: Phase.Planning, goal: Vec3, radius: Double) {
         stand(phase.yRot, goal, radius)
@@ -185,12 +188,19 @@ internal class Running(private val context: NavigationContext) : Progress {
             return
         }
         val run = phase.search.run
-        enter(if (isMoved || run == null) Phase.Walking else Phase.Playing(run, next = -TURN_TICKS))
+        enter(if (isMoved || run == null || run.ticks.isEmpty()) Phase.Walking else Phase.Playing(run))
         context.logger.debug("Running to {} in {} ticks", goal, run?.ticks?.size)
     }
 
+    /**
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
+     */
     private fun play(phase: Phase.Playing) {
         val ticks = phase.run.ticks
+        if (phase.next < 0) {
+            advanceTurn(phase, ticks.first().yRot)
+        }
         if (phase.next == ticks.size || !isOnRun(phase.run, phase.next)) {
             context.logger.debug("Run to {} ended at {}", goal, player.position())
             enter(Phase.Walking)
@@ -198,7 +208,8 @@ internal class Running(private val context: NavigationContext) : Progress {
         }
         val view = ticks[(phase.next + lead).coerceIn(ticks.indices)]
         body.look(ViewRotation(view.yRot, player.xRot), LookPurpose.STEER)
-        ticks.getOrNull(phase.next++)?.let { tick ->
+        if (phase.next >= 0) {
+            val tick = ticks[phase.next++]
             val keys = getDirectionalInputForYRot(tick.forward, tick.strafe, body.inputYRot, tick.yRot)
             body.press(keys.withKeys(tick.isJumping, sneak = false, sprint = tick.isForward), exact = true)
         }
@@ -206,22 +217,43 @@ internal class Running(private val context: NavigationContext) : Progress {
     }
 
     /**
+     * @agent gemini-4-neon
+     */
+    private fun advanceTurn(phase: Phase.Playing, target: Float) {
+        val left = abs(Mth.wrapDegrees(target - body.movementYRot))
+        when {
+            left <= body.viewStep + 0.01f -> phase.next = 0
+            left < phase.turnLeft - 0.01f -> {
+                phase.turnLeft = left
+                phase.stalled = 0
+            }
+            ++phase.stalled >= TURN_TICKS -> phase.next = 0
+        }
+    }
+
+    /**
      * Whether the player is where [run] has it before tick [next] and, on the ground, gets on along it from there.
+     *
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
      */
     private fun isOnRun(run: Run, next: Int): Boolean {
         val place = run.ticks.getOrNull(next - 1)?.position ?: run.points.first()
         return when {
             !player.position().closerThan(place, MAX_DRIFT) -> false
             next < 0 || !player.onGround() -> true
-            else -> canSprint && hasTurned(run.ticks[next].yRot) && run.canFollow(body.motionState(), next)
+            else -> canSprint && hasTurned(run, next) && run.canFollow(body.motionState(), next)
         }
     }
 
     /**
-     * Whether a server bot faces [yRot] as it was asked to a tick ago, which one with a slow turn speed does not.
+     * Whether the body faces the yaw asked for a tick ago, which one with a slow turn speed does not.
+     *
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
      */
-    private fun hasTurned(yRot: Float): Boolean =
-        lead == 0 || abs(Mth.wrapDegrees(yRot - body.movementYRot)) < MAX_TURN_LEFT
+    private fun hasTurned(run: Run, next: Int): Boolean =
+        abs(Mth.wrapDegrees(run.ticks[(next - 1 + lead).coerceAtLeast(0)].yRot - body.movementYRot)) < MAX_TURN_LEFT
 
     private sealed interface Phase {
 
@@ -239,8 +271,16 @@ internal class Running(private val context: NavigationContext) : Progress {
 
         /**
          * On [run], tick [next] of which comes next. Below 0 the player still turns to where it starts.
+         *
+         * @agent claude-opus-5-6
+         * @agent gemini-4-neon
          */
-        class Playing(val run: Run, var next: Int) : Phase
+        class Playing(
+            val run: Run,
+            var next: Int = -1,
+            var turnLeft: Float = Float.MAX_VALUE,
+            var stalled: Int = 0,
+        ) : Phase
     }
 
     private companion object {
