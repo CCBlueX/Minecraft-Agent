@@ -70,22 +70,46 @@ timeout 900 flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmarg
 
 ## Code rules
 
-Kotlin:
-1. Sealed interfaces with exhaustive `when` for moves, steps, phases and events.
-2. Value classes for units and ids. Data classes with defaults for options.
-3. Extension functions live in the file that owns the type. No `!!`, no `lateinit` in the API.
-4. Game modes (`skills.games`) read top to bottom as suspend code on a `net.ccbluex.agent.tick.TickScope` (waits:
-   `waitTicks`, `tickConditional`, `tickUntil`; guards: `requires`, `unchanged`).
+Scope:
+1. Stay inside the ask, one concern per pull request. Write the least code that solves it: search first and extend what
+   is there (a parameter, an overload, an extension in the file that owns the type), and delete what the change makes
+   obsolete. No abstraction, option or helper "for later".
+2. A function lives on the type it works on, not in the feature that needed it first: one on a `Vec3` or an `AABB` in
+   `math`, one on a `BlockState` in `world.block`. A block written a second time becomes a function on the type it
+   builds, a near miss of an existing function becomes a parameter of it.
+3. Before calling a change done, read its diff for every new function and copied block, and search for each by name and
+   by formula.
+4. A feature spreads over the packages its parts belong to (`pathfinder`, `navigation`, `simulation`, `skills`). One
+   file or package holding everything a feature touched is a dump. One concept per file; a file over about 400 lines is
+   split.
+5. Nothing personal or environment-specific hardcoded (paths, hosts, account names).
 
-Readable:
-1. Names say what a thing is: `walk.Moves`, not `WalkMoves`. Where the plain name is a Minecraft class, the
-   qualifier goes first, as in Mojang's `WalkNodeEvaluator`: `WalkAbilities`, not `walk.Abilities`.
-2. Names follow Mojang's mappings: their words and grammar (`level`, `xRot`/`yRot`, `tick()`, `isDone()`,
-   `canUse()`), never an existing Minecraft class name for something else.
-3. One concept per file; a file over about 400 lines is split.
-4. Comments only for what the code cannot say.
-5. KDoc on three lines with the text on the middle one, never `/** text */`.
-6. The README lists every library module.
+Names:
+1. They say what a thing is: `walk.Moves`, not `WalkMoves`. The package already names the feature, so no feature glued
+   onto a role word (`<Feature>Client`, `<Feature>Settings`) and no prefix a whole package shares. Where the plain name
+   is a Minecraft class, the qualifier goes first, as in Mojang's `WalkNodeEvaluator`: `WalkAbilities`, not
+   `walk.Abilities`.
+2. They follow Mojang's mappings: the game's words (`level`, `xRot`/`yRot`, `deltaMovement`, `onGround`) and its
+   grammar: a class is the thing, a method a plain verb or state question (`tick()`, `isDone()`, `canUse()`), a boolean
+   starts with `is`, `has`, `can` or `should`, a field is a short noun. What is ticked and steers a part is a `Control`,
+   never a person doing a job: `AimControl`, not `Archer`. Never an existing Minecraft class name for something else.
+3. No near-synonyms around one concept (`TeleportRoute`, `TeleportPlan`, `TeleportTrip`); when variants share a shape,
+   write it once and let each supply its part.
+4. No `resolve`: name a lookup after what it returns.
+
+Style:
+1. Sealed interfaces with exhaustive `when` for moves, steps, phases and events. Value classes for units and ids, data
+   classes with defaults for options. No `!!`, no `lateinit` in the API.
+2. Game modes (`skills.games`) read top to bottom as suspend code on a `net.ccbluex.agent.tick.TickScope` (waits:
+   `waitTicks`, `tickConditional`, `tickUntil`; guards: `requires`, `unchanged`).
+3. A value the game defines comes from the game through the adapter (an attribute, an item component, a block state, a
+   registry), never from a literal or a constant of our own. Look it up in the decompiled game before writing a number.
+4. No named constant for a value of our own that nobody tunes: used once, it is a literal where it is used. A constant
+   is for a value more than one place must agree on, or a real tuning point.
+5. Fix what detekt finds by splitting the function or file. `@Suppress` only where splitting makes it worse.
+6. Import classes instead of writing qualified names; alias on a clash.
+7. Comments only for what the code cannot say. KDoc on three lines with the text on the middle one, never `/** text */`.
+8. The README lists every library module.
 
 Stable API:
 1. Explicit API mode. Only entry types are public; the rest is `internal`.
@@ -134,7 +158,6 @@ without a usage file, and on an edited or deleted usage file.
 - Commit bodies (README "Commits"): only when the subject leaves the next reader guessing, and only the scenario: no
   servers, times, runs or accounts.
 - Game and network specific code (minigame plugins, servers) stays in the host; this repo is the base library.
-- No anticheat bypasses in this repo.
 - Game facts a skill needs, such as crops, animals, tags or menus, are neutral types in `world` (kinds, interfaces,
   tag ids) that the adapter fills; skills never test a game class.
 - The bot never clicks, digs or hits through blocks unless `Options.canClickThroughBlocks`: `NavigationContext` is the
