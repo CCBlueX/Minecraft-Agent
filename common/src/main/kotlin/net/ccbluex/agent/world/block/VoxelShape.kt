@@ -230,6 +230,9 @@ public object BlockTags {
     public val BASE_STONE_OVERWORLD: TagKey<Block> = TagKey.of("base_stone_overworld")
 
     @JvmField
+    public val CLIMBABLE: TagKey<Block> = TagKey.of("climbable")
+
+    @JvmField
     public val IMPERMEABLE: TagKey<Block> = TagKey.of("impermeable")
 
     @JvmField

@@ -30,7 +30,8 @@ import java.util.Random
  * @property greed how much it likes more loot: the middle, empty islands, refills, ores, upgrades
  * @property opportunism how much it likes joining a fight two others are having
  * @property ranged how keen it is to shoot or throw at players across a gap
- * @property patience how long it sticks with what it does before something else looks better
+ * @property patience how long it sticks with what it does before something else looks better, and how long it holds a
+ *   drawn bow for a steady aim
  * @property whim 0.5 to 1.5: how much its scores waver from one decision to the next
  * @property fighting how it moves and which skills it reaches for in a fight
  * @agent claude-opus-5-5

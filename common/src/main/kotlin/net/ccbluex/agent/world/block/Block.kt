@@ -144,7 +144,6 @@ public class Block private constructor(public val id: String) {
     }
 }
 
-private val CLIMBABLE: TagKey<Block> = TagKey.of("climbable")
 private val BUBBLE_COLUMN: Block = Block.of("bubble_column")
 
 /**
@@ -154,7 +153,7 @@ private val BUBBLE_COLUMN: Block = Block.of("bubble_column")
  * @agent claude-opus-5-6
  */
 internal val Block.isClimbable: Boolean
-    get() = `is`(CLIMBABLE)
+    get() = `is`(BlockTags.CLIMBABLE)
 
 /**
  * @agent gemini-4-neon

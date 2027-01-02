@@ -85,6 +85,14 @@ public interface Level : BlockGetter {
         get() = Mechanics.MODERN
 
     /**
+     * Whether this level runs on a client, where other players arrive in server packets rather than every tick.
+     *
+     * @agent gemini-4-neon
+     */
+    public val isClientSide: Boolean
+        get() = false
+
+    /**
      * The dimension's id, such as `minecraft:the_nether`.
      */
     public fun dimension(): String
