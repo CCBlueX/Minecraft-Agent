@@ -129,7 +129,8 @@ internal class Spots(
         )
         if (top.isNaN()) return if (!water && at.fluidState.isEmpty) overhangLedge(x, y, z) else NONE
         val medium = Medium(
-            isClimbable = climbable, isWater = water, isSurfaceWater = surfaceWater, isBubbleUp = bubbleUp, isMagma = magma,
+            isClimbable = climbable, isWater = water, isSurfaceWater = surfaceWater, isBubbleUp = bubbleUp,
+            isMagma = magma,
         )
         return buildSpot(x = x, y = y, z = z, at = at, top = top, medium = medium, anchor = null)
     }

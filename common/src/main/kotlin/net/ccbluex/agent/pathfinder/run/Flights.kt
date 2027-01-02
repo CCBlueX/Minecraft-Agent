@@ -84,8 +84,10 @@ internal class Flights(private val traits: MotionTraits) {
      * @agent claude-opus-5-6
      * @agent gemini-4-neon
      */
-    fun reach(rise: Int): Double =
-        minOf(EDGES + boostedDistances(Block.highestFriction)[jumpTicks(minOf(rise, 1).toDouble(), OPEN)], Clearance.LONGEST_HOP)
+    fun reach(rise: Int): Double = minOf(
+        EDGES + boostedDistances(Block.highestFriction)[jumpTicks(minOf(rise, 1).toDouble(), OPEN)],
+        Clearance.LONGEST_HOP,
+    )
 
     /**
      * How far a non-jumping drop gets that lands [fall] blocks lower.
