@@ -187,7 +187,7 @@ internal class Running(private val context: NavigationContext) : Progress {
         stand(phase.yRot, goal, radius)
         val isDone = phase.search.tick()
         val isMoved = !player.position().closerThan(phase.start, 0.1)
-        if (!isMoved && (!isDone || player.isUsingItem && ++phase.ticks <= MAX_MEAL)) {
+        if (!isMoved && (!isDone || player.isUsingItem && ++phase.ticks <= 40)) {
             return
         }
         val run = phase.search.run
@@ -230,7 +230,7 @@ internal class Running(private val context: NavigationContext) : Progress {
                 phase.turnLeft = left
                 phase.stalled = 0
             }
-            ++phase.stalled >= TURN_TICKS -> phase.next = 0
+            ++phase.stalled >= 5 -> phase.next = 0
         }
     }
 
@@ -288,7 +288,5 @@ internal class Running(private val context: NavigationContext) : Progress {
 
     private companion object {
         const val MAX_SLIDE = 40
-        const val MAX_MEAL = 40
-        const val TURN_TICKS = 5
     }
 }

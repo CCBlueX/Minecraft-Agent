@@ -21,6 +21,7 @@ package net.ccbluex.agent.navigation
 
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
+import net.ccbluex.agent.tick.MILLIS_PER_TICK
 import net.ccbluex.agent.world.BlockHitResult
 import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.InteractionHand
@@ -138,6 +139,6 @@ internal class TickBody(
 
     private companion object {
         const val BREAK_DELAY_NANOS = 300_000_000L
-        const val TICK_NANOS = 50_000_000L
+        const val TICK_NANOS = MILLIS_PER_TICK * 1_000_000L
     }
 }

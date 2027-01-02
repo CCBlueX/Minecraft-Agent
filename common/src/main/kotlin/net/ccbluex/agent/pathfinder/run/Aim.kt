@@ -130,7 +130,7 @@ internal class Aim(private val flights: Flights, private val random: SplittableR
 
         private fun exact(target: Spot, air: Int): Hop? {
             val side = side()
-            val gain = if (side == 0) 1.0 else 1 / 0.98
+            val gain = if (side == 0) 1.0 else 1.0 / PlayerMotion.INPUT_FRICTION
             val soonest = shortestRun(target, air, gain)
             if (soonest < 0) {
                 return null
