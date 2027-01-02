@@ -8,6 +8,7 @@ public class net/ccbluex/agent/v26_4_1/fabric/ClientBody : net/ccbluex/agent/ski
 	public fun closeContainer ()V
 	public fun continueDestroy (Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/Direction;)Z
 	public fun drop (IZ)V
+	public fun eyePositionInTicks (I)Lnet/ccbluex/agent/math/Vec3;
 	public fun getAttackStrength ()F
 	public fun getContainerMenu ()Lnet/ccbluex/agent/world/ContainerMenu;
 	public fun getInventoryMenu ()Lnet/ccbluex/agent/world/ContainerMenu;

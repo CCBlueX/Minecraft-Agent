@@ -100,10 +100,9 @@ private fun PlayerMotion.travel(yRot: Float, forward: Int, strafe: Int, inputSca
     val blockFriction = if (onGround) movementBlock().friction else 1f
     val walkingSpeed = if (isSprinting) traits.walkingSpeed * SPRINT_FACTOR else traits.walkingSpeed
     val speed = when {
-        !onGround -> if (isSprinting) SPRINT_AIR_SPEED else AIR_SPEED
-        blockFriction > PLAIN_FRICTION ->
-            walkingSpeed * (GROUND_FACTOR / (blockFriction * blockFriction * blockFriction))
-        else -> walkingSpeed
+        onGround -> frictionInfluencedSpeed(walkingSpeed, blockFriction)
+        isSprinting -> SPRINT_AIR_SPEED
+        else -> AIR_SPEED
     }
     accelerate(yRot, forward, strafe, speed, inputScale)
     move(deltaX, deltaY, deltaZ)
@@ -116,6 +115,16 @@ private fun PlayerMotion.travel(yRot: Float, forward: Int, strafe: Int, inputSca
         stepOn()
     }
 }
+
+/**
+ * @agent gemini-4-neon
+ */
+internal fun frictionInfluencedSpeed(speed: Float, blockFriction: Float): Float =
+    if (blockFriction > PLAIN_FRICTION) {
+        speed * (GROUND_FACTOR / (blockFriction * blockFriction * blockFriction))
+    } else {
+        speed
+    }
 
 /**
  * LocalPlayer.modifyInput and Entity.getInputVector: the keys stretched to the unit square and turned by [yRot].
