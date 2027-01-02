@@ -23,6 +23,7 @@ import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.world.Level
+import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.ItemStack
 import java.util.UUID
 
@@ -223,6 +224,9 @@ public interface LivingEntity : Entity {
         public const val ELYTRA_VERTICAL_AIR_DRAG: Float = 0.98f
     }
 }
+
+/** @agent claude-opus-5-6 */
+internal fun LivingEntity.isHolding(item: Item): Boolean = mainHandItem.`is`(item) || offhandItem.`is`(item)
 
 /**
  * An item lying on the ground.

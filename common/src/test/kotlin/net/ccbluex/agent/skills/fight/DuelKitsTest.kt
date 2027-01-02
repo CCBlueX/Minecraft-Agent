@@ -44,6 +44,7 @@ import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.entity.Entity
 import net.minecraft.core.component.DataComponents
+import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.ai.attributes.Attributes
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal
 import net.minecraft.world.item.ItemStack
@@ -261,7 +262,7 @@ internal class DuelKitsTest {
     /** @agent claude-opus-5-6 */
     @Test
     fun `crystal goes on against a nearly dead target that holds a totem`() {
-        fun skillAgainst(offhand: ItemStack): Skill? {
+        fun skillAgainst(hand: EquipmentSlot, held: ItemStack): Skill? {
             val level = TestLevel(TestWorld.flat())
             val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply {
                 inventory.setItem(0, ItemStack(Items.NETHERITE_SWORD))
@@ -270,7 +271,7 @@ internal class DuelKitsTest {
             }
             val rival = level.playerNamed("Rival", Vec3(0.5, 1.0, 5.5)).apply {
                 health = 6f
-                inventory.setItem(40, offhand)
+                setItemSlot(hand, held)
             }
             val body = FakeAgentBody(me).apply { instantLook = true }
             val rules = Kits.CRYSTAL.rules.copy(skills = setOf(Skill.CRYSTAL), reaction = 0.0)
@@ -279,8 +280,10 @@ internal class DuelKitsTest {
             fight.tick(testAgent(body))
             return fight.runner.active?.kind
         }
-        assertEquals(Skill.CRYSTAL, skillAgainst(ItemStack(Items.TOTEM_OF_UNDYING)))
-        assertNull(skillAgainst(ItemStack.EMPTY))
+        for (hand in listOf(EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND)) {
+            assertEquals(Skill.CRYSTAL, skillAgainst(hand, ItemStack(Items.TOTEM_OF_UNDYING)))
+            assertNull(skillAgainst(hand, ItemStack.EMPTY))
+        }
     }
 
     @Test

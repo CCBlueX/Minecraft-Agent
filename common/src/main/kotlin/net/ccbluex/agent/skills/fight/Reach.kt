@@ -24,6 +24,7 @@ import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.entity.Player
+import net.ccbluex.agent.world.entity.isHolding
 import net.ccbluex.agent.world.item.Items
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -120,4 +121,4 @@ internal fun BuiltInFight.carriesTotems(): Boolean =
  * @agent claude-opus-5-6
  */
 internal fun BuiltInFight.canFinish(target: LivingEntity): Boolean = Striking.life(target) <= 8.0 &&
-    !target.offhandItem.isOf(Items.TOTEM_OF_UNDYING) && hands.has { it.isBlade }
+    !target.isHolding(Items.TOTEM_OF_UNDYING) && hands.has { it.isBlade }
