@@ -145,6 +145,37 @@ fn walks_a_route_to_its_end() {
     }
 }
 
+/// @agent claude-opus-5-6
+#[test]
+fn takes_a_turn_that_lands_beside_for_its_own() {
+    let terrain = walled_terrain(&[]);
+    let steps = route();
+    let follower = new(terrain, &steps).unwrap();
+    let mut player = simulation::Player::standing_at(DVec3::new(1.5, 1.0, 1.5));
+    let region = unsafe { (*terrain).region() };
+    let motion = Motion::new(region.mechanics(), (&TRAITS).into());
+    let (mut y_rot, mut beside) = (0.0, 1.0);
+    let arrived = (0..300).find(|ticks| {
+        let (status, pressed) = tick(follower, terrain, &player, y_rot);
+        assert!(status == 0 || status == 2, "{status} {}", last_error());
+        assert_eq!(pressed.surprises, 0, "tick {ticks}");
+        let input = simulation::Input::try_from(&pressed.input).unwrap();
+        beside = -beside;
+        y_rot = pressed.look[0] + beside;
+        let late = simulation::Input {
+            y_rot: input.y_rot + beside,
+            ..input
+        };
+        player.tick(region, &motion, &late);
+        status == 2
+    });
+    assert!(arrived.is_some_and(|ticks| ticks < 200), "{arrived:?}");
+    unsafe {
+        assert_eq!(ma_follower_free(follower), 0);
+        assert_eq!(ma_terrain_free(terrain), 0);
+    }
+}
+
 #[test]
 fn says_when_the_player_was_moved() {
     let terrain = walled_terrain(&[]);
