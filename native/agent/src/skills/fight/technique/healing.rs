@@ -149,7 +149,7 @@ impl Technique for GoldenApple {
     }
 
     fn stop(&mut self, scene: &mut Scene) {
-        scene.body.release_item();
+        scene.release();
         scene.hold_weapon();
     }
 }
@@ -222,7 +222,6 @@ impl Technique for Splash {
     }
 
     fn start(&mut self, scene: &mut Scene) {
-        scene.release();
         self.effect = self.wanted(scene);
         self.x_rot = 80.0 + scene.random.f32() * 10.0;
         self.left = if scene.random.bool() { 1 } else { -1 };
@@ -309,7 +308,6 @@ impl Technique for Soup {
     }
 
     fn start(&mut self, scene: &mut Scene) {
-        scene.release();
         self.since = scene.tick;
         self.refill = scene.delay(12, 40);
         self.step = match Self::stews_at_hand(scene) {
@@ -341,7 +339,7 @@ impl Technique for Soup {
 
     fn stop(&mut self, scene: &mut Scene) {
         if self.step == Step::Eat && !scene.rules.has_instant_soup {
-            scene.body.release_item();
+            scene.release();
         }
         scene.hold_weapon();
     }
@@ -381,6 +379,7 @@ impl Scene<'_> {
     pub fn release(&mut self) {
         if self.body.is_using_item() {
             self.body.release_item();
+            self.has_released = true;
         }
     }
 }

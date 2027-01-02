@@ -125,13 +125,14 @@ impl Bow {
         let is_drawn = elapsed >= u64::from(self.launcher.draw_ticks());
         if self.launcher == Launcher::Crossbow && !self.is_loaded && is_drawn {
             self.is_loaded = scene.body.is_using_item();
-            scene.body.release_item();
+            scene.release();
         }
     }
 
     fn fire(&mut self, scene: &mut Scene) {
         if self.launcher != Launcher::Crossbow || self.is_loaded {
             self.launcher.fire(scene.body);
+            scene.has_released |= self.launcher != Launcher::Crossbow;
             self.is_loaded = false;
         }
     }

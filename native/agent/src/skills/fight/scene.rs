@@ -76,6 +76,7 @@ pub struct Scene<'a> {
     pub look: Option<(Rotation, Pace)>,
     pub holds_keys: bool,
     pub holds_attack: bool,
+    pub has_released: bool,
 }
 
 impl<'a> Scene<'a> {
@@ -167,6 +168,10 @@ impl<'a> Scene<'a> {
         let item = self.body.inventory().get(slot).item;
         let facts = self.body.catalog().facts(item);
         4.0 + facts.map_or(0.0, |facts| f64::from(facts.attack_speed))
+    }
+
+    pub fn charge_per_tick(&self) -> f64 {
+        self.weapon_speed(self.body.inventory().selected) / 20.0
     }
 
     pub fn distance_to(&self, bounds: &Aabb) -> f64 {

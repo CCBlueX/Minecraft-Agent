@@ -105,6 +105,7 @@ struct Known {
 pub struct Techniques {
     known: Vec<Known>,
     active: Option<usize>,
+    awaited: Option<Skill>,
 }
 
 impl Profile {
@@ -193,6 +194,13 @@ impl Techniques {
     pub(super) fn run(&mut self, scene: &mut Scene, has_reacted: bool) -> Option<Skill> {
         let can_switch = self.active().is_none_or(|active| active.is_interruptible);
         let next = can_switch.then(|| self.next(scene, has_reacted)).flatten();
+        if next.is_some() && scene.body.is_using_item() {
+            self.awaited = next.map(|index| self.known[index].profile.skill);
+            self.stop(scene);
+            scene.release();
+            return None;
+        }
+        self.awaited = None;
         if let Some(index) = next {
             self.stop(scene);
             let known = &mut self.known[index];
@@ -226,7 +234,7 @@ impl Techniques {
                 continue;
             }
             let chance = scene.proficiency.chance * scene.style.favour(profile.skill);
-            if scene.random.f64() < chance {
+            if self.awaited == Some(profile.skill) || scene.random.f64() < chance {
                 return Some(index);
             }
             known.ready_at = scene.tick + if profile.cooldown == 0 { 1 } else { 20 };

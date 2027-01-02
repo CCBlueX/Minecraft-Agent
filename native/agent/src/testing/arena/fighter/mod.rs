@@ -80,6 +80,8 @@ pub struct Fighter {
     attack_delay: f32,
     saturation: f64,
     healing: u32,
+    has_busy_hands: bool,
+    pub clashes: u32,
 }
 
 impl Fighter {
@@ -129,6 +131,8 @@ impl Fighter {
             attack_delay: 5.0,
             saturation: 5.0,
             healing: 0,
+            has_busy_hands: false,
+            clashes: 0,
         }
     }
 
@@ -235,6 +239,7 @@ impl Fighter {
 
     pub(super) fn begin_tick(&mut self, terrain: &Arc<Terrain>) {
         self.terrain = Some(Arc::clone(terrain));
+        self.has_busy_hands = self.using.is_some() || self.blocks_with_sword;
         let held = self.inventory.held().item;
         if held != self.last_held {
             self.attack_ticks = 0;

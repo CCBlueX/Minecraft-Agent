@@ -110,7 +110,7 @@ impl Guard {
         if scene.rules.always_guards {
             return is_near || is_shot_at(scene);
         }
-        let is_ready = is_old || strength >= scene.striking.threshold - 0.04;
+        let is_ready = is_old || strength + scene.charge_per_tick() >= scene.striking.threshold;
         let hits_back =
             scene.tick <= scene.striking.hit_back_until && (is_old || strength >= 0.848);
         if hits_back || is_ready && scene.target.distance <= scene.reach() {
@@ -170,7 +170,7 @@ impl Technique for Guard {
     }
 
     fn stop(&mut self, scene: &mut Scene) {
-        scene.body.release_item();
+        scene.release();
         scene.hold_weapon();
     }
 }
@@ -185,8 +185,7 @@ impl Technique for ShieldBreak {
         target.is_blocking() && scene.has(ItemKind::Axe) && scene.can_strike(&target)
     }
 
-    fn start(&mut self, scene: &mut Scene) {
-        scene.release();
+    fn start(&mut self, _: &mut Scene) {
         self.struck_at = None;
     }
 

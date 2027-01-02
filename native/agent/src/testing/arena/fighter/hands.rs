@@ -40,6 +40,10 @@ fn block(name: &str) -> Option<u16> {
 }
 
 impl Fighter {
+    fn click_hands(&mut self) {
+        self.clashes += u32::from(self.has_busy_hands);
+    }
+
     fn push(&mut self, deed: Deed) {
         self.deeds.push((self.aim(), deed));
     }
@@ -88,6 +92,7 @@ impl navigation::Body for Fighter {
     }
 
     fn use_item_on(&mut self, hit: &Hit) -> bool {
+        self.click_hands();
         let held = self.inventory.held().item;
         let (kind, slot) = (kit::kind(held), self.inventory.selected);
         match self.state(hit.pos) {
@@ -193,12 +198,14 @@ impl Body for Fighter {
     fn close_menu(&mut self) {}
 
     fn attack(&mut self, entity: i32) {
+        self.click_hands();
         self.push(Deed::Attack(entity));
     }
 
     fn interact(&mut self, _: i32, _: DVec3) {}
 
     fn use_item(&mut self, hand: Hand) -> bool {
+        self.click_hands();
         let slot = self.slot(hand);
         let held = self.inventory.get(slot).clone();
         if held.is_empty() || self.is_using_item() || self.cooldown(held.item) > 0 {
@@ -244,6 +251,7 @@ impl Body for Fighter {
     }
 
     fn swing(&mut self) {
+        self.click_hands();
         self.reset_attack_strength();
     }
 

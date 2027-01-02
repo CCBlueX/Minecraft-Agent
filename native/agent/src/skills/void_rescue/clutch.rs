@@ -162,6 +162,7 @@ pub(super) fn support(body: &mut dyn Body, region: &Region) -> Support {
     };
     if body.is_using_item() {
         body.release_item();
+        return Support::Place(Rotation::towards(next_eye, point));
     }
     hold(body, slot);
     let hit = pick(region, eye, view, 4.5);

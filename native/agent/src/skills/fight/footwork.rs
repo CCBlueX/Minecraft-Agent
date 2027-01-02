@@ -215,7 +215,6 @@ impl Footwork {
         scene.keys.sprint = chosen.forward > 0;
         let is_blocked = chosen.forward > 0 && self.has_step_up(scene, aim);
         scene.keys.jump = scene.player.on_ground && is_blocked || std::mem::take(&mut self.jumps);
-        self.block_hit(scene);
         (options, best)
     }
 
@@ -373,7 +372,7 @@ impl Footwork {
         }
     }
 
-    fn block_hit(&mut self, scene: &mut Scene) {
+    pub(super) fn block_hit(&mut self, scene: &mut Scene) {
         let is_sword = scene.main_hand() == ItemKind::Sword;
         if scene.active.is_some() || !scene.rules.has_old_combat || !is_sword {
             self.block_until = None;
@@ -382,13 +381,13 @@ impl Footwork {
         let has_just_hit = scene
             .striking
             .last_attack
-            .is_some_and(|at| scene.tick - at == 1);
+            .is_some_and(|at| scene.tick == at);
         if has_just_hit && scene.random.f64() < 0.3 * scene.skill_level.technique {
             self.block_until = Some(scene.tick + scene.random.u64(2..5));
             scene.body.use_item(Hand::Main);
         } else if self.block_until.is_some_and(|until| scene.tick >= until) {
             self.block_until = None;
-            scene.body.release_item();
+            scene.release();
         }
     }
 }

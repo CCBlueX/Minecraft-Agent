@@ -232,6 +232,7 @@ impl Fight {
             look: None,
             holds_keys: false,
             holds_attack: false,
+            has_released: false,
         };
         if was_hurt {
             self.footwork.react_to_hit(&mut scene);
@@ -265,6 +266,9 @@ impl Fight {
         let target = scene.target;
         if !scene.holds_attack && has_reacted && scene.rules.can_attack {
             scene.attack(&target);
+        }
+        if !scene.holds_keys && !is_chasing {
+            self.footwork.block_hit(&mut scene);
         }
         let opponents = [target];
         if scene.striking.has_landed(tick, &opponents) {
