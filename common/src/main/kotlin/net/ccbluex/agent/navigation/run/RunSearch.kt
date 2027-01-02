@@ -29,6 +29,7 @@ import net.ccbluex.agent.pathfinder.run.Course
 import net.ccbluex.agent.pathfinder.run.RouteSearch
 import net.ccbluex.agent.pathfinder.run.Run
 import net.ccbluex.agent.simulation.MotionTraits
+import net.ccbluex.agent.tick.MILLIS_PER_TICK
 import java.util.concurrent.ForkJoinPool
 import java.util.concurrent.TimeUnit
 
@@ -74,9 +75,9 @@ public class RunSearch internal constructor(
         val viewStep = body.viewStep
         val maxTurn = speedrun.turnSpeed ?: body.turnSpeed
         val destination = NearDestination(goal, radius)
-        val region = destination.region(start, context.options().maxLength, VERTICAL_MARGIN)
+        val region = destination.region(start, context.options().maxLength, 16)
         val started = System.nanoTime()
-        val timeoutNanos = TimeUnit.MILLISECONDS.toNanos(speedrun.thinkTicks * MILLIS_PER_TICK)
+        val timeoutNanos = TimeUnit.MILLISECONDS.toNanos(speedrun.thinkTicks.toLong() * MILLIS_PER_TICK)
         search?.request(goal, region) { terrain ->
             val course = Course(
                 terrain, start, yRot, destination, traits, maxFall, viewStep, maxTurn, speedrun.riskyJumps,
@@ -138,7 +139,5 @@ public class RunSearch internal constructor(
          * Runs of all players are worked out here, so that they leave the searches of walks their threads.
          */
         val POOL = ForkJoinPool((Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1))
-        const val MILLIS_PER_TICK = 50L
-        const val VERTICAL_MARGIN = 16
     }
 }

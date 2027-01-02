@@ -53,7 +53,7 @@ internal class Aim(private val flights: Flights, private val random: SplittableR
 
     /**
      * Hops for a player on [from] that moves as [motion], to [targets], the more to each the sooner the goal is reached
-     * by way of it.
+     * by way of it: about a third as many for 4 ticks more.
      */
     inner class Hops(private val motion: PlayerMotion, private val from: Spot, private val targets: List<Spot>) {
 
@@ -64,7 +64,7 @@ internal class Aim(private val flights: Flights, private val random: SplittableR
             val least = totals.min()
             var sum = 0.0
             totals.forEachIndexed { index, total ->
-                sum += exp((least - total) / WORSE)
+                sum += exp((least - total) / 4.0)
                 sums[index] = sum
             }
         }
@@ -81,7 +81,7 @@ internal class Aim(private val flights: Flights, private val random: SplittableR
         private fun ticks(target: Spot): Int {
             val air = airTicks(from, target)
             val run = if (air < 0) -1 else shortestRun(target, air, gain = 1.0)
-            return if (run < 0) OUT_OF_REACH else run + air + 2
+            return if (run < 0) 40 else run + air + 2
         }
 
         private fun shortestRun(target: Spot, air: Int, gain: Double): Int =
@@ -125,7 +125,7 @@ internal class Aim(private val flights: Flights, private val random: SplittableR
          */
         private fun exact(target: Spot): Hop? {
             val air = airTicks(from, target)
-            return if (air < 0) null else (1..TRIES).firstNotNullOfOrNull { exact(target, air) }
+            return if (air < 0) null else (1..3).firstNotNullOfOrNull { exact(target, air) }
         }
 
         private fun exact(target: Spot, air: Int): Hop? {
@@ -155,7 +155,7 @@ internal class Aim(private val flights: Flights, private val random: SplittableR
             val curve = random.spread(30f)
             val launch = Vec3(x, 0.0, z).yRot + lead - curve + random.spread(12f)
             val run = when {
-                motion.horizontalSpeed < SLOW -> random.nextInt(Flights.LONGEST_RUN)
+                motion.horizontalSpeed < 0.1 -> random.nextInt(Flights.LONGEST_RUN)
                 random.nextInt(5) < 3 -> 0
                 else -> random.nextInt(1, 1 + random.nextInt(1, Flights.LONGEST_RUN))
             }
@@ -167,15 +167,6 @@ internal class Aim(private val flights: Flights, private val random: SplittableR
     }
 
     private companion object {
-        const val OUT_OF_REACH = 40
-        const val TRIES = 3
-        const val SLOW = 0.1
-
-        /**
-         * How many ticks more by way of a target make hops to it about a third as likely.
-         */
-        const val WORSE = 4.0
-
         /**
          * How far from the middle of a block a player still lands on it.
          */

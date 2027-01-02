@@ -97,12 +97,13 @@ internal class Course(
     /**
      * Whether a player as [motion] is in no fluid and touches nothing else that harms or holds it, not even beside the
      * block it stands on: the game lets a player fall on by itself, so lava and magma just below harm it as well.
+     * What it is less than a hair deep in, the game does not notice.
      */
     private fun isUnharmed(motion: PlayerMotion): Boolean {
         if (terrain.isClimbable(Mth.floor(motion.x), Mth.floor(motion.y), Mth.floor(motion.z))) {
             return false
         }
-        val feet = Mth.floor(motion.y + INSIDE)
+        val feet = Mth.floor(motion.y + 1.0E-5)
         val lowest = BlockPos.containing(motion.x - REACH, motion.y - TOUCH, motion.z - REACH)
         val highest = BlockPos.containing(motion.x + REACH, motion.y + PlayerMotion.HEIGHT, motion.z + REACH)
         return BlockPos.betweenClosed(lowest, highest).all {
@@ -127,7 +128,7 @@ internal class Course(
      */
     fun canStop(motion: PlayerMotion): Boolean {
         val resting = motion.copy()
-        repeat(REST_TICKS) {
+        repeat(40) {
             resting.tick(start.yRot, 0, 0, jump = false, sprint = false)
             if (!isSafe(resting)) return false
         }
@@ -138,11 +139,6 @@ internal class Course(
         const val TOUCH = 1.0E-3
         const val REACH = PlayerMotion.HALF_WIDTH + TOUCH
 
-        /**
-         * How deep a player has to be in a block for the game to notice.
-         */
-        const val INSIDE = 1.0E-5
-        const val REST_TICKS = 40
         val HONEY = Block.of("honey_block")
     }
 }

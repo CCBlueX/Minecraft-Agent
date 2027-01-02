@@ -36,7 +36,7 @@ internal class Lane(run: Run) {
     fun place(motion: PlayerMotion, place: Int, ticks: Int): Int? {
         val position = motion.position
         return (maxOf(place - 4, 0)..minOf(place + ticks * 2 + 10, points.lastIndex))
-            .filter { points[it].closerThan(position, WIDTH, HEIGHT) }
+            .filter { points[it].closerThan(position, 2.5, 1.6) }
             .minByOrNull { points[it].horizontalDistanceToSqr(position) }
     }
 
@@ -55,8 +55,6 @@ internal class Lane(run: Run) {
     }
 
     companion object {
-        private const val WIDTH = 2.5
-        private const val HEIGHT = 1.6
         private const val MIN_SPEED = 0.08
 
         /**

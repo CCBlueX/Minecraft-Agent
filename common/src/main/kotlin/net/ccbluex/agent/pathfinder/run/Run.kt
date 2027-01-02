@@ -77,13 +77,8 @@ public class Run internal constructor(end: Landing) {
      * Whether the keys from tick [next] on still take [motion] along this run.
      */
     internal fun canFollow(motion: PlayerMotion, next: Int): Boolean {
-        val ahead = ticks.subList(next, minOf(next + AHEAD, ticks.size))
+        val ahead = ticks.subList(next, minOf(next + 40, ticks.size))
         ahead.forEach { motion.tick(it.yRot, it.forward, it.strafe, it.isJumping, it.isForward) }
-        return motion.position.closerThan(ahead.last().position, MAX_DRIFT)
-    }
-
-    private companion object {
-        const val AHEAD = 40
-        const val MAX_DRIFT = 0.5
+        return motion.position.closerThan(ahead.last().position, 0.5)
     }
 }

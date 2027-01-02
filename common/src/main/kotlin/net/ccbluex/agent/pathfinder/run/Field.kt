@@ -100,7 +100,7 @@ internal class Field(
     /**
      * How many blocks higher a hop may land, each with how far it may get.
      */
-    private val rises = (-minOf(maxFall, DEEPEST_HOP)..ceil(maxRise).toInt()).associateWith(flights::reach)
+    private val rises = (-minOf(maxFall, 32)..ceil(maxRise).toInt()).associateWith(flights::reach)
     private val origin = spotAround(start.blockPosition, ::spotAt)
     private val goals = goalSpots(goal)
 
@@ -132,7 +132,7 @@ internal class Field(
      * Searches again for a way around the spots a run got [stuck] on, or over them where any other takes much longer.
      */
     fun avoid(stuck: List<Spot>) {
-        stuck.forEach { it.delay += STUCK_DELAY }
+        stuck.forEach { it.delay += 30f }
         spots.values.forEach(Spot::reset)
         open.clear()
         isDone = false
@@ -144,7 +144,7 @@ internal class Field(
      */
     fun advance() {
         val entry = open.poll()
-        if (entry == null || entry.total > ticks + DETOUR) {
+        if (entry == null || entry.total > ticks + 30f) {
             isDone = true
         } else if (!entry.spot.isDone) {
             entry.spot.isDone = true
@@ -225,7 +225,8 @@ internal class Field(
 
     /**
      * Whether a hop from one spot to the other may get past what is in its way: a line, or an arc over it, that bends
-     * to the side as a flight can. Down the line drops as a player falls, so it clears the edge it leaves.
+     * to the side as a flight can. Down the line drops as a player falls, so it clears the edge it leaves. A point right
+     * on the border of two blocks counts to the further one, whichever way the hop goes.
      */
     private fun canReach(from: Spot, to: Spot, offset: Offset): Boolean {
         val rise = to.top - from.top
@@ -237,11 +238,11 @@ internal class Field(
         val stepZ = offset.sideZ * SIDE
         var open = SIDES.toList()
         for (sample in 1 until samples) {
-            val along = (sample + PAST_BORDER) / samples
+            val along = (sample + 1.0E-6) / samples
             val x = from.centerX + offset.x * along
-            val y = from.top + rise * (if (rise < 0.0) along * along else along) + CLEARANCE
+            val y = from.top + rise * (if (rise < 0.0) along * along else along) + 0.7
             val z = from.centerZ + offset.z * along
-            val arc = y + ARC * along * (1.0 - along)
+            val arc = y + 2.4 * along * (1.0 - along)
             open = SIDES.filter { side ->
                 val sideX = x + stepX * side
                 val sideZ = z + stepZ * side
@@ -311,7 +312,7 @@ internal class Field(
     private fun hops(from: Spot) = rises.flatMap { (rise, reach) ->
         OFFSETS.filter { it.distance in SHORTEST_HOP..reach }.mapNotNull { offset ->
             knownAt(from.x + offset.x, from.y + rise, from.z + offset.z)?.takeIf {
-                it.left + ticks(from, it, offset.distance) <= from.left + LOSS && canReach(from, it, offset)
+                it.left + ticks(from, it, offset.distance) <= from.left + 4f && canReach(from, it, offset)
             }
         }
     }
@@ -322,7 +323,7 @@ internal class Field(
     fun left(motion: PlayerMotion): Float? {
         val spot = spotOf(motion) ?: return null
         val target = generateSequence(spot) { it.next }
-            .firstOrNull { Mth.length(it.centerX - motion.x, it.centerZ - motion.z) >= AHEAD } ?: return spot.left
+            .firstOrNull { Mth.length(it.centerX - motion.x, it.centerZ - motion.z) >= 2.5 } ?: return spot.left
         val x = target.centerX - motion.x
         val z = target.centerZ - motion.z
         val distance = Mth.length(x, z)
@@ -332,30 +333,17 @@ internal class Field(
     }
 
     private companion object {
-        const val DETOUR = 30f
-        const val STUCK_DELAY = 30f
-        const val LOSS = 4f
-        const val AHEAD = 2.5
-        const val CLEARANCE = 0.7
-        const val ARC = 2.4
-
         /**
          * How many times [SIDE] blocks beside the line between two spots a hop from one to the other may be.
          */
         val SIDES = -3..3
         const val SIDE = 0.21
         const val SHORTEST_HOP = 2.0
-        const val LONGEST_HOP = 9.2
-        const val DEEPEST_HOP = 32
 
-        /**
-         * Puts a point right on the border of two blocks into the further one, whichever way the hop goes.
-         */
-        const val PAST_BORDER = 1.0E-6
         const val TOLERANCE = 1.0E-4
 
         val NONE = Spot(0, 0, 0, Double.NaN, Double.NaN, 0f)
 
-        val OFFSETS = Offset.within(LONGEST_HOP)
+        val OFFSETS = Offset.within(9.2)
     }
 }

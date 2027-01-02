@@ -103,7 +103,7 @@ internal class Flights(private val traits: MotionTraits) {
      * The ticks of a jump that lands [rise] higher with [room] above the head, 0 where it does not get so high.
      */
     fun jumpTicks(rise: Double, room: Double): Int =
-        jumps.getOrPut(sixteenths(rise) * ROOMS + sixteenths(room)) { airTime(traits.jumpPower, rise, room) }
+        jumps.getOrPut(sixteenths(rise) * 256 + sixteenths(room)) { airTime(traits.jumpPower, rise, room) }
 
     private fun sixteenths(height: Double): Int = (height * 16).roundToInt()
 
@@ -159,7 +159,7 @@ internal class Flights(private val traits: MotionTraits) {
         val push = groundPush(friction) + JUMP_PUSH
         var step = 0.0
         var distance = 0.0
-        repeat(STEADY_AFTER) {
+        repeat(60) {
             step = step * AIR_DRAG + push
             distance = step
             for (tick in 2..ticks) {
@@ -176,9 +176,7 @@ internal class Flights(private val traits: MotionTraits) {
          */
         const val OPEN = 9.0
 
-        private const val ROOMS = 256
         private const val LONGEST = 80
-        private const val STEADY_AFTER = 60
         private const val TOLERANCE = 1.0E-6
 
         /**

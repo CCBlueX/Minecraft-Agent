@@ -22,6 +22,7 @@ package net.ccbluex.agent.navigation.walk
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.navigation.NavigationContext
+import net.ccbluex.agent.tick.MILLIS_PER_TICK
 import net.ccbluex.agent.world.block.BlockState
 
 /**
@@ -166,6 +167,5 @@ internal class BlockVerdicts(private val context: NavigationContext) {
 
     private companion object {
         const val VERDICT_TICKS = 10
-        const val MILLIS_PER_TICK = 50
     }
 }

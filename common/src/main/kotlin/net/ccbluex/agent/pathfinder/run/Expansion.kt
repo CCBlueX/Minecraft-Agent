@@ -95,7 +95,7 @@ internal class Expansion(
         val runner = from.runner.copy(course.start)
         val motion = runner.motion
         var hasFlown = false
-        simulated += TICKS_TO_START
+        simulated += 2
         for (tick in 0 until Hop.LONGEST) {
             val speed = motion.horizontalSpeed
             runner.tick(hop, tick)
@@ -177,10 +177,6 @@ internal class Expansion(
     )
 
     private companion object {
-        /**
-         * What it costs to try a hop besides its ticks, in ticks.
-         */
-        const val TICKS_TO_START = 2
         val WIDTHS = floatArrayOf(1f, 4f, 12f, 40f)
     }
 }
