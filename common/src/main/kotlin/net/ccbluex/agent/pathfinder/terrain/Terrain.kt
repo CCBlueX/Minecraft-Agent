@@ -213,27 +213,6 @@ public class Terrain(
     public fun standHeight(x: Int, y: Int, z: Int): Double =
         stands.cached(BlockPos.asLong(x, y, z)) { computeStandHeight(x, y, z, height) }
 
-    /**
-     * Whether a fall from [height] down column [x] [z] ends harmlessly, in water or at most [maxFall] blocks lower.
-     *
-     * @agent gemini-4-neon
-     * @agent claude-opus-5-6
-     */
-    internal fun catchesFall(x: Int, height: Double, z: Int, maxFall: Int): Boolean {
-        val top = Mth.floor(height)
-        for (y in top downTo maxOf(top - maxFall - 1, minY)) {
-            val stand = standHeight(x, y, z)
-            return when {
-                isWater(x, y, z) -> true
-                !stand.isNaN() -> height - stand <= maxFall
-                !isKnown(x, y, z) || isHazard(x, y, z) -> false
-                !isPassable(x, y, z) -> true
-                else -> continue
-            }
-        }
-        return false
-    }
-
     public fun isStandable(feet: BlockPos): Boolean = !standHeight(feet.x, feet.y, feet.z).isNaN()
 
     public fun crouchHeight(x: Int, y: Int, z: Int): Double =

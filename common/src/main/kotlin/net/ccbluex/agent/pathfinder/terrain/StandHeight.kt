@@ -21,6 +21,7 @@ package net.ccbluex.agent.pathfinder.terrain
 
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.world.block.Shapes
 import net.ccbluex.agent.world.block.VoxelShape
 import kotlin.math.abs
@@ -36,6 +37,28 @@ internal fun Terrain.standHeight(x: Int, y: Int, z: Int, broken: List<BlockPos>)
         return standHeight(x, y, z)
     }
     return computeStandHeight(x, y, z, height, broken)
+}
+
+/**
+ * Whether a fall from [height] down column [x] [z] ends harmlessly, in water or at most [maxFall] blocks lower. A
+ * block nothing stands on, such as a ladder, only stops it at the height it starts from.
+ *
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+internal fun Terrain.catchesFall(x: Int, height: Double, z: Int, maxFall: Int): Boolean {
+    val top = Mth.floor(height)
+    for (y in top downTo maxOf(top - maxFall - 1, minY)) {
+        val stand = standHeight(x, y, z)
+        return when {
+            isWater(x, y, z) -> true
+            !stand.isNaN() -> height - stand <= maxFall
+            !isKnown(x, y, z) || isHazard(x, y, z) -> false
+            !isPassable(x, y, z) -> y == top
+            else -> continue
+        }
+    }
+    return false
 }
 
 private fun touchesColumn(x: Int, y: Int, z: Int, broken: List<BlockPos>): Boolean {
