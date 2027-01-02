@@ -54,6 +54,28 @@ public class VoxelShape(private val boxes: DoubleArray) {
      */
     public fun toArray(): DoubleArray = boxes.copyOf()
 
+    /**
+     * Whether the shape fills the whole face of its block towards [direction].
+     *
+     * @agent claude-sonnet-5-5
+     * @agent gemini-4-neon
+     */
+    internal fun coversFace(direction: Direction): Boolean {
+        val axis = direction.axis
+        val side = if (direction.isPositive) 1.0 else 0.0
+        val (u, v) = Direction.Axis.entries.filter { it != axis }
+        val touching = toAabbs().filter {
+            (if (direction.isPositive) it.max(axis) else it.min(axis)) == side
+        }
+        fun cuts(a: Direction.Axis) = (touching.flatMap { listOf(it.min(a), it.max(a)) } + listOf(0.0, 1.0))
+            .distinct().sorted().zipWithNext { from, to -> (from + to) / 2 }.filter { it in 0.0..1.0 }
+        return touching.isNotEmpty() && cuts(u).all { cu ->
+            cuts(v).all { cv ->
+                touching.any { it.min(u) <= cu && cu <= it.max(u) && it.min(v) <= cv && cv <= it.max(v) }
+            }
+        }
+    }
+
     public fun min(axis: Direction.Axis): Double {
         if (isEmpty) return Double.POSITIVE_INFINITY
         var min = Double.POSITIVE_INFINITY

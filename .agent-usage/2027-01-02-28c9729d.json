@@ -1,0 +1,13 @@
+{
+  "date": "2027-01-02",
+  "change": "fix(pathfinder): drops off an edge after a hop",
+  "tool": "claude-code",
+  "models": [
+    {
+      "model": "claude-opus-5-6",
+      "provider": "anthropic",
+      "tokens": { "input": 75, "cachedInput": 16855239, "cacheWrite": 319040, "output": 66699 },
+      "usd": 6.54
+    }
+  ]
+}

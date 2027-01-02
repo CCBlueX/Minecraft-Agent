@@ -18,6 +18,7 @@
  */
 package net.ccbluex.agent.navigation.run
 
+import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
@@ -25,6 +26,7 @@ import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.math.turned
 import net.ccbluex.agent.navigation.Body
 import net.ccbluex.agent.navigation.BodyTraits
+import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.navigation.Navigator
 import net.ccbluex.agent.navigation.Options
@@ -34,7 +36,11 @@ import net.ccbluex.agent.navigation.tickInput
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.pathfinder.route.BoxDestination
+import net.ccbluex.agent.pathfinder.route.Destination
+import net.ccbluex.agent.pathfinder.route.NearDestination
 import net.ccbluex.agent.pathfinder.run.Run
+import net.ccbluex.agent.pathfinder.terrain.MotionGrid
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.LevelBlocks
@@ -42,6 +48,7 @@ import net.ccbluex.agent.world.block.BlockState
 import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
+import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
@@ -85,34 +92,50 @@ internal class RunningTest {
         private val isClient: Boolean = true,
         speedrun: Speedrun? = Speedrun(),
         private val maxTurn: Float = 180f,
+        private val courseWorld: TestWorld = world,
+        private val start: Vec3 = START,
+        startXRot: Float = 0f,
     ) {
-        val player = TestLevel(world).player(START, 90f)
-        private val terrain = world.terrain()
-        private val motion = PlayerMotion(terrain).also { it.reset(START, PlayerMotion.RESTING, onGround = true) }
+        val player = TestLevel(courseWorld).player(start, 90f).also { it.xRot = startXRot }
+        private val terrain = courseWorld.terrain()
+        val motion = PlayerMotion(MotionGrid(terrain)).also {
+            it.reset(start, PlayerMotion.RESTING, onGround = true)
+        }
         private var view = player.yRot
+        private var viewXRot = player.xRot
         private val base = TestBody(player)
         val navigator = Navigator(object : Body by base {
             override val level: Level = object : Level by base.level {
-                override fun snapshot(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int) = world
+                override fun snapshot(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int) = courseWorld
             }
             override val traits = BodyTraits(exactSimulation = false, navigatesInMovementTick = isClient)
             override val turnSpeed = minOf(maxTurn, super.turnSpeed)
 
             override fun look(rotation: ViewRotation, purpose: LookPurpose) {
                 view = player.yRot + Mth.wrapDegrees(rotation.yRot - player.yRot).coerceIn(-maxTurn, maxTurn)
+                viewXRot = player.xRot + (rotation.xRot - player.xRot).coerceIn(-maxTurn, maxTurn)
             }
         }, Options(riskyJumps = true, speedrun = speedrun))
 
         val position: Vec3
             get() = motion.position
         val hasStarted: Boolean
-            get() = position.distanceTo(START) > 0.05
+            get() = position.distanceTo(start) > 0.05
 
-        fun tick(goal: Vec3 = GOAL) {
-            if (!isClient) player.yRot = view
-            navigator.navigate(goal, RADIUS)
+        /**
+         * Moves to [destination], without one on with what the navigator was told.
+         */
+        fun tick(destination: Destination? = NearDestination(GOAL, RADIUS)) {
+            if (!isClient) {
+                player.yRot = view
+                player.xRot = viewXRot
+            }
+            if (destination == null) navigator.tick() else navigator.navigate(destination)
             val pressedYRot = player.yRot
-            if (isClient) player.yRot = view
+            if (isClient) {
+                player.yRot = view
+                player.xRot = viewXRot
+            }
             motion.tickInput(player.yRot, base.pressed.turned(pressedYRot, player.yRot))
             player.follow(motion)
             if (motion.horizontalSpeed == 0.0) Thread.sleep(50)
@@ -131,10 +154,14 @@ internal class RunningTest {
             navigator.blockChanged(pos)
         }
 
-        fun tickUntil(what: String, goal: Vec3 = GOAL, isDone: () -> Boolean): Int {
+        fun tickUntil(
+            what: String,
+            destination: Destination? = NearDestination(GOAL, RADIUS),
+            isDone: () -> Boolean,
+        ): Int {
             repeat(MAX_TICKS) { tick ->
                 if (isDone()) return tick
-                tick(goal)
+                tick(destination)
                 assertTrue(position.y > -0.5, "Fell at $position")
             }
             error("Never $what, at $position")
@@ -173,7 +200,18 @@ internal class RunningTest {
         val host = Host()
         host.tickUntil("jumped off") { host.position.x > 2 && host.position.y > 1 }
         val other = TestWorld.feet(8, 1, 0)
-        host.tickUntil("arrived", other) { host.position.closerThan(other, RADIUS) }
+        host.tickUntil("arrived", NearDestination(other, RADIUS)) { host.position.closerThan(other, RADIUS) }
+    }
+
+    @Test
+    fun `the player touches a box in the air`() {
+        val host = Host()
+        val box = BoxDestination(AABB(18.0, 3.2, 0.0, 19.0, 4.0, 1.0))
+        var ending: Ending? = null
+        host.navigator.moveTo(box) { ending = it }
+        host.tickUntil("arrived", destination = null) { ending != null }
+        assertEquals(Ending.ARRIVED, ending)
+        assertTrue(box.isReached(host.position))
     }
 
     @Test
@@ -219,9 +257,9 @@ internal class RunningTest {
         repeat(3) { host.tick() }
         assertFalse(host.hasStarted)
         val moved = GOAL.add(-2.0, 0.0, 0.0)
-        val ticks = host.tickUntil("started", moved) { host.hasStarted }
+        val ticks = host.tickUntil("started", NearDestination(moved, RADIUS)) { host.hasStarted }
         assertTrue(ticks < 20, "Stood for $ticks ticks")
-        host.tickUntil("arrived", moved) { host.position.closerThan(moved, RADIUS) }
+        host.tickUntil("arrived", NearDestination(moved, RADIUS)) { host.position.closerThan(moved, RADIUS) }
     }
 
     /**
@@ -313,6 +351,39 @@ internal class RunningTest {
             },
             message,
         )
+    }
+
+    /**
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
+    @ParameterizedTest
+    @ValueSource(floats = [-60f, 60f])
+    fun `a player swims its run with a level view`(xRot: Float) {
+        val pool = TestWorld().fill(0, -1, -2, 11, 4, 2).fill(0, 2, -1, 11, 4, 1, TestWorld.AIR)
+            .fill(3, 0, -1, 8, 1, 1, Blocks.WATER.defaultBlockState())
+        val goal = TestWorld.feet(10, 2, 0)
+        val host = Host(courseWorld = pool, start = TestWorld.feet(0, 2, 0), startXRot = xRot)
+        var swimTicks = 0
+        host.tickUntil("arrived", NearDestination(goal, RADIUS)) {
+            if (host.motion.isSwimming) {
+                swimTicks++
+                assertEquals(0f, host.player.xRot)
+            }
+            host.position.closerThan(goal, RADIUS)
+        }
+        assertTrue(swimTicks > 5, "Swam for $swimTicks ticks")
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a player walks onto a block to touch a wide box over its head`() {
+        val hall = TestWorld().fill(-2, 0, -6, 14, 0, 6).set(9, 1, 2, TestWorld.STONE)
+        val box = BoxDestination(AABB(4.0, 3.2, -3.0, 10.0, 4.0, 4.0))
+        val host = Host(speedrun = null, courseWorld = hall, start = TestWorld.feet(0, 1, 0))
+        host.tickUntil("arrived", box) { box.isReached(host.position) }
     }
 
     /**

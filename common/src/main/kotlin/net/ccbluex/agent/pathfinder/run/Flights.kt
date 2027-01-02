@@ -40,6 +40,7 @@ internal class TakeOff(val glide: Double, val push: Double)
  * air: a player that hits its head lands and jumps again sooner. On ice it also keeps more of its speed.
  *
  * @agent claude-opus-5-6
+ * @agent gemini-4-neon
  */
 internal class Flights(private val traits: MotionTraits) {
 
@@ -53,11 +54,13 @@ internal class Flights(private val traits: MotionTraits) {
      * How far hops of so many ticks get off ground of some friction once each is as fast as the one before.
      */
     private val distances = ConcurrentHashMap<Float, DoubleArray>()
+    private val boosted = ConcurrentHashMap<Float, DoubleArray>()
 
     /**
      * By friction, by the ticks in the air and by those of the run-up.
      */
-    private val takeOffs = ConcurrentHashMap<Float, List<List<TakeOff>>>()
+    private val jumpTakeOffs = ConcurrentHashMap<Float, List<List<TakeOff>>>()
+    private val dropTakeOffs = ConcurrentHashMap<Float, List<List<TakeOff>>>()
 
     /**
      * How far off an edge a player gets by the ticks it falls, at most: running on from the landing of a hop.
@@ -68,10 +71,16 @@ internal class Flights(private val traits: MotionTraits) {
         val landing = steadyHop(jumpTicks(0.0, OPEN), friction).speed * AIR_DRAG + traits.sprintPush(friction)
         DoubleArray(LONGEST + 1) { glide(landing, it, friction).distance }
     }
-    private val longest = distances(Block.highestFriction)
+    private val longest = boostedDistances(Block.highestFriction)
 
     private fun distances(friction: Float): DoubleArray =
         distances.getOrPut(friction) { DoubleArray(LONGEST + 1) { steadyHop(it, friction).distance } }
+
+    private fun boostedDistances(friction: Float): DoubleArray = if (friction <= PlayerMotion.PLAIN_FRICTION) {
+        distances(friction)
+    } else {
+        boosted.getOrPut(friction) { DoubleArray(LONGEST + 1) { boostedDistance(it, friction) } }
+    }
 
     /**
      * The ticks a block takes on level ground of [friction] with [room] above the head.
@@ -80,34 +89,95 @@ internal class Flights(private val traits: MotionTraits) {
 
     /**
      * How far any jump gets that lands [rise] blocks higher.
+     *
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
      */
-    fun reach(rise: Int): Double = EDGES + longest[jumpTicks(minOf(rise, 1).toDouble(), OPEN)]
+    fun reach(rise: Int): Double =
+        minOf(EDGES + longest[jumpTicks(minOf(rise, 1).toDouble(), OPEN)], Clearance.LONGEST_HOP)
+
+    /**
+     * How far a non-jumping drop gets that lands [fall] blocks lower.
+     *
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
+    fun dropReach(fall: Double): Double = EDGES + dropDistances[dropTicks(fall)]
 
     /**
      * The ticks of a jump [distance] far off ground of [friction] that lands [rise] higher, infinite where it does not
-     * get there.
+     * get there. When [boosted] is true on ice with a nearby headhitter, allows higher boosted launch reach.
      */
-    fun jump(distance: Double, rise: Double, room: Double, friction: Float): Double {
+    fun jump(distance: Double, rise: Double, room: Double, friction: Float, boosted: Boolean = false): Double {
         val ticks = jumpTicks(rise, room)
-        val distances = distances(friction)
-        return if (ticks == 0 || distance > EDGES + distances[ticks]) {
-            Double.POSITIVE_INFINITY
-        } else {
-            maxOf(ticks.toDouble(), distance * ticks / distances[ticks])
+        if (ticks == 0) return Double.POSITIVE_INFINITY
+        val steady = distances(friction)[ticks]
+        if (distance <= EDGES + steady) {
+            return maxOf(ticks.toDouble(), distance * ticks / steady)
         }
+        if (boosted && friction > PlayerMotion.PLAIN_FRICTION &&
+            distance <= EDGES + boostedDistances(friction)[ticks]
+        ) {
+            return ticks + 2.0
+        }
+        return Double.POSITIVE_INFINITY
     }
 
     /**
      * The ticks of a run off the edge [distance] far that lands [fall] lower, infinite where it does not get there.
      */
     fun drop(distance: Double, fall: Double): Double {
-        val ticks = drops.getOrPut(sixteenths(fall)) { airTime(PlayerMotion.RESTING.y, -fall, OPEN) }
+        val ticks = dropTicks(fall)
         return if (ticks == 0 || distance > EDGES + dropDistances[ticks]) {
             Double.POSITIVE_INFINITY
         } else {
             maxOf(ticks.toDouble(), distance / traits.sprintPace)
         }
     }
+
+    /**
+     * The ticks of a bounce off a block of [restitution] reaching [distance] far and [rise] higher, infinite where it
+     * cannot get there.
+     *
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
+    fun bounce(distance: Double, rise: Double, restitution: Float): Double {
+        if (restitution <= 0f) return Double.POSITIVE_INFINITY
+        val speed = minOf(MAX_BOUNCE_SPEED * restitution.toDouble(), MAX_BOUNCE_SPEED)
+        val ticks = airTime(speed, rise, OPEN)
+        if (ticks == 0) return Double.POSITIVE_INFINITY
+        val reach = EDGES + distances(PlayerMotion.PLAIN_FRICTION)[ticks]
+        return if (distance > reach) Double.POSITIVE_INFINITY else maxOf(ticks.toDouble(), distance / traits.sprintPace)
+    }
+
+    /**
+     * Whether a player that falls [fall] onto a block of [restitution] bounces [rise] high.
+     *
+     * @agent claude-opus-5-6
+     */
+    fun canBounce(fall: Double, rise: Double, restitution: Float): Boolean {
+        val speed = (1..dropTicks(fall)).fold(0.0) { speed, _ -> fallFaster(speed) }
+        return airTime(speed * restitution, rise, OPEN) > 0
+    }
+
+    private fun fallFaster(speed: Double): Double = (speed + DEFAULT_BASE_GRAVITY) * BASE_VERTICAL_AIR_DRAG
+
+    /**
+     * The ticks until a player running off an edge lands [fall] lower, 0 where it does not.
+     *
+     * @agent gemini-4-neon
+     */
+    fun dropTicks(fall: Double): Int =
+        drops.getOrPut(sixteenths(fall)) { airTime(PlayerMotion.RESTING.y, -fall, OPEN) }
+
+    /**
+     * The ticks of a bounce launch starting with vertical [speed] that lands [rise] higher with [room] above the head,
+     * 0 where it does not get so high.
+     *
+     * @agent gemini-4-neon
+     */
+    fun bounceTicks(speed: Double, rise: Double, room: Double): Int = airTime(speed, rise, room)
 
     /**
      * The ticks of a jump that lands [rise] higher with [room] above the head, 0 where it does not get so high.
@@ -137,20 +207,28 @@ internal class Flights(private val traits: MotionTraits) {
         return 0
     }
 
-    /**
-     * The jumps off ground of [friction] that are [air] ticks long, by the ticks of their run-up.
-     */
-    fun takeOffs(friction: Float, air: Int): List<TakeOff> = takeOffs.getOrPut(friction) {
-        List(Bend.LONGEST_AIR + 1) { ticks -> List(LONGEST_RUN + 1) { run -> takeOff(friction, run, ticks) } }
-    }[air]
+    private fun boostedDistance(ticks: Int, friction: Float): Double {
+        val launch = 0.72 * AIR_DRAG + traits.sprintPush(friction) + PlayerMotion.SPRINT_JUMP_PUSH
+        return maxOf(glide(launch, ticks, friction).distance, steadyHop(ticks, friction).distance)
+    }
 
-    private fun takeOff(friction: Float, run: Int, air: Int): TakeOff {
+    /**
+     * The jumps off ground of [friction], or runs off an edge, that are [air] ticks long, by the ticks of their run-up.
+     */
+    fun takeOffs(friction: Float, air: Int, jumps: Boolean): List<TakeOff> =
+        (if (jumps) jumpTakeOffs else dropTakeOffs).getOrPut(friction) {
+            List(Bend.LONGEST_AIR + 1) { ticks ->
+                List(LONGEST_RUN + 1) { run -> takeOff(friction, run, ticks, jumps) }
+            }
+        }[air]
+
+    private fun takeOff(friction: Float, run: Int, air: Int, jumps: Boolean): TakeOff {
         var glide = 0.0
         var kept = 1.0
         var push = 0.0
         var gained = 0.0
         for (tick in 0..run) {
-            gained += traits.sprintPush(friction) + if (tick == run) PlayerMotion.SPRINT_JUMP_PUSH else 0.0
+            gained += traits.sprintPush(friction) + if (jumps && tick == run) PlayerMotion.SPRINT_JUMP_PUSH else 0.0
             glide += kept
             push += gained
             kept *= friction * AIR_DRAG
@@ -195,6 +273,7 @@ internal class Flights(private val traits: MotionTraits) {
          * How much further than its middle a player reaches from one block and onto the other.
          */
         private const val EDGES = 2.1
+        private const val MAX_BOUNCE_SPEED = 1.45
 
         private const val AIR_DRAG = BASE_HORIZONTAL_AIR_DRAG.toDouble()
 

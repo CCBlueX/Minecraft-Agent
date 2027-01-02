@@ -18,7 +18,6 @@
  */
 package net.ccbluex.agent.navigation.run
 
-import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.math.turned
 import net.ccbluex.agent.navigation.Body
@@ -32,6 +31,8 @@ import net.ccbluex.agent.navigation.tickInput
 import net.ccbluex.agent.navigation.walk.TestCourse
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
+import net.ccbluex.agent.pathfinder.route.BoxDestination
+import net.ccbluex.agent.pathfinder.terrain.MotionGrid
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.Level
@@ -42,7 +43,8 @@ import java.util.concurrent.Executors
 
 /**
  * Has a [Navigator] run each course of a folder and prints how many ticks it took, next to the human record and to the
- * last time: `./gradlew :common:benchmarkRuns -Pcourses=<folder> [-Pbudget=<ticks>] [-Pseed=<n>] [-Pevery=<n>]`.
+ * last time: `./gradlew :common:benchmarkRuns -Pcourses=<folder> [-Pbudget=<ticks>] [-Pseed=<n>] [-Pevery=<n>]
+ * [-PmaxFall=<blocks>]`.
  *
  * @agent claude-opus-5-6
  */
@@ -50,20 +52,22 @@ internal object RunBenchmark {
 
     private const val SUFFIX = ".txt.gz"
     private const val COURSES_AT_ONCE = 2
+    private const val RANGE = 1000
 
     @JvmStatic
     fun main(args: Array<String>) {
         MinecraftBootstrap.ensureInitialized()
         val (folder, results) = args
-        val (budget, seed, every) = args.drop(2).map(String::toLong)
+        val (budget, seed, every, maxFall) = args.drop(2).map(String::toLong)
         val speedrun = Speedrun().withThinkTicks(Int.MAX_VALUE).withBudget(budget).withSeed(seed)
+        val options = Options(maxFall = maxFall.toInt(), pathRange = RANGE, speedrun = speedrun)
         val files = checkNotNull(File(folder).listFiles { file -> file.name.endsWith(SUFFIX) }).sorted()
             .filterIndexed { index, _ -> index % every == 0L }
         val last = read(File(results))
 
         val pool = Executors.newFixedThreadPool(COURSES_AT_ONCE)
         val tries = files.map { file ->
-            pool.submit(Callable { run(file, speedrun).also { println(it.line(last[it.name])) } })
+            pool.submit(Callable { run(file, options).also { println(it.line(last[it.name])) } })
         }.map { it.get() }
         pool.shutdown()
         File(results).writeText(tries.joinToString("\n") { "${it.name}\t${it.ticks ?: ""}\t${it.record}" })
@@ -76,9 +80,9 @@ internal object RunBenchmark {
         results.readLines().map { it.split('\t') }.associate { (name, ticks) -> name to ticks.toIntOrNull() }
     }
 
-    private fun run(file: File, speedrun: Speedrun): Try {
+    private fun run(file: File, options: Options): Try {
         val course = file.inputStream().use(TestCourse::read)
-        return Try(file.name.removeSuffix(SUFFIX), Attempt(course, speedrun).ticks(), course.record)
+        return Try(file.name.removeSuffix(SUFFIX), Attempt(course, options).ticks(), course.record)
     }
 
     private fun summary(tries: List<Try>, last: Map<String, Int?>): String {
@@ -107,15 +111,16 @@ internal object RunBenchmark {
 }
 
 /**
- * A player at the start of [course] moved by the keys of a [Navigator] with [speedrun].
+ * A player at the start of [course] moved by the keys of a [Navigator] with [options].
  *
  * @agent claude-opus-5-6
  */
-private class Attempt(private val course: TestCourse, speedrun: Speedrun) {
+private class Attempt(private val course: TestCourse, options: Options) {
 
     private val player = TestLevel(course.world).player(course.start, 0f)
-    private val motion =
-        PlayerMotion(course.world.terrain()).also { it.reset(course.start, PlayerMotion.RESTING, onGround = true) }
+    private val motion = PlayerMotion(MotionGrid(course.world.terrain())).also {
+        it.reset(course.start, PlayerMotion.RESTING, onGround = true)
+    }
     private var view = player.yRot
     private val keys = TestBody(player)
     private val navigator = Navigator(object : Body by keys {
@@ -127,7 +132,9 @@ private class Attempt(private val course: TestCourse, speedrun: Speedrun) {
         override fun look(rotation: ViewRotation, purpose: LookPurpose) {
             view = rotation.yRot
         }
-    }, Options(pathRange = RANGE, speedrun = speedrun))
+    }, options)
+
+    private val destination = BoxDestination(course.finish)
 
     private val hasFinished: Boolean
         get() = course.finish.intersects(player.boundingBox.toAgent())
@@ -136,24 +143,18 @@ private class Attempt(private val course: TestCourse, speedrun: Speedrun) {
      * The ticks from the first step to where the player touches the finish, null where it runs to none.
      */
     fun ticks(): Int? {
-        val goal = Vec3.atBottomCenterOf(course.goal)
         while (motion.position == course.start) {
-            tick(goal)
+            tick()
             Thread.sleep(1)
         }
-        return (1..course.record * 2).firstOrNull { _ -> hasFinished.also { if (!it) tick(goal) } }
+        return (1..course.record * 2).firstOrNull { _ -> hasFinished.also { if (!it) tick() } }
     }
 
-    private fun tick(goal: Vec3) {
-        navigator.navigate(goal, RADIUS)
+    private fun tick() {
+        navigator.navigate(destination)
         val pressedYRot = player.yRot
         player.yRot = view
         motion.tickInput(view, keys.pressed.turned(pressedYRot, view))
         player.follow(motion)
-    }
-
-    private companion object {
-        const val RANGE = 1000
-        const val RADIUS = 1.5
     }
 }

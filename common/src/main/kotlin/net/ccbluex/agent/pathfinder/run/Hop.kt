@@ -21,12 +21,13 @@ package net.ccbluex.agent.pathfinder.run
 import net.ccbluex.agent.math.Mth
 
 /**
- * One sprint jump: [run] ticks on the ground, first [approach] off the jump and turning to it, then the jump facing
- * [launch] and the flight pushing along [curve]. But for the jump the player holds a [side] key too, 1 for left, and
- * looks away from it, as both keys push a little harder than one. A short hop lets go of the keys [held] ticks after
- * the jump.
+ * One sprint jump or ledge drop: [run] ticks on the ground, first [approach] off the takeoff and turning to it, then
+ * launching (jumping when [jumps]) facing [launch] and pushing in the air along [curve]. On non-jump ticks the player
+ * holds a [side] key too, 1 for left, and looks away from it, as both keys push a little harder than one. A short hop
+ * lets go of the keys [held] ticks after takeoff.
  *
  * @agent claude-opus-5-6
+ * @agent gemini-4-neon
  */
 internal data class Hop(
     val run: Int,
@@ -35,11 +36,12 @@ internal data class Hop(
     val launch: Float,
     val curve: Curve,
     val side: Int,
+    val jumps: Boolean = true,
 ) {
 
     fun isForward(tick: Int): Boolean = tick - run <= held
 
-    fun isJumping(tick: Int): Boolean = tick == run
+    fun isJumping(tick: Int): Boolean = jumps && tick == run
 
     /**
      * Where the player pushes to in tick [tick].
@@ -59,7 +61,8 @@ internal data class Hop(
         /**
          * No hop at all, facing [yRot].
          */
-        fun none(yRot: Float): Hop = Hop(run = 0, held = 0, approach = 0f, launch = yRot, Curve(0f, 0f), side = 0)
+        fun none(yRot: Float): Hop =
+            Hop(run = 0, held = 0, approach = 0f, launch = yRot, Curve(0f, 0f), side = 0, jumps = false)
     }
 }
 

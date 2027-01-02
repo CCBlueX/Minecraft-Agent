@@ -23,7 +23,7 @@ import net.ccbluex.agent.simulation.PlayerMotion
 
 /**
  * One tick of a run: the yaw, whether the player sprints forward, its side key, 1 for left and -1 for right, whether
- * it jumps, and where it is after it.
+ * it jumps or sneaks, and where it is after it.
  *
  * @agent claude-opus-5-6
  */
@@ -32,6 +32,7 @@ public class Tick internal constructor(
     public val isForward: Boolean,
     public val strafe: Int,
     public val isJumping: Boolean,
+    public val isSneaking: Boolean,
     public val position: Vec3,
 ) {
 
@@ -58,19 +59,29 @@ public class Run internal constructor(end: Landing) {
 
     internal val landingTicks: IntArray
 
+    /**
+     * Whether the player swims on it, which goes up or down with its pitch: the run is worked out with a level view.
+     */
+    internal val swims: Boolean
+
     init {
         val landings = generateSequence(end) { it.from }.toList().asReversed()
         points = landings.map { it.position }
         hops = landings.map { it.hop }
         landingTicks = IntArray(landings.size) { landings[it].tick }
+        var swims = false
         ticks = landings.zipWithNext().flatMap { (from, to) ->
             val state = from.state.copy()
             List(to.tick - from.tick) { tick ->
-                val isJumping = state.motion.onGround && to.hop.isJumping(tick)
                 state.tick(to.hop, tick)
-                Tick(state.yRot, to.hop.isForward(tick), state.strafe, isJumping, state.motion.position)
+                if (state.motion.isSwimming) swims = true
+                Tick(
+                    state.yRot, to.hop.isForward(tick), state.strafe, state.isJumping, state.isSneaking,
+                    state.motion.position,
+                )
             }
         }
+        this.swims = swims
     }
 
     /**
@@ -78,7 +89,7 @@ public class Run internal constructor(end: Landing) {
      */
     internal fun canFollow(motion: PlayerMotion, next: Int): Boolean {
         val ahead = ticks.subList(next, minOf(next + 40, ticks.size))
-        ahead.forEach { motion.tick(it.yRot, it.forward, it.strafe, it.isJumping, it.isForward) }
+        ahead.forEach { motion.tick(it.yRot, it.forward, it.strafe, it.isJumping, it.isForward, it.isSneaking) }
         return motion.position.closerThan(ahead.last().position, 0.5)
     }
 }

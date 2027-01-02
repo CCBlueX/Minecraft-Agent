@@ -20,12 +20,14 @@
 package net.ccbluex.agent.pathfinder.route
 
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet
+import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.distSqr
 import net.ccbluex.agent.pathfinder.level.BlockRegion
 import net.ccbluex.agent.pathfinder.terrain.Terrain
+import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.world.LevelBlocks
 import kotlin.math.sqrt
 
@@ -53,6 +55,13 @@ public interface Destination {
     public fun isGoal(pos: BlockPos): Boolean = isGoal(pos.x, pos.y, pos.z)
 
     public fun distance(pos: BlockPos): Double = distance(pos.x, pos.y, pos.z)
+
+    /**
+     * Whether a player with its feet at [position] is there.
+     *
+     * @agent claude-opus-5-6
+     */
+    public fun isReached(position: Vec3): Boolean = isGoal(BlockPos.containing(position))
 
     public fun region(start: Vec3, maxLength: Double, verticalMargin: Int): BlockRegion =
         BlockRegion.around(start, ends, maxLength, verticalMargin)
@@ -111,6 +120,11 @@ public data class NearDestination(public val center: Vec3, public val radius: Do
 
     override fun distance(x: Int, y: Int, z: Int): Double = (feetDistance(x, y, z) - radius).coerceAtLeast(0.0)
 
+    /**
+     * @agent claude-opus-5-6
+     */
+    override fun isReached(position: Vec3): Boolean = position.distanceToSqr(center) <= Mth.square(radius)
+
     private fun feetDistance(x: Int, y: Int, z: Int): Double {
         val dx = x + 0.5 - center.x
         val dy = (y - centerY).toDouble()
@@ -119,6 +133,52 @@ public data class NearDestination(public val center: Vec3, public val radius: Do
     }
 
 }
+
+/**
+ * A player that touches [box], in the air as well.
+ *
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+public data class BoxDestination(public val box: AABB) : Destination {
+
+    /**
+     * Where the feet of a player are that touches the box.
+     */
+    internal val feet = AABB(
+        box.minX - PlayerMotion.HALF_WIDTH, box.minY - PlayerMotion.HEIGHT, box.minZ - PlayerMotion.HALF_WIDTH,
+        box.maxX + PlayerMotion.HALF_WIDTH, box.maxY, box.maxZ + PlayerMotion.HALF_WIDTH,
+    )
+
+    override val ends: Collection<Vec3> = listOf(Vec3(box.center.x, box.minY, box.center.z))
+
+    /**
+     * [feet], but at least a block wide, so that the middle of a block a thin box is touched from is in it.
+     */
+    private val middles = feet.inflate(
+        maxOf(0.5 + 1.0E-6 - feet.xsize / 2.0, 0.0), 0.0, maxOf(0.5 + 1.0E-6 - feet.zsize / 2.0, 0.0),
+    )
+
+    override fun isGoal(x: Int, y: Int, z: Int): Boolean = middles.contains(x + 0.5, y.toDouble(), z + 0.5)
+
+    override fun isReached(position: Vec3): Boolean = position.x > feet.minX && position.x < feet.maxX &&
+        position.y > feet.minY && position.y < feet.maxY && position.z > feet.minZ && position.z < feet.maxZ
+
+    override fun distance(x: Int, y: Int, z: Int): Double =
+        sqrt(middles.distanceToSqr(Vec3(x + 0.5, y.toDouble(), z + 0.5)))
+}
+
+/**
+ * How far from the nearest of its ends a player is there.
+ *
+ * @agent claude-opus-5-6
+ */
+internal val Destination.radius: Double
+    get() = when (this) {
+        is NearDestination -> radius
+        is BoxDestination -> minOf(feet.xsize / 2.0, feet.zsize / 2.0, PlayerMotion.HEIGHT)
+        else -> 0.5
+    }
 
 /**
  * [goal], or a stage on the way to it: feet [range] blocks from [start] or next to blocks [terrain] does not know,

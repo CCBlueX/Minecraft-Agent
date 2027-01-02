@@ -51,9 +51,18 @@ public class Block private constructor(public val id: String) {
         private set
 
     /**
-     * How much of the fall distance a landing takes off, such as hay.
+     * How much of the fall distance a landing takes off, such as half on a bed.
      */
     public var fallDistanceReduction: Float = 0f
+        private set
+
+    /**
+     * How much of the damage of a fall is dealt, such as a fifth on hay. Unlike [fallDistanceReduction] it leaves the
+     * blocks that are free anyway.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal var fallDamageModifier: Float = 1f
         private set
 
     /**
@@ -90,6 +99,7 @@ public class Block private constructor(public val id: String) {
         bounceRestitution: Float,
         fallDistanceReduction: Float,
         color: DyeColor? = null,
+        fallDamageModifier: Float = 1f,
     ) {
         this.defaultState = defaultState
         this.item = item
@@ -101,6 +111,7 @@ public class Block private constructor(public val id: String) {
         this.bounceRestitution = bounceRestitution
         this.fallDistanceReduction = fallDistanceReduction
         this.color = color
+        this.fallDamageModifier = fallDamageModifier
     }
 
     override fun toString(): String = "Block{$id}"
@@ -132,6 +143,23 @@ public class Block private constructor(public val id: String) {
         public fun of(id: String): Block = blocks.computeIfAbsent(namespaced(id)) { Block(it) }
     }
 }
+
+private val BUBBLE_COLUMN: Block = Block.of("bubble_column")
+
+/**
+ * Whether the game lets players climb the block.
+ *
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+internal val Block.isClimbable: Boolean
+    get() = `is`(BlockTags.CLIMBABLE)
+
+/**
+ * @agent gemini-4-neon
+ */
+internal val Block.isBubbleColumn: Boolean
+    get() = this === BUBBLE_COLUMN
 
 /**
  * What a block is, where the game tells it by its class.

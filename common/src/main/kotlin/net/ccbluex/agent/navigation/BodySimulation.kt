@@ -20,6 +20,7 @@
 package net.ccbluex.agent.navigation
 
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.pathfinder.terrain.MotionGrid
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
@@ -49,9 +50,10 @@ internal fun Body.simulateTick(input: Input): PlayerSimulation.Steered {
  * A [PlayerMotion] initialized to the body's live player state.
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 internal fun Body.motionState(): PlayerMotion =
-    PlayerMotion(Terrain.live(level), MotionTraits.capture(player)).also { it.reset(player) }
+    PlayerMotion(MotionGrid(Terrain.live(level)), MotionTraits.capture(player)).also { it.reset(player) }
 
 /**
  * Steps this [PlayerMotion] one tick facing [yRot] with [input].

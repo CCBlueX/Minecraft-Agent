@@ -27,8 +27,6 @@ import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.navigation.isSeen
 import net.ccbluex.agent.skills.Agent
 
-internal const val SNEAK_EYE = 1.27
-
 /**
  * The clicks on a face of a solid neighbour of [pos], or with [onItself] of the block at [pos], that [gives] what is
  * wanted there with the rotation from the eyes to the click, from spots on each side at one to three blocks, or one
@@ -65,6 +63,14 @@ internal fun Agent.clicks(
     )
 }
 
+/**
+ * Where the eyes of the sneaking player are with its feet at [feet].
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun Agent.crouchingEyes(feet: Vec3): Vec3 =
+    feet.add(0.0, body.level.mechanics.crouchingEyeHeight.toDouble(), 0.0)
+
 private fun Agent.collectFaceClicks(
     pos: BlockPos,
     against: BlockPos,
@@ -76,13 +82,13 @@ private fun Agent.collectFaceClicks(
 ) {
     val level = body.level
     fun recordIfValid(point: Vec3, stand: Vec3?): Boolean {
-        val eye = (stand ?: body.player.position()).add(0.0, SNEAK_EYE, 0.0)
+        val eye = crouchingEyes(stand ?: body.player.position())
         val needsScaffold = stand != null && level.getBlockState(BlockPos.containing(stand).below()).canBeReplaced()
         val click = Click(against, face, point, stand, needsScaffold)
         return gives(click, ViewRotation.fromVector(point.subtract(eye))).also { if (it) clicks += click }
     }
     for (point in facePoints(bounds, against, face)) {
-        if (canSee(body.player.position().add(0.0, SNEAK_EYE, 0.0), point, against, face)) {
+        if (canSee(crouchingEyes(body.player.position()), point, against, face)) {
             recordIfValid(point, null)
         }
         for (looking in Direction.Plane.HORIZONTAL) {
@@ -105,7 +111,9 @@ private fun Agent.collectStandClicks(
     for (distance in 1..3) for (aside in -1..1) {
         val near = center.relative(looking, -distance.toDouble()).relative(clock, aside.toDouble())
         standSpots(near, pos, scaffold)
-            .firstOrNull { canSee(it.add(0.0, SNEAK_EYE, 0.0), point, against, face) && recordIfValid(point, it) }
+            .firstOrNull {
+                canSee(crouchingEyes(it), point, against, face) && recordIfValid(point, it)
+            }
     }
 }
 

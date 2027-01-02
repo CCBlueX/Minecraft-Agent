@@ -32,15 +32,35 @@ import kotlin.math.sqrt
  * and where to face for a jump follow from its speed.
  *
  * @agent claude-opus-5-6
+ * @agent gemini-4-neon
  */
-internal class Aim(private val flights: Flights, private val random: SplittableRandom) {
+internal class Aim(
+    private val flights: Flights,
+    private val maxDrop: Double,
+    private val maxRise: Double,
+    private val random: SplittableRandom,
+) {
 
     /**
      * The ticks after the one of the jump until a player has to be over [to] to land there; below 0 where it does not
      * get so high.
      */
-    private fun airTicks(from: Spot, to: Spot): Int =
-        minOf(flights.jumpTicks(to.top - from.top, from.room) - 2, Bend.LONGEST_AIR)
+    private fun airTicks(from: Spot, to: Spot, bounceSpeed: Double = 0.0): Int {
+        val ticks = if (bounceSpeed > 0.0) {
+            flights.bounceTicks(bounceSpeed, to.top - from.top, from.room)
+        } else {
+            flights.jumpTicks(to.top - from.top, from.room)
+        }
+        return minOf(ticks - 2, Bend.LONGEST_AIR)
+    }
+
+    private fun mustDrop(from: Spot, to: Spot): Boolean =
+        from.top - to.top > to.deepestDrop(maxDrop) - minOf(from.room, maxRise)
+
+    private fun dropAirTicks(from: Spot, to: Spot): Int {
+        val fall = from.top - to.top
+        return if (fall > 0.1) minOf(flights.dropTicks(fall) - 1, Bend.LONGEST_AIR) else -1
+    }
 
     /**
      * The side key of a hop, mostly one of them.
@@ -60,34 +80,90 @@ internal class Aim(private val flights: Flights, private val random: SplittableR
         private val sums = DoubleArray(targets.size)
 
         init {
-            val totals = targets.map { ticks(it) + it.left }
-            val least = totals.min()
+            val totals = DoubleArray(targets.size)
+            var least = Double.POSITIVE_INFINITY
+            for (i in targets.indices) {
+                val total = (ticks(targets[i]) + targets[i].left).toDouble()
+                totals[i] = total
+                if (total < least) least = total
+            }
             var sum = 0.0
-            totals.forEachIndexed { index, total ->
-                sum += exp((least - total) / 4.0)
-                sums[index] = sum
+            for (i in targets.indices) {
+                sum += exp((least - totals[i]) / 4.0)
+                sums[i] = sum
             }
         }
 
         fun next(): Hop {
             val at = random.nextDouble() * sums.last()
-            val target = targets[sums.indexOfFirst { it >= at }]
+            var picked = targets.lastIndex
+            for (i in sums.indices) {
+                if (sums[i] >= at) {
+                    picked = i
+                    break
+                }
+            }
+            val target = targets[picked]
+            if (from.canIceBoost && motion.horizontalSpeed < 0.74 && random.nextInt(2) == 0) {
+                return headhitterHop(target, spread = 6f)
+            }
+            if (from.room < Spot.HEADHITTER_ROOM && target.y == from.y && random.nextInt(3) == 0) {
+                return headhitterHop(target, spread = 8f)
+            }
             return (if (random.nextInt(5) < 3) exact(target) else null) ?: rough(target)
+        }
+
+        private fun headhitterHop(target: Spot, spread: Float): Hop {
+            val launch = Vec3(target.centerX - motion.x, 0.0, target.centerZ - motion.z).yRot + random.spread(spread)
+            return Hop(
+                run = 0,
+                held = Hop.LONGEST,
+                approach = 0f,
+                launch = launch,
+                curve = Curve(random.spread(4f), random.spread(7f)),
+                side = side(),
+                jumps = true,
+            )
         }
 
         /**
          * The fewest ticks a hop to [target] takes.
          */
         private fun ticks(target: Spot): Int {
-            val air = airTicks(from, target)
-            val run = if (air < 0) -1 else shortestRun(target, air, gain = 1.0)
-            return if (run < 0) 40 else run + air + 2
+            val dropAir = dropAirTicks(from, target)
+            if (mustDrop(from, target)) {
+                val dropRun = if (dropAir < 0) -1 else shortestRun(target, dropAir, gain = 1.0, jumps = false)
+                return if (dropRun < 0) OUT_OF_REACH else dropRun + dropAir + 1
+            }
+            val bounceSpeed = if (from.bounce > 0f && motion.deltaY > 0.1) motion.deltaY else 0.0
+            val air = airTicks(from, target, bounceSpeed)
+            val jumpRun = if (air < 0) -1 else shortestRun(target, air, gain = 1.0, jumps = true)
+            if (jumpRun >= 0) return jumpRun + air + 2
+            if (dropAir < 0) return OUT_OF_REACH
+            val dropRun = shortestRun(target, dropAir, gain = 1.0, jumps = false)
+            return if (dropRun < 0) OUT_OF_REACH else dropRun + dropAir + 1
         }
 
-        private fun shortestRun(target: Spot, air: Int, gain: Double): Int =
-            flights.takeOffs(from.friction, air).indexOfFirst {
-                toRim(toMiddle(target, it)).horizontalDistance() <= reach(it, air, gain)
+        private fun shortestRun(target: Spot, air: Int, gain: Double, jumps: Boolean): Int {
+            val list = flights.takeOffs(from.friction, air, jumps)
+            val straight = STRAIGHT[air] * gain
+            val baseX = target.centerX - motion.x
+            val baseZ = target.centerZ - motion.z
+            val vx = motion.deltaX
+            val vz = motion.deltaZ
+            for (run in list.indices) {
+                val takeOff = list[run]
+                val mx = baseX - takeOff.glide * vx
+                val mz = baseZ - takeOff.glide * vz
+                val rx = mx - Mth.clamp(mx, -EDGE, EDGE)
+                val rz = mz - Mth.clamp(mz, -EDGE, EDGE)
+                val maxReach = takeOff.push + straight
+                if (rx * rx + rz * rz <= maxReach * maxReach) {
+                    return run
+                }
             }
+            return -1
+        }
 
         private fun reach(takeOff: TakeOff, air: Int, gain: Double): Double = takeOff.push + STRAIGHT[air] * gain
 
@@ -124,24 +200,33 @@ internal class Aim(private val flights: Flights, private val random: SplittableR
          * A hop that ends on [target] unless something is in its way, null where a few tries find none.
          */
         private fun exact(target: Spot): Hop? {
-            val air = airTicks(from, target)
-            return if (air < 0) null else (1..3).firstNotNullOfOrNull { exact(target, air) }
+            if (mustDrop(from, target)) {
+                val dropAir = dropAirTicks(from, target)
+                return if (dropAir >= 0) {
+                    (1..3).firstNotNullOfOrNull { exact(target, dropAir, jumps = false) }
+                } else {
+                    null
+                }
+            }
+            val bounceSpeed = if (from.bounce > 0f && motion.deltaY > 0.1) motion.deltaY else 0.0
+            val air = airTicks(from, target, bounceSpeed)
+            return if (air < 0) null else (1..3).firstNotNullOfOrNull { exact(target, air, jumps = true) }
         }
 
-        private fun exact(target: Spot, air: Int): Hop? {
+        private fun exact(target: Spot, air: Int, jumps: Boolean): Hop? {
             val side = side()
             val gain = if (side == 0) 1.0 else 1.0 / PlayerMotion.INPUT_FRICTION
-            val soonest = shortestRun(target, air, gain)
-            if (soonest < 0) {
-                return null
-            }
+            val soonest = shortestRun(target, air, gain, jumps)
+            if (soonest < 0) return null
             val later = if (random.nextInt(5) == 0) random.nextInt(1, 4) else 0
             val run = minOf(soonest + later, Flights.LONGEST_RUN)
-            val takeOff = flights.takeOffs(from.friction, air)[run]
+            val takeOff = flights.takeOffs(from.friction, air, jumps)[run]
             val way = toAnywhere(toMiddle(target, takeOff), reach(takeOff, air, gain))
-            val flight = Bend.random(air, random).flight(way.horizontalDistance(), takeOff.push, gain) ?: return null
+            val flight = Bend.random(air, random).flight(way.horizontalDistance(), takeOff.push, gain)
             val approach = if (random.nextInt(4) == 0) random.spread(60f) else 0f
-            return Hop(run, Hop.LONGEST, approach, launch = way.yRot - flight.way.yRot, flight.curve, side)
+            return flight?.let {
+                Hop(run, Hop.LONGEST, approach, launch = way.yRot - it.way.yRot, it.curve, side, jumps)
+            }
         }
 
         /**
@@ -167,6 +252,8 @@ internal class Aim(private val flights: Flights, private val random: SplittableR
     }
 
     private companion object {
+        const val OUT_OF_REACH = 40
+
         /**
          * How far from the middle of a block a player still lands on it.
          */

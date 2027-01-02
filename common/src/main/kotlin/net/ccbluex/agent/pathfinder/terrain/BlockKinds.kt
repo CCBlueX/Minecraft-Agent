@@ -42,21 +42,3 @@ internal val HAZARDS = ReferenceOpenHashSet<Block>(
         Blocks.CACTUS,
     ),
 )
-
-/**
- * From LiquidBounce: [Terrain.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/terrain/Terrain.kt#L398-L473)
- *
- * @agent claude-opus-5-5
- */
-internal val CLIMBABLE = ReferenceOpenHashSet<Block>(
-    listOf(
-        Blocks.LADDER,
-        Blocks.VINE,
-        Blocks.WEEPING_VINES,
-        Blocks.WEEPING_VINES_PLANT,
-        Blocks.TWISTING_VINES,
-        Blocks.TWISTING_VINES_PLANT,
-        Blocks.CAVE_VINES,
-        Blocks.CAVE_VINES_PLANT,
-    ),
-)

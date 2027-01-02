@@ -29,6 +29,8 @@ import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.navigation.Progress
 import net.ccbluex.agent.navigation.motionState
 import net.ccbluex.agent.navigation.withKeys
+import net.ccbluex.agent.pathfinder.route.Destination
+import net.ccbluex.agent.pathfinder.route.radius
 import net.ccbluex.agent.pathfinder.run.Run
 import kotlin.math.abs
 
@@ -81,16 +83,16 @@ internal class Running(private val context: NavigationContext) : Progress {
     override fun head(partialTicks: Float): Vec3 = player.getPosition(partialTicks)
 
     /**
-     * One tick towards [goal], within [radius]; false to walk. A goal [straight] ahead is walked to.
+     * One tick towards [destination], the [goal] of it; false to walk. A goal [straight] ahead is walked to.
      */
-    fun navigate(goal: Vec3, radius: Double, straight: Boolean): Boolean {
+    fun navigate(destination: Destination, goal: Vec3, straight: Boolean): Boolean {
         if (phase !is Phase.Playing || canStop()) {
             choose(goal, straight)
         }
         when (val phase = phase) {
             Phase.Walking -> Unit
-            is Phase.Stopping -> stop(phase, goal, radius)
-            is Phase.Planning -> plan(phase, goal, radius)
+            is Phase.Stopping -> stop(phase, destination, goal)
+            is Phase.Planning -> plan(phase, destination, goal)
             is Phase.Playing -> play(phase)
         }
         return isActive
@@ -107,8 +109,8 @@ internal class Running(private val context: NavigationContext) : Progress {
      * @agent claude-opus-5-6
      * @agent gemini-4-neon
      */
-    fun search(goal: Vec3, radius: Double, speedrun: Speedrun): RunSearch =
-        RunSearch(context, goal, radius, speedrun, searches::remove).also { searches += it }
+    fun search(destination: Destination, speedrun: Speedrun): RunSearch =
+        RunSearch(context, destination, speedrun, searches::remove).also { searches += it }
 
     /**
      * @agent claude-opus-5-6
@@ -162,10 +164,10 @@ internal class Running(private val context: NavigationContext) : Progress {
         this.phase = phase
     }
 
-    private fun stop(phase: Phase.Stopping, goal: Vec3, radius: Double) {
-        stand(body.movementYRot, goal, radius)
+    private fun stop(phase: Phase.Stopping, destination: Destination, goal: Vec3) {
+        stand(body.movementYRot, goal, destination.radius)
         if (player.deltaMovement.horizontalDistanceSqr() == 0.0) {
-            val search = search(goal, radius, context.options().speedrun ?: return enter(Phase.Walking))
+            val search = search(destination, context.options().speedrun ?: return enter(Phase.Walking))
             enter(Phase.Planning(player.position(), body.movementYRot, search))
         } else if (++phase.ticks > MAX_SLIDE) {
             enter(Phase.Walking)
@@ -183,8 +185,8 @@ internal class Running(private val context: NavigationContext) : Progress {
      * @agent claude-opus-5-6
      * @agent gemini-4-neon
      */
-    private fun plan(phase: Phase.Planning, goal: Vec3, radius: Double) {
-        stand(phase.yRot, goal, radius)
+    private fun plan(phase: Phase.Planning, destination: Destination, goal: Vec3) {
+        stand(phase.yRot, goal, destination.radius)
         val isDone = phase.search.tick()
         val isMoved = !player.position().closerThan(phase.start, 0.1)
         if (!isMoved && (!isDone || player.isUsingItem && ++phase.ticks <= 40)) {
@@ -210,11 +212,12 @@ internal class Running(private val context: NavigationContext) : Progress {
             return
         }
         val view = ticks[(phase.next + lead).coerceIn(ticks.indices)]
-        body.look(ViewRotation(view.yRot, player.xRot), LookPurpose.STEER)
+        val xRot = if (phase.run.swims) 0f else player.xRot
+        body.look(ViewRotation(view.yRot, xRot), LookPurpose.STEER)
         if (phase.next >= 0) {
             val tick = ticks[phase.next++]
             val keys = getDirectionalInputForYRot(tick.forward, tick.strafe, body.inputYRot, tick.yRot)
-            body.press(keys.withKeys(tick.isJumping, sneak = false, sprint = tick.isForward), exact = true)
+            body.press(keys.withKeys(tick.isJumping, sneak = tick.isSneaking, sprint = tick.isForward), exact = true)
         }
         context.route.following(phase.run.points, this)
     }

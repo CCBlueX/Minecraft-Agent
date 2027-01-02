@@ -101,21 +101,8 @@ public abstract class BlockState(public val block: Block) {
      * @agent claude-sonnet-5-5
      * @agent gemini-4-neon
      */
-    public open fun isFaceSturdy(level: BlockGetter, pos: BlockPos, direction: Direction): Boolean {
-        val axis = direction.axis
-        val side = if (direction.isPositive) 1.0 else 0.0
-        val (u, v) = Direction.Axis.entries.filter { it != axis }
-        val touching = getCollisionShape(level, pos).toAabbs().filter {
-            (if (direction.isPositive) it.max(axis) else it.min(axis)) == side
-        }
-        fun cuts(a: Direction.Axis) = (touching.flatMap { listOf(it.min(a), it.max(a)) } + listOf(0.0, 1.0))
-            .distinct().sorted().zipWithNext { from, to -> (from + to) / 2 }.filter { it in 0.0..1.0 }
-        return touching.isNotEmpty() && cuts(u).all { cu ->
-            cuts(v).all { cv ->
-                touching.any { it.min(u) <= cu && cu <= it.max(u) && it.min(v) <= cv && cv <= it.max(v) }
-            }
-        }
-    }
+    public open fun isFaceSturdy(level: BlockGetter, pos: BlockPos, direction: Direction): Boolean =
+        getCollisionShape(level, pos).coversFace(direction)
 
     public abstract fun <T : Any> getOptionalValue(property: Property<T>): T?
 
@@ -192,6 +179,14 @@ public object BlockStateProperties {
 
     @JvmField
     public val CHEST_TYPE: Property<ChestType> = Property("type", ChestType::class.java)
+
+    /**
+     * Bubble column direction: true pulls downward, false pushes upward.
+     *
+     * @agent gemini-4-neon
+     */
+    @InternalAgentApi
+    public val DRAG: Property<Boolean> = Property("drag", Boolean::class.javaObjectType)
 }
 
 /**
@@ -258,6 +253,13 @@ public class FluidState(public val type: Fluid, public val isSource: Boolean, pu
     public val isEmpty: Boolean get() = type == Fluid.EMPTY
 
     /**
+     * How high the fluid stands in its block with none of it above.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal val ownHeight: Float get() = amount / 9f
+
+    /**
      * How high the fluid stands in its block, from 0 to 1: the whole block under more of the same fluid, else the
      * ninths its amount says.
      *
@@ -265,7 +267,7 @@ public class FluidState(public val type: Fluid, public val isSource: Boolean, pu
      */
     public fun getHeight(level: BlockGetter, pos: BlockPos): Float {
         if (isEmpty) return 0f
-        return if (level.getFluidState(pos.above()).type == type) 1f else amount / 9f
+        return if (level.getFluidState(pos.above()).type == type) 1f else ownHeight
     }
 
     override fun equals(other: Any?): Boolean =
@@ -278,3 +280,12 @@ public class FluidState(public val type: Fluid, public val isSource: Boolean, pu
         public val EMPTY: FluidState = FluidState(Fluid.EMPTY, false, 0)
     }
 }
+
+/**
+ * Whether the block is a bubble column that pulls down, as over magma, instead of pushing up.
+ *
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+internal val BlockState.isDragDown: Boolean
+    get() = getOptionalValue(BlockStateProperties.DRAG) == true

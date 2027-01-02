@@ -58,7 +58,7 @@ flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmargs=-Xmx2g :co
   server; count those lines.
 - `benchmarkRuns` runs every course of a folder (as `common/src/test/resources/courses`) and prints the ticks against
   the human record and the last time. `-Pbudget=<ticks>` and `-Pseed=<n>` make the same runs on any machine,
-  `-Pevery=<n>` takes every n-th course.
+  `-Pevery=<n>` takes every n-th course. `-PmaxFall=<blocks>` is for records from servers without fall damage.
 - Game clients and servers run with `-Xmx2g` (set by the build) and a hard timeout; `runClientGameTest` has a
   10 minute Gradle timeout (`-PgameTestTimeoutMinutes` for a whole local run). Kill leftovers afterwards (`ps`,
   check `/proc/<pid>/cwd`).

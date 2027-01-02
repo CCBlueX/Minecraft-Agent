@@ -35,5 +35,6 @@ tasks.register<JavaExec>("benchmarkRuns") {
         providers.gradleProperty("budget").getOrElse("20000000"),
         providers.gradleProperty("seed").getOrElse("0"),
         providers.gradleProperty("every").getOrElse("1"),
+        providers.gradleProperty("maxFall").getOrElse("3"),
     )
 }

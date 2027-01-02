@@ -38,7 +38,16 @@ internal class Bend(private val curve: Curve, air: Int) {
      */
     class Flight(val curve: Curve, val way: Vec3)
 
-    private val ways = List(PARTS + 1) { way(bent(it.toDouble()), air) }
+    private val wayX = DoubleArray(PARTS + 1)
+    private val wayZ = DoubleArray(PARTS + 1)
+
+    init {
+        for (part in 0..PARTS) {
+            val w = way(bent(part.toDouble()), air)
+            wayX[part] = w.x
+            wayZ[part] = w.z
+        }
+    }
 
     private fun bent(part: Double): Curve {
         val share = (part / PARTS).toFloat()
@@ -48,17 +57,24 @@ internal class Bend(private val curve: Curve, air: Int) {
     /**
      * The flight that gets [distance] far after a jump that [push]es as far by itself, null where even all of the curve
      * gets further. Each tick in the air pushes [gain] times as hard as forward alone.
+     *
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
      */
     fun flight(distance: Double, push: Double, gain: Double): Flight? {
-        fun wayAt(part: Int) = ways[part].scale(gain).add(0.0, 0.0, push)
-
-        val part = (1..PARTS).firstOrNull { wayAt(it).horizontalDistance() <= distance } ?: return null
-        val further = wayAt(part - 1)
-        val end = wayAt(part)
-        val excess = further.horizontalDistance() - end.horizontalDistance()
-        val back = ((distance - end.horizontalDistance()) / maxOf(excess, TOLERANCE)).coerceAtMost(1.0)
-        return Flight(bent(part - back), end.lerp(further, back))
+        val part = (1..PARTS).firstOrNull { reach(it, push, gain) <= distance } ?: return null
+        val end = reach(part, push, gain)
+        val back = ((distance - end) / maxOf(reach(part - 1, push, gain) - end, TOLERANCE)).coerceAtMost(1.0)
+        val way = Vec3(
+            Mth.lerp(back, wayX[part], wayX[part - 1]) * gain,
+            0.0,
+            Mth.lerp(back, wayZ[part], wayZ[part - 1]) * gain + push,
+        )
+        return Flight(bent(part - back), way)
     }
+
+    private fun reach(part: Int, push: Double, gain: Double): Double =
+        Mth.length(wayX[part] * gain, wayZ[part] * gain + push)
 
     companion object {
         private const val PARTS = 32

@@ -18,7 +18,9 @@
  */
 package net.ccbluex.agent.pathfinder.run
 
+import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.yRot
+import net.ccbluex.agent.simulation.PlayerMotion
 import java.util.SplittableRandom
 import kotlin.math.abs
 
@@ -37,7 +39,7 @@ internal class Expansion(
     private val random: SplittableRandom,
 ) {
 
-    private val aim = Aim(field.flights, random)
+    private val aim = Aim(field.flights, field.maxDrop, field.maxRise, random)
     private val hops by lazy(LazyThreadSafetyMode.NONE) {
         spot?.let { aim.Hops(from.state.motion, it, field.targets(it)) }
     }
@@ -77,6 +79,7 @@ internal class Expansion(
             val good = good
             val pick = random.nextInt(4)
             val hop = when {
+                isNearGoal(course) && random.nextInt(6) == 0 -> intoGoal(course)
                 good != null && pick < 2 -> varied(good.hop)
                 alike != null && (pick == 2 || hops == null) -> varied(alike)
                 else -> hops?.next() ?: return
@@ -88,32 +91,69 @@ internal class Expansion(
         }
     }
 
+    private fun isNearGoal(course: Course): Boolean =
+        course.finish.wayFrom(from.state.motion).lengthSqr() < Mth.square(8.0)
+
+    /**
+     * A hop the shortest way to where the run ends.
+     */
+    private fun intoGoal(course: Course): Hop = Hop(
+        run = if (random.nextInt(3) == 0) random.nextInt(1, 3) else 0,
+        held = Hop.LONGEST,
+        approach = 0f,
+        launch = course.finish.wayFrom(from.state.motion).yRot + random.spread(10f),
+        curve = Curve(random.spread(6f), random.spread(9f)),
+        side = aim.side(),
+        jumps = random.nextInt(4) != 0,
+    )
+
     /**
      * Where [hop] lands, null where it does harm, ends nowhere or, but for one of the known run, crashes into a wall.
+     * In water and on a ladder it is over every few ticks.
+     *
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
      */
     private fun fly(course: Course, hop: Hop, index: Int): Landing? {
         val state = from.state.copy(course.start)
         val motion = state.motion
         var hasFlown = false
         simulated += 2
-        for (tick in 0 until Hop.LONGEST) {
+        var tick = 0
+        while (tick < Hop.LONGEST || tick < 56 && course.isNearCushion(motion)) {
             val speed = motion.horizontalSpeed
             state.tick(hop, tick)
             simulated++
-            val hasCrashed = motion.horizontalCollision && speed > 0.15 && motion.horizontalSpeed < speed * 0.6
-            val isOver = motion.onGround && (hasFlown || tick >= hop.run)
-            when {
-                hasCrashed && index < 0 || !course.isSafe(motion) -> return null
-                course.isAtGoal(motion) -> return finish(course, hop, state, from.tick + tick + 1)
-                isOver -> return land(hop, state, from.tick + tick + 1, index)
-            }
+            tick++
+            if (index < 0 && isLost(hop, motion, tick, hasFlown, speed) || !course.isSafe(motion)) return null
+            finish(course, hop, state, from.tick + tick)?.let { return it }
+            if (isOver(hop, motion, tick, hasFlown)) return land(hop, state, from.tick + tick, index)
             hasFlown = hasFlown || !motion.onGround
         }
         return null
     }
 
+    private fun isOver(hop: Hop, motion: PlayerMotion, tick: Int, hasFlown: Boolean): Boolean =
+        if (motion.isHeld && !motion.onGround) {
+            tick % 5 == 0
+        } else {
+            motion.onGround && (hasFlown || hop.jumps && tick > hop.run)
+        }
+
+    /**
+     * Whether a hop is given up: one that crashed into a wall, or off an edge that has not left the ground for long.
+     */
+    private fun isLost(hop: Hop, motion: PlayerMotion, tick: Int, hasFlown: Boolean, speed: Double): Boolean =
+        !motion.isHeld && hasCrashed(motion, speed) || !hasFlown && tick > hop.run + 7
+
+    private val PlayerMotion.isHeld: Boolean
+        get() = isOnClimbable || isInWater
+
+    private fun hasCrashed(motion: PlayerMotion, speed: Double): Boolean =
+        motion.horizontalCollision && speed > 0.15 && motion.horizontalSpeed < speed * 0.6
+
     private fun finish(course: Course, hop: Hop, state: TickState, tick: Int): Landing? {
-        if (!course.canStop(state.motion)) {
+        if (!course.finish.isReached(state.motion) || !course.canStop(state.motion)) {
             return null
         }
         val landing = Landing(from, hop, state, tick, place = 0, left = 0f, index = -1)
@@ -162,6 +202,7 @@ internal class Expansion(
             launch = hop.launch + turn,
             curve = varied(hop.curve, width, turn),
             side = if (random.nextInt(8) == 0) aim.side() else hop.side,
+            jumps = hop.jumps,
         )
     }
 

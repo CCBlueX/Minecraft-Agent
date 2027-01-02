@@ -28,6 +28,8 @@ import net.ccbluex.agent.navigation.glide.RoofBounce
 import net.ccbluex.agent.navigation.glide.captureGlide
 import net.ccbluex.agent.navigation.ride.Riding
 import net.ccbluex.agent.navigation.run.Running
+import net.ccbluex.agent.pathfinder.route.Destination
+import net.ccbluex.agent.pathfinder.route.radius
 
 /**
  * The ways of a [Navigator] besides walking: riding a vehicle, flying, gliding, bouncing along a roof and
@@ -88,19 +90,19 @@ internal class Travel(
      * Flies, glides, bounces or runs one tick towards [goal]; false to walk. [straight] tells a straight walk gets
      * there. A run goes on first, as its hops over a gap look like falls to glide from.
      */
-    fun fly(goal: Vec3, radius: Double, straight: Boolean): Boolean {
-        if (run.isMoving && run(goal, radius, straight)) {
+    fun fly(destination: Destination, goal: Vec3, straight: Boolean): Boolean {
+        if (run.isMoving && run(destination, goal, straight)) {
             return true
         }
 
-        val flies = fly(goal, radius, straight, context.body.inputYRot) ||
+        val flies = fly(goal, destination.radius, straight, context.body.inputYRot) ||
             (bounce.isActive && bounce(goal, context.body.inputYRot)) ||
-            glide(goal, radius, straight, context.body.inputYRot) ||
+            glide(goal, destination.radius, straight, context.body.inputYRot) ||
             bounce(goal, context.body.inputYRot)
         if (flies) {
             haltRun()
         }
-        return flies || run(goal, radius, straight)
+        return flies || run(destination, goal, straight)
     }
 
     private fun fly(goal: Vec3, radius: Double, straight: Boolean, frameYRot: Float): Boolean {
@@ -144,9 +146,9 @@ internal class Travel(
         return take(wasBouncing, sprint = true)
     }
 
-    private fun run(goal: Vec3, radius: Double, straight: Boolean): Boolean {
+    private fun run(destination: Destination, goal: Vec3, straight: Boolean): Boolean {
         val wasRunning = run.isActive
-        return run.navigate(goal, radius, straight) && take(wasRunning, sprint = true)
+        return run.navigate(destination, goal, straight) && take(wasRunning, sprint = true)
     }
 
     /**

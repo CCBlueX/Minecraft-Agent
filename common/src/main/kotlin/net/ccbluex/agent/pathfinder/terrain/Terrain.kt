@@ -41,6 +41,7 @@ import net.ccbluex.agent.world.block.Fluids
 import net.ccbluex.agent.world.block.Shapes
 import net.ccbluex.agent.world.block.Shapes.EPSILON
 import net.ccbluex.agent.world.block.VoxelShape
+import net.ccbluex.agent.world.block.isClimbable
 import net.ccbluex.agent.world.entity.Entity.Companion.DEFAULT_BB_HEIGHT
 import net.ccbluex.agent.world.entity.Entity.Companion.DEFAULT_BB_WIDTH
 import net.ccbluex.agent.world.entity.Entity.Companion.DELTA_AFFECTED_BY_BLOCKS_BELOW_0_2
@@ -122,6 +123,10 @@ public class Terrain(
         return shape
     }
 
+    @InternalAgentApi
+    override fun isFaceSturdy(x: Int, y: Int, z: Int, direction: Direction): Boolean =
+        state(x, y, z).isFaceSturdy(level, BlockPos(x, y, z), direction)
+
     /**
      * Adds to [opens] the closed blocks counting as open that a body moving from [from] into [box] has to open, a
      * door by its lower half. What [from] collides with was opened before.
@@ -163,7 +168,11 @@ public class Terrain(
         }
     }
 
-    private fun isFloor(x: Int, y: Int, z: Int) = state(x, y - 1, z).block !in CLIMBABLE &&
+    /**
+     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
+     */
+    private fun isFloor(x: Int, y: Int, z: Int) = !state(x, y - 1, z).block.isClimbable &&
         isEmpty(x, y + 1, z) && isEmpty(x, y + 2, z)
 
     private fun isEmpty(x: Int, y: Int, z: Int) =
@@ -175,7 +184,11 @@ public class Terrain(
 
     public fun isWater(x: Int, y: Int, z: Int): Boolean = state(x, y, z).fluidState.type.isSame(Fluids.WATER)
 
-    public fun isClimbable(x: Int, y: Int, z: Int): Boolean = state(x, y, z).block in CLIMBABLE
+    /**
+     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
+     */
+    public fun isClimbable(x: Int, y: Int, z: Int): Boolean = state(x, y, z).block.isClimbable
 
     /**
      * The side a player in the climbable block at [x] [y] [z] pushes against to climb: the wall of a ladder, else a

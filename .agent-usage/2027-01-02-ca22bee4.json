@@ -1,0 +1,13 @@
+{
+  "date": "2027-01-02",
+  "change": "fix(simulation): falling water along solid faces only",
+  "tool": "claude-code",
+  "models": [
+    {
+      "model": "claude-opus-5-6",
+      "provider": "anthropic",
+      "tokens": { "input": 165, "cachedInput": 52325553, "cacheWrite": 642162, "output": 129089 },
+      "usd": 18.18
+    }
+  ]
+}

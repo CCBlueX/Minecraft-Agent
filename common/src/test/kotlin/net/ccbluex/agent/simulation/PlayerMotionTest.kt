@@ -19,17 +19,13 @@
 
 package net.ccbluex.agent.simulation
 
-import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.v26_4_1.toMinecraft
-import net.ccbluex.agent.world.EmptyBlockGetter
 import net.ccbluex.agent.world.Input
-import net.ccbluex.agent.world.block.BlockState
-import net.ccbluex.agent.world.block.VoxelShape
 import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -247,33 +243,17 @@ class PlayerMotionTest {
     }
 
     /**
-     * Blocks set by hand, air everywhere else, with the shapes the blocks have on their own.
-     *
-     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
-    private class Grid : BlockGrid {
-
-        private val blocks = HashMap<BlockPos, BlockState>()
-
-        fun fill(x1: Int, y1: Int, z1: Int, x2: Int, y2: Int, z2: Int, state: BlockState) = apply {
-            for (pos in BlockPos.betweenClosed(BlockPos(x1, y1, z1), BlockPos(x2, y2, z2))) {
-                blocks[pos.immutable()] = state
-            }
-        }
-
-        fun set(x: Int, y: Int, z: Int, state: BlockState) = fill(x, y, z, x, y, z, state)
-
-        override fun state(x: Int, y: Int, z: Int): BlockState =
-            blocks[BlockPos(x, y, z)] ?: AIR
-
-        override fun shape(x: Int, y: Int, z: Int): VoxelShape =
-            state(x, y, z).getCollisionShape(EmptyBlockGetter, BlockPos(x, y, z))
-
-        companion object {
-            /**
-             * A stone floor at y 0 from -40 to 40, so the feet stand at y 1.
-             */
-            fun flat() = Grid().fill(-40, 0, -40, 40, 0, 40, Blocks.STONE.defaultBlockState().toAgent())
-        }
+    @Test
+    fun `diagonal sprinting accelerates faster than straight sprinting`() {
+        val straight = PlayerMotion(Grid.flat())
+        val diagonal = PlayerMotion(Grid.flat())
+        straight.reset(Vec3(0.5, 1.0, 0.5), PlayerMotion.RESTING, onGround = true)
+        diagonal.reset(Vec3(0.5, 1.0, 0.5), PlayerMotion.RESTING, onGround = true)
+        straight.tick(0f, 1, 0, jump = false, sprint = true)
+        diagonal.tick(45f, 1, 1, jump = false, sprint = true)
+        assertTrue(diagonal.horizontalSpeed > straight.horizontalSpeed)
+        assertEquals(0.0, diagonal.deltaX, 1.0E-4)
     }
 }

@@ -22,7 +22,7 @@ package net.ccbluex.agent.navigation
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.fma
-import net.ccbluex.agent.pathfinder.route.NearDestination
+import net.ccbluex.agent.pathfinder.route.Destination
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.pathfinder.walk.isStraightWalkable
 import kotlin.math.min
@@ -66,11 +66,11 @@ internal fun NavigationContext.hasHeadway(goal: Vec3): Boolean {
  *
  * @agent claude-fable-5-2
  */
-internal fun NavigationContext.finalApproach(goal: Vec3, radius: Double): Vec3? {
+internal fun NavigationContext.finalApproach(destination: Destination, goal: Vec3): Vec3? {
     val player = body.player
     val position = player.position()
     val feet = BlockPos.containing(position)
-    if (!NearDestination(goal, radius).isGoal(feet)) {
+    if (!destination.isGoal(feet)) {
         return null
     }
 

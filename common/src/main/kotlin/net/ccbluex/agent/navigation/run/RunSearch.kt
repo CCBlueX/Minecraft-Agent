@@ -19,11 +19,10 @@
 package net.ccbluex.agent.navigation.run
 
 import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.navigation.safeFall
 import net.ccbluex.agent.pathfinder.route.BackgroundSearch
-import net.ccbluex.agent.pathfinder.route.NearDestination
+import net.ccbluex.agent.pathfinder.route.Destination
 import net.ccbluex.agent.pathfinder.route.Outcome
 import net.ccbluex.agent.pathfinder.run.Course
 import net.ccbluex.agent.pathfinder.run.RouteSearch
@@ -34,16 +33,15 @@ import java.util.concurrent.ForkJoinPool
 import java.util.concurrent.TimeUnit
 
 /**
- * Works out a run from where the player stands to within [radius] of [goal], without moving it. The owner calls
- * [tick] once a tick on the game thread until the search [isDone].
+ * Works out a run from where the player stands to [destination], without moving it. The owner calls [tick]
+ * once a tick on the game thread until the search [isDone].
  *
  * @agent claude-opus-5-6
  * @agent gemini-4-neon
  */
 public class RunSearch internal constructor(
     context: NavigationContext,
-    public val goal: Vec3,
-    public val radius: Double,
+    public val destination: Destination,
     speedrun: Speedrun,
     private var onDone: ((RunSearch) -> Unit)? = null,
 ) {
@@ -74,11 +72,10 @@ public class RunSearch internal constructor(
         val maxFall = context.safeFall()
         val viewStep = body.viewStep
         val maxTurn = speedrun.turnSpeed ?: body.turnSpeed
-        val destination = NearDestination(goal, radius)
         val region = destination.region(start, context.options().maxLength, 16)
         val started = System.nanoTime()
         val timeoutNanos = TimeUnit.MILLISECONDS.toNanos(speedrun.thinkTicks.toLong() * MILLIS_PER_TICK)
-        search?.request(goal, region) { terrain ->
+        search?.request(destination.ends.first(), region) { terrain ->
             val course = Course(
                 terrain, start, yRot, destination, traits, maxFall, viewStep, maxTurn, speedrun.riskyJumps,
             )

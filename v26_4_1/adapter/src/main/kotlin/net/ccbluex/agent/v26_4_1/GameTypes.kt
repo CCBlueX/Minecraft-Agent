@@ -19,61 +19,63 @@
 
 package net.ccbluex.agent.v26_4_1
 
+import java.util.IdentityHashMap
+import java.util.concurrent.ConcurrentHashMap
 import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.simulation.Shot
 import net.ccbluex.agent.world.TagKey
 import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockKind
-import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.DyeColor
+import net.ccbluex.agent.world.item.Item
+import net.minecraft.core.BlockPos as McBlockPos
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.Identifier
+import net.minecraft.tags.TagKey as McTagKey
+import net.minecraft.world.entity.player.Player as McPlayer
 import net.minecraft.world.item.BlockItem
 import net.minecraft.world.item.BowItem
 import net.minecraft.world.item.EnderpearlItem
+import net.minecraft.world.item.Item as McItem
+import net.minecraft.world.item.Items as McItems
 import net.minecraft.world.item.TridentItem
+import net.minecraft.world.level.Level as McLevel
 import net.minecraft.world.level.block.AbstractBedBlock
 import net.minecraft.world.level.block.AttachedStemBlock
 import net.minecraft.world.level.block.BambooStalkBlock
 import net.minecraft.world.level.block.BaseFireBlock
-import net.minecraft.world.level.block.CactusBlock
-import net.minecraft.world.level.block.CocoaBlock
-import net.minecraft.world.level.block.CropBlock
-import net.minecraft.world.level.block.KelpPlantBlock
-import net.minecraft.world.level.block.NetherWartBlock
-import net.minecraft.world.level.block.StemBlock
-import net.minecraft.world.level.block.SugarCaneBlock
-import net.minecraft.world.level.block.SweetBerryBushBlock
 import net.minecraft.world.level.block.BasePressurePlateBlock
 import net.minecraft.world.level.block.BedBlock
+import net.minecraft.world.level.block.Block as McBlock
+import net.minecraft.world.level.block.Blocks as McBlocks
 import net.minecraft.world.level.block.ButtonBlock
+import net.minecraft.world.level.block.CactusBlock
 import net.minecraft.world.level.block.ChestBlock
+import net.minecraft.world.level.block.CocoaBlock
+import net.minecraft.world.level.block.CropBlock
 import net.minecraft.world.level.block.DoorBlock
 import net.minecraft.world.level.block.EntityBlock
 import net.minecraft.world.level.block.FallingBlock
 import net.minecraft.world.level.block.FarmlandBlock
 import net.minecraft.world.level.block.FenceBlock
 import net.minecraft.world.level.block.FenceGateBlock
+import net.minecraft.world.level.block.HayBlock
+import net.minecraft.world.level.block.HoneyBlock
+import net.minecraft.world.level.block.KelpPlantBlock
 import net.minecraft.world.level.block.LadderBlock
 import net.minecraft.world.level.block.LeverBlock
+import net.minecraft.world.level.block.NetherWartBlock
 import net.minecraft.world.level.block.SlimeBlock
 import net.minecraft.world.level.block.StairBlock
+import net.minecraft.world.level.block.StemBlock
+import net.minecraft.world.level.block.SugarCaneBlock
+import net.minecraft.world.level.block.SweetBerryBushBlock
 import net.minecraft.world.level.block.TrapDoorBlock
 import net.minecraft.world.level.block.WallBlock
 import net.minecraft.world.level.block.state.BlockBehaviour
-import net.minecraft.world.level.block.state.properties.BlockSetType
-import java.util.IdentityHashMap
-import java.util.concurrent.ConcurrentHashMap
-import net.minecraft.core.BlockPos as McBlockPos
-import net.minecraft.tags.TagKey as McTagKey
-import net.minecraft.world.entity.player.Player as McPlayer
-import net.minecraft.world.item.Item as McItem
-import net.minecraft.world.item.Items as McItems
-import net.minecraft.world.level.Level as McLevel
-import net.minecraft.world.level.block.Block as McBlock
-import net.minecraft.world.level.block.Blocks as McBlocks
 import net.minecraft.world.level.block.state.BlockState as McBlockState
+import net.minecraft.world.level.block.state.properties.BlockSetType
 import net.minecraft.world.phys.BlockHitResult as McBlockHitResult
 
 /**
@@ -141,6 +143,7 @@ internal object GameTypes {
             bounceRestitution = game.bounceRestitution,
             fallDistanceReduction = game.fallDistanceReduction,
             color = (game as? BedBlock)?.color?.let { DyeColor.valueOf(it.name) },
+            fallDamageModifier = if (game is HayBlock || game is HoneyBlock) 0.2f else 1f,
         )
     }
 

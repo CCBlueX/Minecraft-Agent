@@ -20,6 +20,8 @@
 package net.ccbluex.agent.navigation
 
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.pathfinder.route.Destination
+import net.ccbluex.agent.pathfinder.route.NearDestination
 
 /**
  * Where a [Navigator] walks in [Navigator.follow], asked once per tick.
@@ -37,6 +39,13 @@ public fun interface DestinationSource {
      * How close to the goal is close enough, in blocks.
      */
     public fun radius(): Double = DEFAULT_RADIUS
+
+    /**
+     * The same as a [Destination], null to stand still: a [goal] within [radius], or for instance a box to touch.
+     *
+     * @agent claude-opus-5-6
+     */
+    public fun destination(): Destination? = goal()?.let { NearDestination(it, radius()) }
 
     public companion object {
         public const val DEFAULT_RADIUS: Double = 1.0
