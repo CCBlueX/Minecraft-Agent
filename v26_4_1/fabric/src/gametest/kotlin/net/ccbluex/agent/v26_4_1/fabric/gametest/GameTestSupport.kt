@@ -30,6 +30,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext
 import net.minecraft.client.Minecraft
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.core.BlockPos
+import net.minecraft.world.level.ChunkPos
 import net.minecraft.world.phys.Vec3
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
@@ -134,13 +135,21 @@ internal fun Vec3.arrivedAt(goal: Vec3, radius: Double) =
 internal fun Vec3.near(other: Vec3, toleranceSqr: Double = NEAR_SQR) = distanceToSqr(other) < toleranceSqr
 
 /**
- * Teleports the player to [position], facing [yRot], and waits until it stands there.
+ * Teleports the player to [position], facing [yRot], and waits until it stands there and sees the land around it.
  *
  * From LiquidBounce: [NavigationGameTests.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/gametest/kotlin/net/ccbluex/liquidbounce/gametest/navigation/NavigationGameTests.kt#L151-L151)
  *
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
-internal fun GameTestScope.moveTo(position: Vec3, yRot: Float = 0f) = travel(BlockPos.containing(position), yRot)
+internal fun GameTestScope.moveTo(position: Vec3, yRot: Float = 0f) {
+    val pos = BlockPos.containing(position)
+    travel(pos, yRot)
+    awaitClient("the land around $pos", timeout = 600) { client ->
+        val chunks = checkNotNull(client.level).chunkSource
+        ChunkPos.rangeClosed(ChunkPos.containing(pos), 3).allMatch { chunks.hasChunk(it.x, it.z) }
+    }
+}
 
 /**
  * Runs [block] and fails if it cost the player health on the server.
