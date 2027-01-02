@@ -30,7 +30,6 @@ import net.ccbluex.agent.skills.fight.Outnumbered
 import net.ccbluex.agent.skills.fight.Targets
 import net.ccbluex.agent.skills.games.FakeAgentBody
 import net.ccbluex.agent.skills.games.FakeRoundFacts
-import net.ccbluex.agent.skills.games.RoundFacts
 import net.ccbluex.agent.skills.games.RoundSenses
 import net.ccbluex.agent.skills.games.RoundState
 import net.ccbluex.agent.skills.games.playerNamed
@@ -63,6 +62,25 @@ import net.ccbluex.agent.world.item.ItemStack as AgentItemStack
  */
 class EngagementTest {
 
+    /**
+     * @agent claude-opus-5-6
+     */
+    private class FakeSenses(
+        override val chests: List<BlockPos> = emptyList(),
+        override var isDeathmatchStarted: Boolean = false,
+    ) : FakeRoundFacts(), Senses {
+        override val refills = 0
+        override val secondsToRefill: Int? = null
+        override val kitDelaySeconds: Int? = null
+        override val secondsToDeathmatch: Int? = null
+        override val compassTarget: BlockPos? = null
+        override fun isOpponent(entity: Entity): Boolean = entity.scoreboardName == "Foe"
+        override fun isTeammate(entity: Entity): Boolean = false
+        override fun isBot(player: Player): Boolean = super<FakeRoundFacts>.isBot(player)
+        override val isSpectator = false
+        override val ownSpawn: Vec3? = Vec3(0.5, 1.0, 0.5)
+    }
+
     @Test
     fun `a player pausing by a chest four blocks away is still kept away from`() {
         assertTrue(isThreat(distance = 4.5, approach = 0.0, evading = true))
@@ -94,21 +112,7 @@ class EngagementTest {
         val foe = level.playerNamed("Foe", Vec3(3.5, 1.0, 0.5))
         val body = FakeAgentBody(me)
         val agent = testAgent(body, Skills(fight = Skills.builtIn(body).fight))
-        val facts = FakeRoundFacts().apply { state = RoundState.PLAYING }
-        val senses = object : Senses, RoundFacts by facts {
-            override val chests = emptyList<BlockPos>()
-            override val refills = 0
-            override val secondsToRefill: Int? = null
-            override val kitDelaySeconds: Int? = null
-            override val secondsToDeathmatch: Int? = null
-            override val isDeathmatchStarted = false
-            override val compassTarget: BlockPos? = null
-            override fun isOpponent(entity: Entity): Boolean = entity.scoreboardName == "Foe"
-            override fun isTeammate(entity: Entity): Boolean = false
-            override fun isBot(player: Player): Boolean = facts.isBot(player)
-            override val isSpectator = false
-            override val ownSpawn: Vec3? = Vec3(0.5, 1.0, 0.5)
-        }
+        val senses = FakeSenses()
         val round = Round(agent, senses)
         round.targets.tick(agent)
         assertTrue(round.engage())
@@ -176,21 +180,7 @@ class EngagementTest {
             }
         }
         val agent = testAgent(body, Skills(fight = Skills.builtIn(body).fight))
-        val facts = FakeRoundFacts().apply { state = RoundState.PLAYING }
-        val senses = object : Senses, RoundFacts by facts {
-            override val chests = emptyList<BlockPos>()
-            override val refills = 0
-            override val secondsToRefill: Int? = null
-            override val kitDelaySeconds: Int? = null
-            override val secondsToDeathmatch: Int? = null
-            override val isDeathmatchStarted = false
-            override val compassTarget: BlockPos? = null
-            override fun isOpponent(entity: Entity): Boolean = entity.scoreboardName == "Foe"
-            override fun isTeammate(entity: Entity): Boolean = false
-            override fun isBot(player: Player): Boolean = facts.isBot(player)
-            override val isSpectator = false
-            override val ownSpawn: Vec3? = Vec3(0.5, 1.0, 0.5)
-        }
+        val senses = FakeSenses()
         val round = Round(agent, senses)
         round.targets.tick(agent)
 
@@ -220,22 +210,7 @@ class EngagementTest {
             override fun tick(agent: Agent) = Unit
         }
         val agent = testAgent(body, Skills(fight = Skills.builtIn(body).fight, loot = loot))
-        val facts = FakeRoundFacts().apply { state = RoundState.PLAYING }
-        var dmStarted = false
-        val senses = object : Senses, RoundFacts by facts {
-            override val chests = listOf(staleChest)
-            override val refills = 0
-            override val secondsToRefill: Int? = null
-            override val kitDelaySeconds: Int? = null
-            override val secondsToDeathmatch: Int? = null
-            override val isDeathmatchStarted get() = dmStarted
-            override val compassTarget: BlockPos? = null
-            override fun isOpponent(entity: Entity): Boolean = false
-            override fun isTeammate(entity: Entity): Boolean = false
-            override fun isBot(player: Player): Boolean = facts.isBot(player)
-            override val isSpectator = false
-            override val ownSpawn: Vec3? = Vec3(0.5, 1.0, 0.5)
-        }
+        val senses = FakeSenses(chests = listOf(staleChest))
         val round = Round(agent, senses)
         round.tick()
         round.openChest(staleChest)
@@ -243,7 +218,7 @@ class EngagementTest {
 
         // Teleport far away to deathmatch arena
         me.snapTo(Vec3(200.5, 1.0, 0.5).toMinecraft(), 0f, 0f)
-        dmStarted = true
+        senses.isDeathmatchStarted = true
         round.tick()
 
         assertEquals(Phase.DEATHMATCH, round.phase)
@@ -262,21 +237,7 @@ class EngagementTest {
         val foe = level.playerNamed("Foe", Vec3(4.5, 1.0, 0.5))
         val body = FakeAgentBody(me)
         val agent = testAgent(body, Skills(fight = Skills.builtIn(body).fight))
-        val facts = FakeRoundFacts().apply { state = RoundState.PLAYING }
-        val senses = object : Senses, RoundFacts by facts {
-            override val chests = emptyList<BlockPos>()
-            override val refills = 0
-            override val secondsToRefill: Int? = null
-            override val kitDelaySeconds: Int? = null
-            override val secondsToDeathmatch: Int? = null
-            override val isDeathmatchStarted = true
-            override val compassTarget: BlockPos? = null
-            override fun isOpponent(entity: Entity): Boolean = entity.scoreboardName == "Foe"
-            override fun isTeammate(entity: Entity): Boolean = false
-            override fun isBot(player: Player): Boolean = facts.isBot(player)
-            override val isSpectator = false
-            override val ownSpawn: Vec3? = Vec3(0.5, 1.0, 0.5)
-        }
+        val senses = FakeSenses(isDeathmatchStarted = true)
         val round = Round(agent, senses)
         round.tick()
         assertEquals(Phase.DEATHMATCH, round.phase)
