@@ -29,7 +29,6 @@ import net.ccbluex.agent.navigation.run.Speedrun
 import net.ccbluex.agent.navigation.walk.PlacedBlock
 import net.ccbluex.agent.pathfinder.route.Destination
 import net.ccbluex.agent.pathfinder.route.NearDestination
-import net.ccbluex.agent.tick.tickUntil
 import net.ccbluex.agent.world.BlockHitResult
 import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.InteractionHand
@@ -405,29 +404,4 @@ public class Navigator @JvmOverloads constructor(
         public const val UNREACHABLE_TICKS: Int = 40
     }
 
-}
-
-/**
- * Walks to [goal] and returns how it ended, waiting on the coroutine's [net.ccbluex.agent.tick.Ticker]; the host
- * goes on calling [Navigator.tick]. Cancelling the caller or a failing requirement drops the walk without a report.
- *
- * @agent claude-opus-5-5
- */
-public suspend fun Navigator.walkTo(goal: Vec3, radius: Double = DestinationSource.DEFAULT_RADIUS): Ending =
-    walkTo(NearDestination(goal, radius))
-
-/**
- * Walks to [destination], see [walkTo].
- *
- * @agent claude-opus-5-5
- */
-public suspend fun Navigator.walkTo(destination: Destination): Ending {
-    var ending: Ending? = null
-    val walk = startWalk(destination) { ending = it }
-    try {
-        tickUntil { ending != null }
-        return checkNotNull(ending)
-    } finally {
-        if (ending == null) drop(walk)
-    }
 }
