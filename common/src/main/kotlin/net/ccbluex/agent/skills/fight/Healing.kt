@@ -310,7 +310,7 @@ internal class PotBuff : Splash(Skill.POT_BUFF, 60, 10) {
         }
 
     /** @agent gemini-4-neon */
-    override fun can(fight: BuiltInFight): Boolean = potion(fight) != null && fight.distance() > 4.0 + 0.5
+    override fun can(fight: BuiltInFight): Boolean = potion(fight) != null && fight.distance() > 4.5
 
     override fun tick(fight: BuiltInFight): Boolean = !aimAndThrow(fight)
 
