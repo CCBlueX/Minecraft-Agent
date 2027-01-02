@@ -71,6 +71,7 @@ import net.minecraft.server.v1_8_R3.ItemBlock
 import net.minecraft.server.v1_8_R3.ItemBoat
 import net.minecraft.server.v1_8_R3.ItemHoe
 import net.minecraft.server.v1_8_R3.ItemPickaxe
+import net.minecraft.server.v1_8_R3.ItemSpade
 import net.minecraft.server.v1_8_R3.ItemSword
 import net.minecraft.server.v1_8_R3.Material
 import java.util.IdentityHashMap
@@ -212,6 +213,7 @@ internal object GameTypes {
             is ItemAxe -> add(ItemTags.AXES)
             is ItemPickaxe -> add(ItemTags.PICKAXES)
             is ItemHoe -> add(ItemTags.HOES)
+            is ItemSpade -> add(ItemTags.SHOVELS)
             is ItemBed -> add(ItemTags.BEDS)
             is ItemBoat -> add(ItemTags.BOATS)
         }

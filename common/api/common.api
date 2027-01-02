@@ -6828,6 +6828,8 @@ public final class net/ccbluex/agent/world/item/ItemTags {
 	public static final field LOGS Lnet/ccbluex/agent/world/TagKey;
 	public static final field PICKAXES Lnet/ccbluex/agent/world/TagKey;
 	public static final field PLANKS Lnet/ccbluex/agent/world/TagKey;
+	public static final field SHOVELS Lnet/ccbluex/agent/world/TagKey;
+	public static final field SHULKER_BOXES Lnet/ccbluex/agent/world/TagKey;
 	public static final field SWORDS Lnet/ccbluex/agent/world/TagKey;
 }
 

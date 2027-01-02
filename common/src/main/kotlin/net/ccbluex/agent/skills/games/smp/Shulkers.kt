@@ -41,6 +41,7 @@ import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.MobEffects
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.ItemStack
+import net.ccbluex.agent.world.item.ItemTags
 import net.ccbluex.agent.world.item.Items
 import java.util.EnumSet
 import java.util.function.BooleanSupplier
@@ -54,7 +55,7 @@ private val COMBAT_EFFECTS = setOf(MobEffects.FIRE_RESISTANCE, MobEffects.STRENG
  * @agent gemini-4-neon
  * @agent claude-opus-5-6
  */
-internal val ItemStack.isShulkerBox: Boolean get() = !isEmpty && itemId.endsWith("shulker_box")
+internal val ItemStack.isShulkerBox: Boolean get() = !isEmpty && `is`(ItemTags.SHULKER_BOXES)
 
 /**
  * @agent gemini-4-neon

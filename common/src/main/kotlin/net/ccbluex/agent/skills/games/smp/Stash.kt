@@ -33,7 +33,6 @@ import net.ccbluex.agent.skills.eat.Eat
 import net.ccbluex.agent.skills.gear.GearScore
 import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.isBuildingBlock
-import net.ccbluex.agent.skills.itemId
 import net.ccbluex.agent.skills.market.MenuOutcome
 import net.ccbluex.agent.skills.market.depositToMenu
 import net.ccbluex.agent.skills.night.canDigIn
@@ -110,7 +109,7 @@ private fun isPrimaryKitItem(stack: ItemStack, slot: Int, inventory: Inventory):
     return when {
         weapon > 0.0 ->
             weapon >= GearScore.bestWeapon(inventory) && earlier.none { GearScore.weaponScore(it) >= weapon }
-        stack.`is`(ItemTags.PICKAXES) || stack.itemId.endsWith("_shovel") -> earlier.none { it.item == stack.item }
+        stack.`is`(ItemTags.PICKAXES) || stack.`is`(ItemTags.SHOVELS) -> earlier.none { it.item == stack.item }
         stack.`is`(Items.ENCHANTED_GOLDEN_APPLE) || stack.`is`(Items.OBSIDIAN) -> false
         else -> Eat.isFood(stack) || isBuildingBlock(stack) || stack.`is`(Items.ENDER_PEARL) ||
             stack.`is`(Items.SHIELD) || stack.`is`(Items.WATER_BUCKET)

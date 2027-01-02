@@ -99,6 +99,8 @@ public object ItemTags {
     @JvmField public val BEDS: TagKey<Item> = TagKey.of("beds")
     @JvmField public val BOATS: TagKey<Item> = TagKey.of("boats")
     @JvmField public val HOES: TagKey<Item> = TagKey.of("hoes")
+    @JvmField public val SHOVELS: TagKey<Item> = TagKey.of("shovels")
+    @JvmField public val SHULKER_BOXES: TagKey<Item> = TagKey.of("shulker_boxes")
 }
 
 /**
