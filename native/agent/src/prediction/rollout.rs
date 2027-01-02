@@ -33,11 +33,13 @@ pub(super) struct Rollout {
     pub on_ground: bool,
     look: DVec3,
     drag: f64,
+    ground_drag: f64,
+    ground_push: f64,
 }
 
 impl Rollout {
     pub fn new(ground: &Ground, kinematics: &Kinematics) -> Self {
-        let momentum = &kinematics.momentum;
+        let (momentum, friction) = (&kinematics.momentum, kinematics.sample.friction);
         let mut rollout = Self {
             pos: kinematics.sample.pos,
             motion: momentum.delta,
@@ -51,6 +53,8 @@ impl Rollout {
             on_ground: kinematics.sample.on_ground,
             look: kinematics.look(),
             drag: momentum.drag,
+            ground_drag: drag(true, friction),
+            ground_push: push(true, friction),
         };
         rollout.settle(ground, kinematics);
         rollout
@@ -107,10 +111,13 @@ impl Rollout {
             let drive = (kinematics.speed() / 0.2).min(1.0);
             self.keys = mode.keys_after(self.keys, self.look * drive);
         }
-        let friction = kinematics.sample.friction;
-        let flat = self.motion * self.drag + self.keys * push(self.on_ground, friction);
+        let (push, drag) = match self.on_ground {
+            true => (self.ground_push, self.ground_drag),
+            false => (push(false, PLAIN_FRICTION), drag(false, PLAIN_FRICTION)),
+        };
+        let flat = self.motion * self.drag + self.keys * push;
         self.motion = flat.with_y(self.motion.y);
-        self.drag = drag(self.on_ground, friction);
+        self.drag = drag;
     }
 
     fn drift(&mut self, ground: &Ground) {
