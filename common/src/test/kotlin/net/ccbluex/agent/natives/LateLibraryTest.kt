@@ -67,11 +67,11 @@ class LateLibraryTest {
         override fun test(directory: Path?): Boolean {
             directory?.let { NativeLibrary.load(it) }
             val goal = NearDestination(Vec3(8.0, 0.0, 0.0), 1.0)
-            return nativeSearch(Terrain(Unread), Vec3(0.0, 0.0, 0.0), goal, abilities, Limits(64.0)) != null
+            return createWalkSearch(Terrain(Unread), Vec3(0.0, 0.0, 0.0), goal, abilities, Limits(64.0)) != null
         }
     }
 
-    private object Unread : LevelBlocks by unread(), NativeSnapshot by unread()
+    private object Unread : LevelBlocks by unread(), SharedSnapshot by unread()
 
     private companion object {
         val abilities = WalkAbilities(
