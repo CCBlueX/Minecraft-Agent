@@ -62,11 +62,12 @@ internal class Momentum(
         val gap = to.tick - from.tick
         val isLate = gap > MAX_TICKS
         val isRounded = isRounded(from.pos) && isRounded(to.pos)
+        val isRemote = isRounded || from.isClientSide && to.isClientSide
         val isEven = gap == lastGap && lateTicks == 0
-        val moved = if (isRounded && !isLate && !isEven && speed > 0.08) ticksMoved(from, to) else gap
+        val moved = if (isRemote && !isLate && !isEven && speed > 0.08) ticksMoved(from, to) else gap
         val ticks = when {
             !isLate -> moved
-            isRounded -> SERVER_INTERVAL
+            isRemote -> SERVER_INTERVAL
             else -> 1
         }
         val start = if (isLate) Vec3.ZERO else delta.horizontal()

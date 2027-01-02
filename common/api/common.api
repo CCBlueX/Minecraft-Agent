@@ -3688,6 +3688,7 @@ public abstract interface class net/ccbluex/agent/world/Level : net/ccbluex/agen
 	public fun hasChunkAt (II)Z
 	public fun hasChunkAt (Lnet/ccbluex/agent/math/BlockPos;)Z
 	public abstract fun isBrightOutside ()Z
+	public fun isClientSide ()Z
 	public abstract fun isDarkOutside ()Z
 	public fun isEvening ()Z
 	public fun isLoaded (Lnet/ccbluex/agent/math/BlockPos;)Z

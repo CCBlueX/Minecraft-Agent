@@ -78,6 +78,11 @@ internal class LevelView(val handle: McLevel) : Level, GameBlocks {
     override val minY: Int get() = handle.minY
     override val height: Int get() = handle.height
 
+    /**
+     * @agent gemini-4-neon
+     */
+    override val isClientSide: Boolean get() = handle.isClientSide
+
     override fun clip(context: ClipContext): BlockHitResult {
         val block = when (context.block) {
             ClipContext.Block.COLLIDER -> McClipContext.Block.COLLIDER

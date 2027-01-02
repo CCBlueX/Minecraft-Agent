@@ -46,6 +46,11 @@ internal class Sample(
 
     val isSlowed: Boolean get() = flags and SLOWED != 0
 
+    /**
+     * @agent gemini-4-neon
+     */
+    val isClientSide: Boolean get() = flags and CLIENT_SIDE != 0
+
     companion object {
         const val ON_GROUND = 1
         const val SNEAKING = 2
@@ -53,6 +58,7 @@ internal class Sample(
         const val USING_ITEM = 8
         const val HOLDING_BLOCK = 16
         const val SLOWED = 32
+        const val CLIENT_SIDE = 64
 
         /**
          * From LiquidBounce: [AutoBowMotionHistory.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionHistory.kt#L255-L278)
@@ -72,6 +78,8 @@ internal class Sample(
 
         /**
          * From LiquidBounce: [AutoBowMotionHistory.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionHistory.kt#L280-L293)
+         *
+         * @agent gemini-4-neon
          */
         private fun flags(player: Player, pos: Vec3): Int {
             val feet = player.level().getBlockState(BlockPos.containing(pos))
@@ -85,6 +93,7 @@ internal class Sample(
             if (player.isUsingItem) flags = flags or USING_ITEM
             if (isHoldingBlock) flags = flags or HOLDING_BLOCK
             if (isSlowed) flags = flags or SLOWED
+            if (player.level().isClientSide) flags = flags or CLIENT_SIDE
             return flags
         }
     }
