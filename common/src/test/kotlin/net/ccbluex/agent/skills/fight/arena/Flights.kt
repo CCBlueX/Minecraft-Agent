@@ -21,9 +21,10 @@ package net.ccbluex.agent.skills.fight.arena
 
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.simulation.Shot
+import net.ccbluex.agent.skills.mechanics
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.v26_4_1.toMinecraft
-import net.ccbluex.agent.world.Mechanics
+import net.ccbluex.agent.world.entity.launchMovement
 import net.minecraft.world.effect.MobEffectInstance
 import net.minecraft.world.effect.MobEffects
 import net.minecraft.world.entity.Entity
@@ -39,7 +40,6 @@ import net.minecraft.world.item.alchemy.PotionContents
 import net.minecraft.world.level.ClipContext
 import net.minecraft.world.phys.HitResult
 import kotlin.math.ceil
-import kotlin.math.min
 import kotlin.math.sqrt
 import net.minecraft.core.component.DataComponents
 
@@ -47,7 +47,7 @@ import net.minecraft.core.component.DataComponents
 internal class Flights(private val arena: Arena) {
 
     private class Flight(
-        val entity: Entity, val owner: Fighter, val gravity: Double, val drag: Double, val damage: Double,
+        val entity: Entity, val owner: Fighter, val shot: Shot,
         val land: (at: Vec3, hit: Fighter?) -> Unit,
     )
 
@@ -81,20 +81,23 @@ internal class Flights(private val arena: Arena) {
             block.type == HitResult.Type.BLOCK -> flight.land(end.toAgent(), null)
             else -> {
                 entity.setPos(end)
-                entity.deltaMovement = entity.deltaMovement.scale(flight.drag).add(0.0, -flight.gravity, 0.0)
+                entity.deltaMovement = flight.shot.slow(entity.deltaMovement.toAgent()).toMinecraft()
             }
         }
     }
 
-    private fun launch(flight: Flight, speed: Double, lift: Float = 0f, spread: Double = 0.0172275) {
+    private fun launch(
+        flight: Flight,
+        movement: Vec3 = flight.owner.player.launchMovement(flight.owner.mechanics),
+        lift: Float = 0f,
+        spread: Double = 0.0172275,
+    ) {
         val owner = flight.owner
         val way = owner.sentRotation.let { it.copy(xRot = it.xRot + lift) }.viewVector
         fun noise() = owner.random.nextGaussian() * spread
-        val motion = Vec3(way.x + noise(), way.y + noise(), way.z + noise()).scale(speed)
-        val own = owner.handle.deltaMovement
-        val carried = if (owner.handle.onGround()) 0.0 else own.y
+        val motion = Vec3(way.x + noise(), way.y + noise(), way.z + noise()).scale(flight.shot.speed)
         flight.entity.setPos(owner.handle.x, owner.handle.eyeY - 0.1, owner.handle.z)
-        flight.entity.setDeltaMovement(motion.x + own.x, motion.y + carried, motion.z + own.z)
+        flight.entity.deltaMovement = flight.shot.start(motion.add(movement)).toMinecraft()
         arena.level.add(flight.entity)
         flying += flight
     }
@@ -102,20 +105,18 @@ internal class Flights(private val arena: Arena) {
     fun shoot(shooter: Fighter, drawn: Int) {
         val inventory = shooter.handle.inventory
         val arrows = (0 until 36).map(inventory::getItem).firstOrNull { it.`is`(Items.ARROW) } ?: return
-        val pull = drawn / 20.0
-        val power = min(1.0, (pull * pull + pull * 2.0) / 3.0)
-        if (power < 0.1) return
+        val shot = Shot.bow(drawn) ?: return
         val entity = Arrow(arena.level, shooter.handle, ItemStack(Items.ARROW), ItemStack(Items.BOW))
         arrows.shrink(1)
-        val flight = Flight(entity, shooter, 0.05, 0.99, 2.0) { at, hit ->
+        val flight = Flight(entity, shooter, shot) { at, hit ->
             if (hit != null) {
                 val damage = ceil(entity.deltaMovement.length() * 2.0)
-                val crit = if (power >= 1.0) shooter.random.nextInt((damage / 2).toInt() + 2) else 0
+                val crit = if (shot.speed >= 3.0) shooter.random.nextInt((damage / 2).toInt() + 2) else 0
                 arena.hurt(hit, damage + crit, shooter, from = at.subtract(entity.deltaMovement.toAgent()))
             }
             entity.discard()
         }
-        launch(flight, 3.0 * power)
+        launch(flight)
     }
 
     fun throwItem(thrower: Fighter, stack: ItemStack): Boolean = when {
@@ -134,9 +135,8 @@ internal class Flights(private val arena: Arena) {
             thrower.handle.fishing = null
             return true
         }
-        val shot = Shot.hook(if (thrower.isCombat1_8) Mechanics.V1_8 else Mechanics.MODERN)
         val hook = FishingHook(thrower.handle, arena.level, 0, 0)
-        val flight = Flight(hook, thrower, shot.gravity, shot.drag, 0.0) { at, hit ->
+        val flight = Flight(hook, thrower, Shot.hook(thrower.mechanics)) { at, hit ->
             if (hit != null && thrower.isCombat1_8) {
                 arena.hurt(hit, 0.0, thrower)
             }
@@ -144,7 +144,7 @@ internal class Flights(private val arena: Arena) {
             hook.setOnGround(hit == null)
             hook.discard()
         }
-        launch(flight, shot.speed)
+        launch(flight, movement = Vec3.ZERO)
         return true
     }
 
@@ -153,11 +153,11 @@ internal class Flights(private val arena: Arena) {
         thrower.handle.cooldowns.addCooldown(stack, 20)
         stack.shrink(1)
         launch(
-            Flight(entity, thrower, 0.03, 0.99, 0.0) { _, _ ->
+            Flight(entity, thrower, Shot.pearl(thrower.mechanics)) { _, _ ->
                 thrower.teleport(entity.position().toAgent())
                 entity.discard()
             },
-            1.5, spread = 0.0075,
+            spread = 0.0075,
         )
         return true
     }
@@ -166,13 +166,12 @@ internal class Flights(private val arena: Arena) {
         val entity = Snowball(arena.level, thrower.handle, stack.copyWithCount(1))
         stack.shrink(1)
         launch(
-            Flight(entity, thrower, 0.03, 0.99, 0.0) { at, hit ->
+            Flight(entity, thrower, Shot.pearl(thrower.mechanics)) { at, hit ->
                 if (hit != null && thrower.isCombat1_8) {
                     arena.hurt(hit, 0.0, thrower, from = at.subtract(entity.deltaMovement.toAgent()))
                 }
                 entity.discard()
             },
-            1.5,
         )
         return true
     }
@@ -182,11 +181,11 @@ internal class Flights(private val arena: Arena) {
         val entity = ThrownSplashPotion(arena.level, thrower.handle, stack.copyWithCount(1))
         stack.shrink(1)
         launch(
-            Flight(entity, thrower, 0.05, 0.99, 0.0) { at, hit ->
+            Flight(entity, thrower, Shot(0.5, slowsFirst = !thrower.isCombat1_8)) { at, hit ->
                 splash(contents, at, hit)
                 entity.discard()
             },
-            0.5, lift = -20f,
+            lift = -20f,
         )
         return true
     }
@@ -214,7 +213,7 @@ internal class Flights(private val arena: Arena) {
         thrower.handle.cooldowns.addCooldown(stack, 10)
         stack.shrink(1)
         launch(
-            Flight(entity, thrower, 0.0, 1.0, 0.0) { at, hit ->
+            Flight(entity, thrower, checkNotNull(Shot.windCharge())) { at, hit ->
                 if (hit != null && hit !== thrower) arena.hurt(hit, 1.0, thrower)
                 for (near in arena.fighters.filter(Fighter::isAlive)) {
                     val distance = near.player.position().distanceTo(at) / 2.4
@@ -224,7 +223,6 @@ internal class Flights(private val arena: Arena) {
                 }
                 entity.discard()
             },
-            1.5,
         )
         return true
     }
