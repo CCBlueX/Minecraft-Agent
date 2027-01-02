@@ -78,18 +78,15 @@ internal class Crystal : Technique(Skill.CRYSTAL, 45, 16) {
     /** @agent claude-opus-5-6 */
     private fun existing(fight: BuiltInFight): EndCrystal? {
         val target = fight.target ?: return null
-        val here = fight.player.position()
         return fight.body.level.getEntitiesOfClass(EndCrystal::class.java, target.boundingBox.inflate(3.5))
             .firstOrNull { crystal ->
-                val selfDist = crystal.position().distanceTo(here)
-                val targetDist = crystal.position().distanceTo(target.position())
-                val selfBelow = here.y < crystal.y - 0.25
-                val targetExposed = target.y >= crystal.y - 0.25 || !target.onGround()
-                val selfSafe = selfDist >= Blasts.SAFE_DISTANCE &&
-                    (selfBelow && targetExposed || targetDist <= selfDist - 0.35)
-                fight.inReach(crystal) && selfSafe && !Blasts.throwsOff(fight, crystal.position())
+                val at = crystal.position()
+                val isCovered = isBelow(fight, at) && target.isExposedTo(at)
+                fight.inReach(crystal) && Blasts.isSafe(fight, fight.blast(at, target, isCovered))
             }
     }
+
+    private fun isBelow(fight: BuiltInFight, blast: Vec3): Boolean = fight.player.y < blast.y - 0.25
 
     private fun crystalBase(fight: BuiltInFight, pos: BlockPos): Boolean =
         fight.body.level.getBlockState(pos).let { it.`is`(Blocks.OBSIDIAN) || it.`is`(Blocks.BEDROCK) }
@@ -111,7 +108,7 @@ internal class Crystal : Technique(Skill.CRYSTAL, 45, 16) {
         }
         return Blasts.best(fight, cells) { block ->
             val top = Building.top(block)
-            fight.blast(top, target, isCovered = fight.player.y < top.y - 0.25)
+            fight.blast(top, target, isCovered = isBelow(fight, top))
         }
     }
 
@@ -201,8 +198,7 @@ internal class Crystal : Technique(Skill.CRYSTAL, 45, 16) {
     ): Boolean {
         val selfDist = crystal.position().distanceTo(fight.player.position())
         val targetDist = crystal.position().distanceTo(target.position())
-        val selfBelow = fight.player.y < crystal.y - 0.25
-        if (!selfBelow && (selfDist < BACK_OFF_DIST || selfDist < targetDist + 0.25)) {
+        if (!isBelow(fight, crystal.position()) && (selfDist < BACK_OFF_DIST || selfDist < targetDist + 0.25)) {
             fight.moveControlled = true
             fight.backOff()
             fight.lookAt(point, 4.0)

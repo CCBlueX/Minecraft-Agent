@@ -36,8 +36,6 @@ public class Blast internal constructor(
 /** @agent claude-opus-5-6 */
 internal object Blasts {
 
-    const val SAFE_DISTANCE = 2.5
-
     val DEFAULT: List<Score<Blast>> = listOf(
         Score("close", 1.0) { -it.targetDistance },
         Score("safe", 0.55) { it.selfDistance },
@@ -50,20 +48,25 @@ internal object Blasts {
 
     fun best(fight: BuiltInFight, cells: List<BlockPos>, blast: (BlockPos) -> Blast): BlockPos? = cells
         .map { it to blast(it) }
-        .filter { (_, blast) -> isSafe(fight, blast) }
+        .filter { (_, blast) ->
+            blast.position.distanceTo(fight.player.eyePosition) <= fight.player.blockInteractionRange() &&
+                isSafe(fight, blast)
+        }
         .maxByOrNull { (_, blast) -> fight.tactics.blasts.of(blast) + fight.placementNoise() }?.first
 
-    private fun isSafe(fight: BuiltInFight, blast: Blast): Boolean = blast.selfDistance >= SAFE_DISTANCE &&
-        blast.position.distanceTo(fight.player.eyePosition) <= fight.player.blockInteractionRange() &&
+    fun isSafe(fight: BuiltInFight, blast: Blast): Boolean = blast.selfDistance >= 2.5 &&
         (blast.isCovered || blast.targetDistance <= blast.selfDistance - 0.35) &&
         !throwsOff(fight, blast.position)
 
-    fun throwsOff(fight: BuiltInFight, from: Vec3): Boolean = fight.rules.guardsEdges &&
+    private fun throwsOff(fight: BuiltInFight, from: Vec3): Boolean = fight.rules.guardsEdges &&
         EdgeGuard.canKnockOffTarget(fight.body.level, from, fight.player.position())
 }
 
 /** @agent claude-opus-5-6 */
 internal fun BuiltInFight.blast(position: Vec3, target: LivingEntity, isCovered: Boolean): Blast = Blast(
     position, target, position.distanceTo(target.position()), position.distanceTo(player.position()), isCovered,
-    target.y >= position.y - 0.25 || !target.onGround(),
+    target.isExposedTo(position),
 )
+
+/** @agent claude-opus-5-6 */
+internal fun LivingEntity.isExposedTo(blast: Vec3): Boolean = y >= blast.y - 0.25 || !onGround()
