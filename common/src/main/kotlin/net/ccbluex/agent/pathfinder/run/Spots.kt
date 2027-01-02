@@ -25,12 +25,12 @@ import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.simulation.PlayerMotion
-import net.ccbluex.agent.simulation.isBubbleColumnBlock
-import net.ccbluex.agent.simulation.isDragDown
 import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.block.Fluids
+import net.ccbluex.agent.world.block.isBubbleColumn
+import net.ccbluex.agent.world.block.isDragDown
 import net.ccbluex.agent.world.entity.Entity.Companion.DELTA_AFFECTED_BY_BLOCKS_BELOW_0_2
 import net.ccbluex.agent.world.entity.Entity.Companion.DELTA_AFFECTED_BY_BLOCKS_BELOW_0_5
 import kotlin.math.abs
@@ -119,7 +119,7 @@ internal class Spots(
     private fun create(x: Int, y: Int, z: Int, at: BlockState): Spot {
         val climbable = canClimb && terrain.isClimbable(x, y, z)
         val water = canSwim && at.fluidState.type.isSame(Fluids.WATER)
-        val bubbleUp = water && isBubbleColumnBlock(at.block) && !isDragDown(at)
+        val bubbleUp = water && at.block.isBubbleColumn && !at.isDragDown
         val surfaceWater = water && terrain.state(x, y + 1, z).fluidState.isEmpty
         val allowedWater = water && (surfaceWater || bubbleUp || hasWaterCeiling(x, y, z))
         val magma = canSwim && !water && at.fluidState.isEmpty &&

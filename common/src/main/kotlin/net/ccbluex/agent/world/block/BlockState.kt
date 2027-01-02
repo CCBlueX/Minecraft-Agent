@@ -277,3 +277,12 @@ public class FluidState(public val type: Fluid, public val isSource: Boolean, pu
         public val EMPTY: FluidState = FluidState(Fluid.EMPTY, false, 0)
     }
 }
+
+/**
+ * Whether the block is a bubble column that pulls down, as over magma, instead of pushing up.
+ *
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+internal val BlockState.isDragDown: Boolean
+    get() = getOptionalValue(BlockStateProperties.DRAG) == true

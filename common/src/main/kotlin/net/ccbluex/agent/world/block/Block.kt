@@ -133,6 +133,24 @@ public class Block private constructor(public val id: String) {
     }
 }
 
+private val CLIMBABLE: TagKey<Block> = TagKey.of("climbable")
+private val BUBBLE_COLUMN: Block = Block.of("bubble_column")
+
+/**
+ * Whether the game lets players climb the block.
+ *
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+internal val Block.isClimbable: Boolean
+    get() = `is`(CLIMBABLE)
+
+/**
+ * @agent gemini-4-neon
+ */
+internal val Block.isBubbleColumn: Boolean
+    get() = this === BUBBLE_COLUMN
+
 /**
  * What a block is, where the game tells it by its class.
  *

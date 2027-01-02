@@ -20,12 +20,12 @@
 package net.ccbluex.agent.simulation
 
 import net.ccbluex.agent.math.Mth
-import net.ccbluex.agent.world.TagKey
 import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.BlockStateProperties
 import net.ccbluex.agent.world.block.Blocks
+import net.ccbluex.agent.world.block.isClimbable
 import net.ccbluex.agent.world.entity.Entity.Companion.DELTA_AFFECTED_BY_BLOCKS_BELOW_0_2
 import net.ccbluex.agent.world.entity.Entity.Companion.DELTA_AFFECTED_BY_BLOCKS_BELOW_0_5
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_VERTICAL_AIR_DRAG
@@ -40,14 +40,6 @@ internal const val CLIMB_MAX_SPEED: Double = 0.15f.toDouble()
 internal const val CLIMB_UP_SPEED: Double = 0.2
 
 private val SCAFFOLDING: Block = Block.of("scaffolding")
-private val CLIMBABLE_TAG: TagKey<Block> = TagKey.of("climbable")
-
-/**
- * Whether the game lets players climb [block].
- *
- * @agent gemini-4-neon
- */
-internal fun isClimbableBlock(block: Block): Boolean = block.`is`(CLIMBABLE_TAG)
 
 /**
  * LivingEntity.onClimbable: whether the player's block position is climbable or an open trapdoor above a matching
@@ -60,7 +52,7 @@ internal fun PlayerMotion.onClimbable(): Boolean {
     val by = Mth.floor(y)
     val bz = Mth.floor(z)
     val state = terrain.state(bx, by, bz)
-    if (isClimbableBlock(state.block)) return true
+    if (state.block.isClimbable) return true
     return state.`is`(BlockKind.TRAPDOOR) && isTrapdoorLadder(bx, by, bz, state)
 }
 
@@ -116,7 +108,7 @@ internal fun PlayerMotion.passedClimbable(dx: Double, dy: Double, dz: Double): B
         val by = Mth.floor(py)
         val bz = Mth.floor(pz)
         val state = terrain.state(bx, by, bz)
-        if (isClimbableBlock(state.block)) return true
+        if (state.block.isClimbable) return true
         px += stepX
         py += stepY
         pz += stepZ

@@ -23,20 +23,11 @@ import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.HALF_WIDTH
-import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockState
-import net.ccbluex.agent.world.block.BlockStateProperties
+import net.ccbluex.agent.world.block.isBubbleColumn
+import net.ccbluex.agent.world.block.isDragDown
 
 private const val INSIDE_EPS: Double = 1.0E-5f.toDouble()
-
-private val BUBBLE_COLUMN: Block = Block.of("bubble_column")
-
-/**
- * Whether [block] is a bubble column block.
- *
- * @agent gemini-4-neon
- */
-internal fun isBubbleColumnBlock(block: Block): Boolean = block === BUBBLE_COLUMN
 
 /**
  * Walks the per-axis movement legs of a tick to apply BubbleColumnBlock.entityInside without revisiting blocks,
@@ -100,7 +91,7 @@ private class BubbleSweep(private val motion: PlayerMotion) {
     private fun visitRow(bx: Int, by: Int, zRange: IntProgression, target: AABB, isFar: Boolean) {
         for (bz in zRange) {
             val state = motion.terrain.state(bx, by, bz)
-            if (state.block !== BUBBLE_COLUMN) continue
+            if (!state.block.isBubbleColumn) continue
             if (!markVisited(BlockPos.asLong(bx, by, bz))) continue
             val hit = bx < target.maxX && bx + 1 > target.minX &&
                 by < target.maxY && by + 1 > target.minY &&
@@ -139,7 +130,7 @@ internal fun PlayerMotion.applyBubbleColumn(fromX: Double, fromY: Double, fromZ:
  * @agent gemini-4-neon
  */
 private fun PlayerMotion.applyBubbleBlock(bx: Int, by: Int, bz: Int, state: BlockState) {
-    val dragDown = isDragDown(state)
+    val dragDown = state.isDragDown
     val above = terrain.state(bx, by + 1, bz)
     val nothingAbove = terrain.shape(bx, by + 1, bz).isEmpty && above.fluidState.isEmpty
     if (nothingAbove) {
@@ -157,11 +148,3 @@ private fun PlayerMotion.applyBubbleBlock(bx: Int, by: Int, bz: Int, state: Bloc
         peakY = y
     }
 }
-
-/**
- * Whether the bubble column [state] is pulls down, as over magma, instead of pushing up.
- *
- * @agent gemini-4-neon
- * @agent claude-opus-5-6
- */
-internal fun isDragDown(state: BlockState): Boolean = state.getOptionalValue(BlockStateProperties.DRAG) == true

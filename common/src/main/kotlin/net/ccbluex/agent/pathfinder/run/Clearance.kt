@@ -25,9 +25,9 @@ import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.pathfinder.Offset
 import net.ccbluex.agent.pathfinder.terrain.Terrain
-import net.ccbluex.agent.simulation.isBubbleColumnBlock
 import net.ccbluex.agent.world.block.Fluids
 import net.ccbluex.agent.world.block.Shapes
+import net.ccbluex.agent.world.block.isBubbleColumn
 
 /**
  * Caches headroom and checks whether a hop arc between two [Spot]s clears blocks along its flight corridor.
@@ -104,7 +104,7 @@ internal class Clearance(
                 for (z in baseZ until baseZ + 8) {
                     if (!terrain.isKnown(x, y, z)) continue
                     val block = terrain.level.getBlockState(BlockPos(x, y, z)).block
-                    if (block.bounceRestitution > 0f || (canSwim && isBubbleColumnBlock(block))) {
+                    if (block.bounceRestitution > 0f || (canSwim && block.isBubbleColumn)) {
                         val list = found ?: LongArrayList().also { found = it }
                         list.add(BlockPos.asLong(x, y, z))
                     }

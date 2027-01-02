@@ -22,6 +22,8 @@ import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.block.Shapes.EPSILON
+import net.ccbluex.agent.world.block.isBubbleColumn
+import net.ccbluex.agent.world.block.isClimbable
 import kotlin.math.abs
 
 /**
@@ -304,7 +306,7 @@ internal class Surroundings private constructor(
                 if (dx < 2 && dz < 2) {
                     val state = grid.state(blockX, blockY, blockZ)
                     val emptyFluid = state.fluidState.isEmpty
-                    hasFluid = hasFluid || !emptyFluid || isBubbleColumnBlock(state.block)
+                    hasFluid = hasFluid || !emptyFluid || state.block.isBubbleColumn
                     isPlain = isPlain && emptyFluid && isPlain(state.block)
                 }
             }
@@ -325,6 +327,6 @@ internal class Surroundings private constructor(
 
         private fun isPlain(block: Block) = block.friction == Block.DEFAULT_FRICTION && block.speedFactor == 1f &&
             block.jumpFactor == 1f && block.bounceRestitution == 0f && block.fallDistanceReduction == 0f &&
-            block !== Blocks.MAGMA_BLOCK && !isClimbableBlock(block) && !block.`is`(BlockKind.TRAPDOOR)
+            block !== Blocks.MAGMA_BLOCK && !block.isClimbable && !block.`is`(BlockKind.TRAPDOOR)
     }
 }
