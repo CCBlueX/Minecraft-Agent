@@ -23,6 +23,7 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.pathfinder.Offset
 import net.ccbluex.agent.pathfinder.route.NearDestination
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.simulation.PlayerMotion
@@ -31,7 +32,6 @@ import net.ccbluex.agent.world.entity.Entity.Companion.DELTA_AFFECTED_BY_BLOCKS_
 import java.util.PriorityQueue
 import kotlin.math.abs
 import kotlin.math.ceil
-import kotlin.math.sqrt
 
 /**
  * A block of [friction] to land on, standing at [top] with [room] above the head, about [left] ticks from the goal by
@@ -228,6 +228,8 @@ internal class Field(
             return false
         }
         val samples = Mth.ceil(offset.distance * 2.0)
+        val stepX = offset.sideX * SIDE
+        val stepZ = offset.sideZ * SIDE
         var open = SIDES.toList()
         for (sample in 1 until samples) {
             val along = (sample + PAST_BORDER) / samples
@@ -236,8 +238,8 @@ internal class Field(
             val z = from.centerZ + offset.z * along
             val arc = y + ARC * along * (1.0 - along)
             open = SIDES.filter { side ->
-                val sideX = x + offset.sideX * side
-                val sideZ = z + offset.sideZ * side
+                val sideX = x + stepX * side
+                val sideZ = z + stepZ * side
                 open.any { abs(it - side) <= 1 } && (isOpen(sideX, y, sideZ) || isOpen(sideX, arc, sideZ))
             }
         }
@@ -324,12 +326,6 @@ internal class Field(
         return target.left + ((distance - speed * Lane.SPEED_WORTH) * pace).toFloat()
     }
 
-    private class Offset(val x: Int, val z: Int) {
-        val distance = sqrt((x * x + z * z).toDouble())
-        val sideX = z / distance * SIDE
-        val sideZ = -x / distance * SIDE
-    }
-
     private companion object {
         /**
          * The ticks a block takes at the speed of sprint jumps.
@@ -359,14 +355,6 @@ internal class Field(
 
         val NONE = Spot(0, 0, 0, Double.NaN, Double.NaN, 0f)
 
-        val OFFSETS = buildList {
-            for (x in -9..9) {
-                for (z in -9..9) {
-                    add(Offset(x, z))
-                }
-            }
-            removeIf { it.distance == 0.0 || it.distance > LONGEST_HOP }
-            sortBy(Offset::distance)
-        }
+        val OFFSETS = Offset.within(LONGEST_HOP)
     }
 }
