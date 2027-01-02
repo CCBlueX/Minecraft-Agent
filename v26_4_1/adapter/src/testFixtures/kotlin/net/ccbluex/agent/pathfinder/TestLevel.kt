@@ -117,7 +117,7 @@ public class TestLevel @JvmOverloads constructor(
     /**
      * @agent claude-opus-5-6
      */
-    private val chunks = object : ChunkSource() {
+    private val chunkSource = object : ChunkSource() {
         override fun hasChunk(chunkX: Int, chunkZ: Int): Boolean =
             world.isKnown(chunkX shl 4, world.minY, chunkZ shl 4)
 
@@ -290,7 +290,7 @@ public class TestLevel @JvmOverloads constructor(
     /**
      * @agent claude-opus-5-6
      */
-    override fun getChunkSource(): ChunkSource = chunks
+    override fun getChunkSource(): ChunkSource = chunkSource
 
     override fun getBlockTicks(): LevelTickAccess<Block> = BlackholeTickAccess.emptyLevelList()
 
