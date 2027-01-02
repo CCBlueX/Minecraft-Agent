@@ -24,7 +24,7 @@ import net.ccbluex.agent.navigation.FED
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.navigation.bestFoodSlot
 import net.ccbluex.agent.skills.Agent
-import net.ccbluex.agent.skills.fight.BuiltInFight
+import net.ccbluex.agent.skills.fight.RuledFight
 import net.ccbluex.agent.skills.hold
 import net.ccbluex.agent.skills.slotOf
 import net.ccbluex.agent.world.InteractionHand
@@ -174,7 +174,7 @@ internal class Eating : Eat {
     }
 
     private fun isInstantSoup(agent: Agent): Boolean =
-        (agent.skills.fight as? BuiltInFight)?.rules?.instantSoup == true
+        (agent.skills.fight as? RuledFight)?.rules?.instantSoup == true
 
     private fun hasConsumed(agent: Agent): Boolean {
         val player = agent.body.player

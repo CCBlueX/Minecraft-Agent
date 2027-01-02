@@ -81,6 +81,9 @@ impl Terrain {
         if self.block(pos).is(BlockKind::Ladder) {
             return self.region.block_state(pos).facing.map(Direction::opposite);
         }
+        if self.carries(pos) {
+            return None;
+        }
         Direction::HORIZONTAL.into_iter().find(|side| {
             let beside = pos + side.step();
             self.is_solid(beside) || self.is_solid(beside + IVec3::Y)

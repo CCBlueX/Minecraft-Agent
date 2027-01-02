@@ -18,14 +18,17 @@
  */
 
 use super::entity::{Entity, Vitals};
+use super::screen::Screen;
 use crate::item::{Catalog, Click, Inventory, Item, Menu, Offer};
 use crate::math::DVec3;
 use crate::navigation;
 use std::any::Any;
 use std::sync::Arc;
+use strum::FromRepr;
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, FromRepr)]
+#[repr(u8)]
 pub enum Hand {
     Main,
     Off,
@@ -33,9 +36,23 @@ pub enum Hand {
 
 /// @agent claude-opus-5-6
 pub trait Body: navigation::Body + Any + Send {
+    fn id(&self) -> i32;
+
     fn catalog(&self) -> &Arc<Catalog>;
 
     fn vitals(&self) -> &Vitals;
+
+    fn known_movement(&self) -> DVec3 {
+        self.player().delta_movement
+    }
+
+    fn eye_step(&self) -> DVec3 {
+        let (player, step) = (self.player(), self.known_movement());
+        match player.on_ground {
+            true => step.with_y(0.0),
+            false => step,
+        }
+    }
 
     fn inventory(&self) -> &Inventory;
 
@@ -47,9 +64,23 @@ pub trait Body: navigation::Body + Any + Send {
 
     fn entities(&self) -> &[Entity];
 
+    fn screen(&self) -> &Screen {
+        Screen::empty()
+    }
+
+    /// @agent claude-opus-5-6
+    fn latency_millis(&self) -> u32 {
+        let own = self.screen().player(self.id());
+        own.map_or(0, |own| own.latency_millis)
+    }
+
     fn day_time(&self) -> u64;
 
     fn attack_strength(&self) -> f32;
+
+    fn attack_reach(&self) -> f64 {
+        3.0
+    }
 
     fn cooldown(&self, item: Item) -> u32;
 
@@ -60,6 +91,8 @@ pub trait Body: navigation::Body + Any + Send {
     fn break_ticks(&self) -> Arc<[f32]>;
 
     fn placeable_blocks(&self) -> u32;
+
+    fn spend_materials(&mut self, _spends: bool) {}
 
     fn select(&mut self, slot: usize);
 

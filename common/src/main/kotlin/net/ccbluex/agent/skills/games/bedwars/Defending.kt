@@ -53,22 +53,31 @@ internal suspend fun Activities.cover() {
 }
 
 /**
- * Places the agent's next bed defence block while [still] holds, or takes a step towards blocks for it; false when
- * there is none left for it to place.
+ * Places the agent's next bed defence block while [still] holds, or takes a step towards blocks for it when [canShop]
+ * allows leaving the bed; false when there is none left to place right now.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
-private suspend fun Activities.coverOnce(text: String, still: () -> Boolean): Boolean {
+private suspend fun Activities.coverOnce(text: String, canShop: Boolean = true, still: () -> Boolean): Boolean {
     if (!team.isBedAlive) return false
     val spot = plan.nextDefence(level, game, self.position(), ::isSkipping)
     plan.claim(game, spot?.pos)
     if (spot == null) return false
-    if (slotOf(blocks(spot.fill)) < 0) {
-        plan.claim(game, null)
-        return obtainBlocks(spot.fill)
+    val fill = when {
+        slotOf(blocks(spot.fill)) >= 0 -> spot.fill
+        !canShop && slotOf(blocks(Fill.WOOL)) >= 0 -> Fill.WOOL
+        canShop -> {
+            plan.claim(game, null)
+            return obtainBlocks(spot.fill)
+        }
+        else -> {
+            plan.claim(game, null)
+            return false
+        }
     }
     goal = text
-    place(spot, still)
+    place(spot.copy(fill = fill), still)
     return true
 }
 
@@ -220,7 +229,7 @@ internal suspend fun Activities.defend() {
                 travel.bridgeTo(agent, team.spawn, 3.0, tick)
             }
             intercept(enemy) -> Unit
-            coverOnce("$name is coming, covering the bed", alarm) -> Unit
+            coverOnce("$name is coming, covering the bed", canShop = false, still = alarm) -> Unit
             else -> watch(enemy)
         }
         waitTicks(1)
@@ -272,41 +281,45 @@ private suspend fun Activities.intercept(enemy: Player): Boolean {
     say(Callout.Incoming(name))
     var spot: Vec3? = null
     var spotAt = 0L
-    while (intruder === enemy && isOnIsland()) {
-        val far = enemy.position().distanceTo(threats.base(team)) > GUARD_RANGE
-        val careful = team.isBedAlive && far && traits.caution > 0.4
-        if (careful && coverOnce("$name is coming, covering the bed") { intruder === enemy }) {
-            waitTicks(1)
-            continue
-        }
-        val landing = spot?.takeIf { tick - spotAt < INTERCEPT_TICKS } ?: landing(enemy.position()).also {
-            spot = it
-            spotAt = tick
-        }
-        if (landing.horizontalDistanceTo(team.spawn) > Activities.ISLAND + 6) return false
-        val cut = enemyBridgeBlock(enemy.position())
-        if (cut != null && enemy.position().distanceTo(Vec3.atCenterOf(cut)) > 2.5 &&
-            eyes().distanceTo(Vec3.atCenterOf(cut)) <= 4.5
-        ) {
+    try {
+        while (intruder === enemy && isOnIsland()) {
+            val far = enemy.position().distanceTo(threats.base(team)) > GUARD_RANGE
+            val careful = team.isBedAlive && far && traits.caution > 0.4
+            if (careful && coverOnce("$name is coming, covering the bed", canShop = false) { intruder === enemy }) {
+                waitTicks(1)
+                continue
+            }
+            val landing = spot?.takeIf { tick - spotAt < INTERCEPT_TICKS } ?: landing(enemy.position()).also {
+                spot = it
+                spotAt = tick
+            }
+            if (landing.horizontalDistanceTo(team.spawn) > Activities.ISLAND + 6) return false
+            val cut = enemyBridgeBlock(enemy.position())
+            if (cut != null && enemy.position().distanceTo(Vec3.atCenterOf(cut)) > 2.5 &&
+                eyes().distanceTo(Vec3.atCenterOf(cut)) <= 4.5
+            ) {
+                plan.bridge(game, null)
+                goal = "Cutting $name's bridge"
+                dig(cut)
+                waitTicks(1)
+                continue
+            }
+            stopDigging()
             plan.bridge(game, null)
-            goal = "Cutting $name's bridge"
-            dig(cut)
+            goal = "Waiting for $name"
+            if (self.position().horizontalDistanceTo(landing) > 1) {
+                travel.walk(agent, landing, 0.8)
+            } else {
+                agent.takeMovement()
+                agent.holdWeapon()
+                look(enemy.eyePosition)
+            }
             waitTicks(1)
-            continue
         }
+        return true
+    } finally {
         stopDigging()
-        plan.bridge(game, null)
-        goal = "Waiting for $name"
-        if (self.position().horizontalDistanceTo(landing) > 1) {
-            travel.walk(agent, landing, 0.8)
-        } else {
-            agent.takeMovement()
-            agent.holdWeapon()
-            look(enemy.eyePosition)
-        }
-        waitTicks(1)
     }
-    return true
 }
 
 /**

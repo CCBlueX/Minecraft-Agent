@@ -85,6 +85,16 @@ public interface Fight {
             skillLevel: SkillLevel,
             personality: Personality,
             rules: Rules = Rules.DEFAULT,
-        ): Fight = BuiltInFight(body, skillLevel, personality, rules)
+        ): Fight = NativeFight(BuiltInFight(body, skillLevel, personality, rules))
+
+        /** @agent claude-opus-5-6 */
+        @JvmStatic
+        public fun builtIn(
+            body: AgentBody,
+            skillLevel: SkillLevel,
+            personality: Personality,
+            rules: Rules,
+            tactics: Tactics,
+        ): Fight = NativeFight(BuiltInFight(body, skillLevel, personality, rules, tactics = tactics))
     }
 }

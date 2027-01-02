@@ -26,20 +26,20 @@ import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.entity.Entity.Companion.DEFAULT_BB_HEIGHT
 import net.ccbluex.agent.world.entity.Entity.Companion.DEFAULT_BB_WIDTH
+import net.ccbluex.agent.world.entity.Entity.Companion.SWIMMING_BB_HEIGHT
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_VERTICAL_AIR_DRAG
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.DEFAULT_BASE_GRAVITY
 import net.ccbluex.agent.world.entity.Player
 
-internal const val SPRINT_FACTOR = 1.3f
-
 /**
- * A player walking, sprinting, sneaking and jumping on land, tick for tick as LivingEntity.aiStep moves it.
- * Fluids, climbing and slow falling are left out. Collisions come from [terrain], so unlike [SimulatedPlayer] it
- * runs off the game thread.
+ * A player walking, sprinting, sneaking, climbing, swimming and jumping, tick for tick as LivingEntity.aiStep moves it.
+ * Lava and slow falling are left out. Collisions come from [terrain], so unlike [SimulatedPlayer] it runs off the game
+ * thread.
  *
  * From LiquidBounce: [PlayerMotion.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/main/kotlin/net/ccbluex/liquidbounce/utils/entity/PlayerMotion.kt#L87-L392)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 @Suppress("TooManyFunctions")
 public class PlayerMotion internal constructor(
@@ -106,6 +106,21 @@ public class PlayerMotion internal constructor(
 
     internal var crouching = false
     internal var sneaking = false
+    internal var isInWater = false
+    internal var waterHeight = 0.0
+    internal var eyeInWater = false
+    internal var wasEyeInWater = false
+    internal var isSwimming = false
+    internal var swimmingPose = false
+
+    internal val isUnderWater: Boolean
+        get() = wasEyeInWater && isInWater
+
+    internal val isInShallowWater: Boolean
+        get() = isInWater && !isUnderWater
+
+    internal val bodyHeight: Double
+        get() = if (swimmingPose) SWIMMING_HEIGHT else HEIGHT
 
     internal var airSprint = false
     internal var walked = 0f
@@ -145,6 +160,12 @@ public class PlayerMotion internal constructor(
         horizontalCollision = false
         crouching = false
         sneaking = false
+        isInWater = false
+        waterHeight = 0.0
+        eyeInWater = false
+        wasEyeInWater = false
+        isSwimming = false
+        swimmingPose = false
         landingFall = 0.0
         peakY = y
         if (onGround) findSupport(0.0, 0.0) else support.clear()
@@ -158,15 +179,31 @@ public class PlayerMotion internal constructor(
      * Call on the game thread.
      *
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     public fun reset(player: Player) {
         reset(player.position(), player.deltaMovement, player.onGround(), player.isSprinting, player.noJumpDelay)
+        horizontalCollision = player.horizontalCollision && !player.minorHorizontalCollision
         crouching = player.isCrouching
         sneaking = player.isShiftKeyDown
+        isInWater = player.isInWater
+        eyeInWater = player.isEyeInWater()
+        wasEyeInWater = player.isUnderWater
+        isSwimming = player.isSwimming
+        swimmingPose = player.isSwimming
+        waterHeight = if (isInWater) probeWaterHeight() else 0.0
         player.mainSupportingBlockPos?.let { support.set(it.x, it.y, it.z) }
     }
 
-    public fun copy(): PlayerMotion = PlayerMotion(terrain, traits, colliders).also { it.copyFrom(this) }
+    public fun copy(): PlayerMotion = copy(this)
+
+    /**
+     * A copy that looks at the blocks the way [other] does, so it runs on the thread of that one.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal fun copy(other: PlayerMotion): PlayerMotion =
+        PlayerMotion(other.terrain, traits, other.colliders).also { it.copyFrom(this) }
 
     /**
      * @agent gemini-4-neon
@@ -188,6 +225,12 @@ public class PlayerMotion internal constructor(
         groundWithoutBlocks = other.groundWithoutBlocks
         crouching = other.crouching
         sneaking = other.sneaking
+        isInWater = other.isInWater
+        waterHeight = other.waterHeight
+        eyeInWater = other.eyeInWater
+        wasEyeInWater = other.wasEyeInWater
+        isSwimming = other.isSwimming
+        swimmingPose = other.swimmingPose
         airSprint = other.airSprint
         walked = other.walked
         nextStep = other.nextStep
@@ -206,7 +249,10 @@ public class PlayerMotion internal constructor(
         }
     }
 
-    internal fun updateSupport(movement: Vec3) {
+    /**
+     * @agent gemini-4-neon
+     */
+    internal fun updateSupport(moveX: Double, moveZ: Double) {
         if (!onGround) {
             support.clear()
             groundWithoutBlocks = false
@@ -215,10 +261,42 @@ public class PlayerMotion internal constructor(
 
         findSupport(0.0, 0.0)
         if (!hasSupport && !groundWithoutBlocks) {
-            findSupport(movement.x, movement.z)
+            findSupport(moveX, moveZ)
         }
         groundWithoutBlocks = !hasSupport
     }
+
+    /**
+     * Whether the player moves over the blocks around it as over stone. Of a block it just slid off, that is not known.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal val isAmongPlain: Boolean
+        get() = isPlainIn(surroundings())
+
+    /**
+     * Cached block surroundings around the player's feet box.
+     *
+     * @agent gemini-4-neon
+     */
+    internal fun surroundings(): Surroundings =
+        colliders.around(Mth.floor(x - HALF_WIDTH), Mth.floor(y), Mth.floor(z - HALF_WIDTH))
+
+    /**
+     * Whether the player moves over plain blocks given its cached [surroundings].
+     *
+     * @agent gemini-4-neon
+     */
+    internal fun isPlainIn(surroundings: Surroundings): Boolean =
+        (!hasSupport || support.isUnder(x, z)) && surroundings.isPlain
+
+    /**
+     * Whether the player currently occupies a climbable block (modern mechanics only).
+     *
+     * @agent gemini-4-neon
+     */
+    internal val isOnClimbable: Boolean
+        get() = traits.mechanics != Mechanics.V1_8 && !isAmongPlain && onClimbable()
 
     private fun findSupport(backX: Double, backZ: Double) = support.find(colliders, x, y, z, backX, backZ)
 
@@ -259,9 +337,9 @@ public class PlayerMotion internal constructor(
         public val RESTING: Vec3 = Vec3(0.0, -DEFAULT_BASE_GRAVITY * BASE_VERTICAL_AIR_DRAG, 0.0)
 
         internal const val HEIGHT = DEFAULT_BB_HEIGHT.toDouble()
+        internal const val SWIMMING_HEIGHT = SWIMMING_BB_HEIGHT.toDouble()
         internal const val STEP_HEIGHT = 0.6f
         internal const val JUMP_DELAY = 10
-        internal const val SPRINT_JUMP_BOOST = 0.2f
         private const val FEET_PROBE = 1.0E-3
     }
 

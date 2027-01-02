@@ -19,8 +19,9 @@
 
 use super::Hand;
 use super::agent::Agent;
-use super::entity::{EffectKind, Vitals};
+use super::entity::Vitals;
 use super::task::Task;
+use crate::item::EffectKind;
 use crate::item::{Catalog, Inventory, Item};
 
 const HUNGRY: u8 = 14;

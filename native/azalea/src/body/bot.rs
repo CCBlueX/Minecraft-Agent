@@ -19,7 +19,7 @@
 
 use super::digging::DugBlocks;
 use super::hands::Hands;
-use super::packets::{Clock, Cooldowns, Offers};
+use super::packets::{Clock, Cooldowns, Looks, Offers};
 use crate::motion::{AttributeValues, PlayerState};
 use crate::world::SharedWorld;
 use azalea::ClientMovementState;
@@ -56,6 +56,7 @@ pub(crate) struct Bot {
     pub(super) dug: &'static mut DugBlocks,
     pub(super) abilities: &'static PlayerAbilities,
     pub(super) cooldowns: &'static Cooldowns,
+    pub(super) looks: Option<&'static Looks>,
     pub(super) offers: &'static Offers,
     pub(super) clock: Option<&'static Clock>,
     pub(super) vitals: (

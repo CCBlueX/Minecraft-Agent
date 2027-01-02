@@ -18,9 +18,12 @@
  */
 
 use super::input::Impulses;
-use super::{MotionTraits, Pose};
+use super::{Input, MotionTraits, Pose};
 use crate::math::{Aabb, DVec3, Trig};
 use crate::world::Mechanics;
+
+pub(crate) const PLAIN_FRICTION: f32 = 0.6;
+pub(crate) const SPRINT_AIR_SPEED: f32 = 0.025_999_999;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Debug)]
@@ -53,7 +56,7 @@ impl Motion {
             Pose::Swimming,
             Pose::FallFlying,
         ];
-        let friction = modified(0.6, traits.friction_modifier);
+        let friction = modified(PLAIN_FRICTION, traits.friction_modifier);
         let air_drag = modified(0.91, traits.air_drag_modifier);
         Self {
             half_width: f64::from(0.6 * traits.scale / 2.0),
@@ -93,6 +96,14 @@ impl Motion {
         &self.impulses[usize::from(is_slow)]
     }
 
+    pub(crate) fn push_of(&self, input: &Input) -> DVec3 {
+        let heading = input.heading(self.trig());
+        if input.jump && input.forward > 0 && input.left == 0 {
+            return DVec3::new(-f64::from(heading.sin), 0.0, f64::from(heading.cos));
+        }
+        self.impulses(false).of(input).push(1.0, heading)
+    }
+
     pub fn eye_height(&self, pose: Pose) -> f32 {
         self.eye_heights[pose as usize]
     }
@@ -114,7 +125,7 @@ pub(super) fn modified(friction: f32, modifier: f32) -> f32 {
 
 /// @agent claude-opus-5-6
 #[inline]
-pub(super) fn grip(speed: f32, friction: f32) -> f32 {
+pub(crate) fn grip(speed: f32, friction: f32) -> f32 {
     if f64::from(friction) > 0.6 {
         speed * (0.216_000_02 / (friction * friction * friction))
     } else {

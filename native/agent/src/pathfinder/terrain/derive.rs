@@ -32,6 +32,7 @@ pub(super) struct Cells {
     pub column: Column,
     pub special: Special,
     pub raises: SmallVec<[f32; 8]>,
+    carries: u64,
 }
 
 impl Cells {
@@ -64,6 +65,9 @@ impl Cells {
             if class & bit != 0 {
                 *mask |= cells;
             }
+        }
+        if class & (class::CARRIES | class::HAZARD) == class::CARRIES {
+            self.carries |= cells;
         }
         if class & (class::CLOSED | class::HAZARD) == class::CLOSED {
             special.closed |= cells;
@@ -183,14 +187,16 @@ pub(super) fn derive(terrain: &Terrain, at: BlockPos, cells: &mut [Cells]) {
     let mut below = (0, 0);
     for index in 0..cells.len() {
         let Cells {
-            column, special, ..
-        } = &cells[index];
-        let (column, special) = (*column, *special);
+            column,
+            special,
+            carries,
+            ..
+        } = cells[index];
         let above = cells.get(index + 1);
         let up = |here: u64, class: fn(&Cells) -> u64| here >> 1 | above.map_or(0, class) << 63;
-        let solid_below = column.solid << 1 | below.0;
+        let solid_below = (column.solid | carries) << 1 | below.0;
         let shaped_below = special.shaped << 1 | below.1;
-        below = (column.solid >> 63, special.shaped >> 63);
+        below = ((column.solid | carries) >> 63, special.shaped >> 63);
 
         let clear_above = up(column.clear, |cells| cells.column.clear);
         let tall = column.clear & clear_above;
@@ -210,7 +216,13 @@ pub(super) fn derive(terrain: &Terrain, at: BlockPos, cells: &mut [Cells]) {
             let bit = left.isolate_lowest_one();
             let y = left.trailing_zeros() as i32 + (index << 6) as i32;
             left ^= bit;
-            let fill = |y: i32| fill_of(terrain, cells, at, y);
+            let fill = |below: i32| {
+                if below < y && solid_below & bit != 0 {
+                    Fill::Solid
+                } else {
+                    fill_of(terrain, cells, at, below)
+                }
+            };
             let body = Body { y, fill: &fill };
             let bottom = f64::from(y);
             let is_wet_or_climb = wet_or_climb & bit != 0;

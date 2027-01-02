@@ -18,7 +18,9 @@
  */
 
 use super::sight::Hit;
-use crate::math::{BlockPos, DVec3};
+use super::turning::Turning;
+use crate::math::{BlockPos, DVec3, wrap_degrees};
+use crate::pathfinder::walk::Step;
 use crate::simulation::{Input, Motion, Player};
 
 /// @agent claude-opus-5-6
@@ -29,6 +31,13 @@ pub struct Rotation {
 }
 
 impl Rotation {
+    pub fn of(input: &Input) -> Self {
+        Self {
+            y_rot: input.y_rot,
+            x_rot: input.x_rot,
+        }
+    }
+
     pub fn towards(from: DVec3, to: DVec3) -> Self {
         let way = to - from;
         let level = way.x.hypot(way.z);
@@ -36,6 +45,22 @@ impl Rotation {
             y_rot: way.z.atan2(way.x).to_degrees() as f32 - 90.0,
             x_rot: -way.y.atan2(level).to_degrees() as f32,
         }
+    }
+
+    pub fn turn_to(self, other: Self) -> Self {
+        Self {
+            y_rot: wrap_degrees(other.y_rot - self.y_rot),
+            x_rot: other.x_rot - self.x_rot,
+        }
+    }
+
+    pub fn is_near(self, other: Self, degrees: f64) -> bool {
+        let turn = self.turn_to(other);
+        f64::from(turn.y_rot.abs().max(turn.x_rot.abs())) <= degrees
+    }
+
+    pub fn degrees_to(self, other: Self) -> f64 {
+        self.view().angle_between(other.view()).to_degrees()
     }
 
     pub fn still(self) -> Input {
@@ -54,6 +79,14 @@ impl Rotation {
 }
 
 /// @agent claude-opus-5-6
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LookPurpose {
+    Movement,
+    Aim,
+    Steer,
+}
+
+/// @agent claude-opus-5-6
 pub trait Body {
     fn player(&self) -> &Player;
 
@@ -61,11 +94,25 @@ pub trait Body {
 
     fn rotation(&self) -> Rotation;
 
+    fn view(&self) -> Rotation {
+        self.rotation()
+    }
+
+    fn turning(&self) -> Turning {
+        Turning::Instant
+    }
+
     fn reach(&self) -> f64 {
         4.5
     }
 
+    fn look(&mut self, _rotation: Rotation, _purpose: LookPurpose) {}
+
     fn press(&mut self, input: &Input);
+
+    fn works_on(&self, _step: &Step) -> bool {
+        true
+    }
 
     fn hold_tool(&mut self, pos: BlockPos);
 

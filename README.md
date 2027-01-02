@@ -73,7 +73,7 @@ bot.moveTo(target, 1.0)
 Bots in Rust on [azalea](https://github.com/azalea-rs/azalea), on the nightly toolchain that
 [`native/azalea`](native/azalea) pins. `AgentPlugins` replaces azalea's pathfinder and physics: `bot.goto(goal)` and its
 goals stay, `AgentClientExt` adds `walk_to`, `fly_to`, `follow`, `obtain`, `build` (blocks, `.litematic` or `.schem`),
-rules and options; `bot.run` starts skills such as `agent.sleep()`. The
+`fight`, `shoot_at`, `defend`, rules and options; `bot.run` starts skills such as `agent.sleep()`. The
 [examples](native/azalea/examples) run with `cargo run --release --example goto 127.0.0.1`.
 
 ```toml
@@ -114,6 +114,7 @@ A linked feature has a video.
 | | Client | Server |
 |---|:-:|:-:|
 | [Parkour jumps](https://ccbluex.github.io/Minecraft-Agent/clips/walk-parkour.mp4) | Yes | Untested |
+| Speedruns parkour courses | Yes | Untested |
 | [Assists jumps the player starts](https://ccbluex.github.io/Minecraft-Agent/clips/parkour-assist.mp4) | Yes | Untested |
 | [Jumps from the very edge](https://ccbluex.github.io/Minecraft-Agent/clips/parkour-edge.mp4) | Yes | Untested |
 

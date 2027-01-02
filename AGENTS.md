@@ -35,10 +35,17 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
   Its plugin jar bundles Kotlin and coroutines (1.8 has no `libraries`), and SLF4J relocated: servers that ship
   SLF4J 1.7 would otherwise load their own API, which never finds the bundled provider.
 - `native/` is the Rust core. `agent` knows no host: `world` (blocks; a `Region` is a copy for other threads),
-  `simulation` (the player tick), `pathfinder` (walking, flying and gliding routes), `navigation` (follows a route
-  through a `Body`, picks its keys by simulating the next ticks), `tick` (waits and guards as futures), `item`
-  (inventory, menus, recipes), `skills` (`Agent` runs them on a `Body`, `obtain` plans through them), `testing` (small worlds for tests and benches).
+  `simulation` (the player tick), `pathfinder` (walking, flying and gliding routes, parkour runs in `run`),
+  `navigation` (follows a route through a `Body`, picks its keys by simulating the next ticks), `tick` (waits and
+  guards as futures), `item` (inventory, menus, recipes),
+  `prediction` (where a player will be in some ticks), `skills` (`Agent` runs them on a `Body`, `obtain` plans through
+  them), `testing` (small worlds for tests and benches, `testing::arena` for fights against a scripted opponent).
+  `skills::fight` picks moves, targets and blocks by `Scores`, which a host changes; what it does besides striking is a
+  `Technique`. A change to it is compared with the `duels` table at the same seeds.
+  A tick that lets go of an item neither strikes nor uses one, as in the client; the tests of both arenas watch it.
   A skill is a pure choice plus an async run as an `Agent` method; what it does each tick is a `Task`.
+  `requires`, `within` and `TickScope::start` box what they run: a run stays a few KB and fits the 512 KB stack of a host
+  (`tests/skills/stack.rs`).
   `agent.survive(work)` stops `work` while a `Need` exists (hide, sleep, eat). `skills::build` builds a `Blueprint`:
   `Palette` names the states, `ways` says where to click and look. `skills::flight` flies with the followers of
   `navigation::flight`: `Flying` aims only where the player's box gets to, `Landing` tries descents with the player
@@ -46,6 +53,18 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
   jobs the host runs on other threads (`take_jobs`).
   `ffi` is its C ABI, which only converts and checks: a changed function or struct raises `ma_abi_version` and `NativeLibrary.ABI`.
   `net.ccbluex.agent.natives` in `common` wraps it, `blockRegistry()` and `toNative()` of an adapter fill it.
+  `PlayerSenses` shows it a player's inventory, state and the entities around it from the types of `world`, so a new
+  field of `skills::Entity` needs its place in `ffi::entity` and there.
+  `NativeFight` has the library play `Fight.builtIn` through `PlayerActions`, a table of functions it calls while it
+  ticks; `BuiltInFight` plays what it cannot (`canFight`). A changed fight is compared on `fightBenchmark` with the
+  `duels` table; `JAVA_TOOL_OPTIONS=-Dnet.ccbluex.agent.native=none` runs it on Kotlin alone.
+  `NativeVoidRescue` does the same for `VoidRescue.builtIn`, with `VoidSafety` until the blocks are copied.
+- `skills::games` plays rounds: `Agent::play(mode, host)` takes a `GameMode` (`Duels`, `SkyWars`, `BedWars`, `Blitz`) and a `Host`,
+  whose `Signs` say what the titles, chat and sidebar of `Body::screen` mean. Nothing of a server is in the library.
+  SkyWars scores its next `Plan` from a `Situation`, both plain data. `skills::shop` picks and buys from a `Catalogue`.
+  `BedWars` lives through deaths (`GameMode::respawns`); the bots of a team share a `Match`, whose plan hands out cells of
+  the bed's cover and errands. `SkillLevel::place_pause` sets how fast they bridge, measured against people.
+- `NativeAimControl` has the library aim for `AimControl`; a host's own `Mixture` is asked through `PlayerActions`.
 - `native/azalea` plugs `agent` into azalea, pinned to a commit; `agent` never depends on it. `blocks` builds the
   registry from azalea's tables, checked against `testdata/blocks.txt` of `BlockRecordsTest`; `body` is its
   `skills::Body`. A dug block stays in the copied world until the server confirms it (`body/digging.rs`); only the
@@ -56,8 +75,15 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
 - `WalkSearch` in `common` runs the walking search of `native/agent/src/pathfinder` when the library is loaded and
   the level's snapshot is a `SharedSnapshot`; `Planning.kt` falls back to Kotlin's `RouteSearch`. A change to a walking
   move belongs in both: `native/agent/testdata/walk-*.txt` holds Kotlin's results, which Rust may never exceed.
-- `SlicedSearch` is what walking and flying searches of the library share: slices of time, and Kotlin going on when the
-  library fails. `LivePassage` steers an elytra natively over copies of the blocks around the player, else in Kotlin.
+- `NativeWalk` lets `native/agent/src/navigation/follower.rs` walk a route tick by tick where the library can, and leaves
+  any tick to Kotlin's `Follower`: bridges, pillars, key timing, a platform without `SharedLevel` and `SharedPlayer`,
+  blocks not copied yet. Breaking and opening are the library's: it calls `BlockActions` through `BlockInteractions`, which
+  has the last word on every click. A cut route stays with Kotlin until there is a new one. `LiveBlocks` keeps the
+  blocks around the players in the library: the game thread copies sections in slices of a tick, other threads decode
+  them; later only what the host reports as changed. The next plan of a walk is a `Draft` that a thread of `ffi` works
+  out between two ticks. `rehearse` runs the native tick off the game thread when a server starts.
+- `SlicedSearch` is what walking, flying and parkour searches of the library share: slices of time, and Kotlin going on
+  when the library fails. A parkour search (`createRunFinder`) works on threads of its own, its slices only wait for them. `LivePassage` steers an elytra natively over copies of the blocks around the player, else in Kotlin.
 - Flights and airways share `pathfinder/space` (open cells, the search) and `pathfinder/field` (steps to a goal). The
   field fills on the CPU or, with the cargo feature `gpu`, in a shader: both give the same numbers and `Fields` takes the
   faster one (`-Dnet.ccbluex.agent.fields=cpu|gpu|auto`): the CPU starts and hands over when its growth says it pays
@@ -92,6 +118,8 @@ flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmargs=-Xmx2g upd
 timeout 900 flock /tmp/minecraft-agent-gradle.lock xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew -Dorg.gradle.jvmargs=-Xmx2g :v26_4_1-fabric:runClientGameTest
 timeout 600 flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmargs=-Xmx2g :v26_4_1-paper:runServer
 timeout 900 flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmargs=-Xmx2g :v1_8_8-spigot:runSmoke -PserverJar=<jar>
+flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmargs=-Xmx2g :common:benchmarkRuns -Pcourses=<folder>
+timeout 1800 flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmargs=-Xmx2g :v26_4_1-paper:benchmarkWalking
 ```
 
 - `build` runs the unit tests, the ABI check (`api/*.api`), `checkLicenseHeaders`, `checkGameClasses` and
@@ -100,6 +128,11 @@ timeout 900 flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmarg
   distance and with fixed seeds.
 - `runSmoke` builds a course on a flat 1.8.8 world, logs one `SMOKE PASS`/`SMOKE FAIL` line per check and stops the
   server; count those lines.
+- `benchmarkRuns` runs every course of a folder (as `common/src/test/resources/courses`) and prints the ticks against
+  the human record and the last time. `-Pbudget=<ticks>` and `-Pseed=<n>` make the same runs on any machine,
+  `-Pevery=<n>` takes every n-th course. `-PmaxFall=<blocks>` is for records from servers without fall damage.
+- `benchmarkWalking` walks bots on Paper servers, on Kotlin and with the library in turn, and prints what a tick costs.
+  `-Prounds=1` and `-Ponly=start,walking-20` shorten it; nothing else may run meanwhile.
 - Game clients and servers run with `-Xmx2g` (set by the build) and a hard timeout; `runClientGameTest` has a
   10 minute Gradle timeout (`-PgameTestTimeoutMinutes` for a whole local run). Kill leftovers afterwards (`ps`,
   check `/proc/<pid>/cwd`).
@@ -122,10 +155,13 @@ Rust, in `native/` (and in `native/azalea/`, a workspace of its own):
 ```sh
 cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test
 PROPTEST_CASES=100000 cargo test --release plain   # after a change to the tick
-cargo bench
+cargo bench   # `--bench follow` is the cost of one walked tick
+cargo run --release --features testing --example duels -- 200   # fights, same checksum on any THREADS
+cargo run --release --features testing --example arrows -- 200   # shots that hit, by distance
 cargo test --all-features field   # the shader; mesa-vulkan-drivers is enough
 cargo run --release --features gpu --example fields   # times of both field backends; --software allows lavapipe
 MINECRAFT_SERVER=<jar> cargo test --release --lib -- --ignored --nocapture --test-threads 1   # in native/azalea
+ROUNDS=10   # for the tests in games, else 2; at the normal TICK_RATE
 MINECRAFT_SERVER=<paper.jar> MINECRAFT_ANTICHEAT=<grim.jar> ...   # a test fails on an alert
 SWARM_SIZE=200 SWARM_OF=azalea   # for a_swarm_walks: more bots, or azalea's own pathfinder
 WALK_RECORDS=<folder> ./gradlew :common:test --tests '*RouteRecordsTest*' --rerun   # testdata/walk-*.txt

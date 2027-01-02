@@ -20,8 +20,8 @@
 package net.ccbluex.agent.pathfinder
 
 import com.mojang.authlib.GameProfile
+import net.ccbluex.agent.pathfinder.level.SectionCache
 import net.ccbluex.agent.v26_4_1.toMinecraft
-import net.ccbluex.agent.math.BlockPos as AgentBlockPos
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Holder
 import net.minecraft.core.RegistryAccess
@@ -82,6 +82,7 @@ import net.minecraft.world.ticks.LevelTickAccess
 import java.util.UUID
 import java.util.function.BooleanSupplier
 import java.util.function.Predicate
+import net.ccbluex.agent.math.BlockPos as AgentBlockPos
 import net.ccbluex.agent.math.Vec3 as AgentVec3
 
 /**
@@ -105,36 +106,30 @@ public class TestLevel @JvmOverloads constructor(private val world: TestWorld, i
 ) {
 
     private val members = ArrayList<Entity>()
+
+    /**
+     * The ticks a test lets pass.
+     *
+     * @agent claude-opus-5-6
+     */
+    public var ticks: Long = 0
+
+    override fun getGameTime(): Long = ticks
     private val chunks = HashMap<ChunkPos, ChunkAccess>()
     private val border = WorldBorder()
+    private val chunkSource = object : ChunkSource() {
+        override fun getChunk(x: Int, z: Int, targetStatus: ChunkStatus, loadOrGenerate: Boolean): ChunkAccess? =
+            if (world.isKnown(x shl 4, 0, z shl 4)) this@TestLevel.getChunk(x, z, targetStatus, loadOrGenerate) else null
+
+        override fun tick(haveTime: BooleanSupplier, tickChunks: Boolean) = Unit
+        override fun gatherStats(): String = "test"
+        override fun getLoadedChunksCount(): Int = chunks.size
+        override fun getLightEngine(): LevelLightEngine = unsupported()
+        override fun getLevel(): BlockGetter = this@TestLevel
+    }
     private val plains: Holder<Biome> = registries.lookupOrThrow(Registries.BIOME).getOrThrow(Biomes.PLAINS)
     private val tickRates = TickRateManager()
     private val attributes = EnvironmentAttributeSystem.builder().build()
-
-    /**
-     * @agent claude-opus-5-6
-     */
-    private val chunkSource = object : ChunkSource() {
-        override fun hasChunk(chunkX: Int, chunkZ: Int): Boolean =
-            world.isKnown(chunkX shl 4, world.minY, chunkZ shl 4)
-
-        override fun getChunk(
-            chunkX: Int,
-            chunkZ: Int,
-            status: ChunkStatus,
-            loadOrGenerate: Boolean,
-        ): ChunkAccess? = null
-
-        override fun getLevel(): BlockGetter = this@TestLevel
-
-        override fun getLoadedChunksCount(): Int = 0
-
-        override fun gatherStats(): String = ""
-
-        override fun getLightEngine(): LevelLightEngine = unsupported()
-
-        override fun tick(hasTimeLeft: BooleanSupplier, tickChunks: Boolean) {}
-    }
 
     /**
      * Gives [entity] the next id and lets [getEntities] find it.
@@ -153,6 +148,7 @@ public class TestLevel @JvmOverloads constructor(private val world: TestWorld, i
             override fun gameMode(): GameType = GameType.SURVIVAL
         }
         player.snapTo(feet.toMinecraft(), yRot, 0f)
+        player.yHeadRot = yRot
         player.setOnGround(true)
         add(player)
         return player
@@ -188,6 +184,18 @@ public class TestLevel @JvmOverloads constructor(private val world: TestWorld, i
     override fun getChunk(chunkX: Int, chunkZ: Int, status: ChunkStatus, loadOrGenerate: Boolean): ChunkAccess =
         chunks.getOrPut(ChunkPos(chunkX, chunkZ)) { copyChunk(chunkX, chunkZ) }
 
+    /**
+     * Changes a block for everything in this level, as a host tells its library unless it is not [isReported].
+     *
+     * @agent claude-opus-5-6
+     */
+    public fun change(pos: BlockPos, state: BlockState, isReported: Boolean = true) {
+        world.set(pos.x, pos.y, pos.z, state)
+        chunks[ChunkPos(pos.x shr 4, pos.z shr 4)]?.getSection(getSectionIndex(pos.y))
+            ?.setBlockState(pos.x and 15, pos.y and 15, pos.z and 15, state)
+        if (isReported) SectionCache.blockChanged(this, pos)
+    }
+
     private fun copyChunk(chunkX: Int, chunkZ: Int): ChunkAccess {
         val chunk = LevelChunk(this, ChunkPos(chunkX, chunkZ))
         for (pos in BlockPos.betweenClosed(0, minY, 0, 15, maxY, 15)) {
@@ -202,7 +210,7 @@ public class TestLevel @JvmOverloads constructor(private val world: TestWorld, i
     override fun isLoaded(pos: BlockPos): Boolean = true
 
     override fun getEntities(except: Entity?, box: AABB, predicate: Predicate<in Entity>): List<Entity> =
-        members.filter { it !== except && it.boundingBox.intersects(box) && predicate.test(it) }
+        members.filter { it !== except && !it.isRemoved && it.boundingBox.intersects(box) && predicate.test(it) }
 
     override fun setBlock(pos: BlockPos, state: BlockState, flags: Int, maxUpdateDepth: Int): Boolean = false
 
@@ -268,6 +276,8 @@ public class TestLevel @JvmOverloads constructor(private val world: TestWorld, i
 
     override fun getEntity(id: Int): Entity? = members.firstOrNull { it.id == id }
 
+    override fun getEntity(id: UUID): Entity? = members.firstOrNull { it.uuid == id }
+
     override fun dragonParts(): Collection<EnderDragonPart> = emptyList()
 
     override fun tickRateManager(): TickRateManager = tickRates
@@ -285,6 +295,7 @@ public class TestLevel @JvmOverloads constructor(private val world: TestWorld, i
     override fun environmentAttributes(): EnvironmentAttributeSystem = attributes
 
     /**
+     * @agent claude-opus-5-5
      * @agent claude-opus-5-6
      */
     override fun getChunkSource(): ChunkSource = chunkSource
@@ -293,7 +304,7 @@ public class TestLevel @JvmOverloads constructor(private val world: TestWorld, i
 
     override fun getFluidTicks(): LevelTickAccess<Fluid> = BlackholeTickAccess.emptyLevelList()
 
-    override fun players(): List<Player> = members.filterIsInstance<Player>()
+    override fun players(): List<Player> = members.filterIsInstance<Player>().filterNot(Entity::isRemoved)
 
     override fun getWorldBorder(): WorldBorder = border
 

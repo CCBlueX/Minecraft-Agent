@@ -36,7 +36,7 @@ internal class AimSearch(private val target: AimTarget, private val launch: Laun
     /**
      * @agent gemini-4-neon
      */
-    fun find(clearance: Clearance): Aim? {
+    fun find(clearance: Clearance): Found? {
         var flight = launch.flightTo(target.pos.add(0.0, 0.5 * target.height, 0.0)) ?: return null
         repeat(3) {
             val hitMap = launch.hitMap(target, flight)
@@ -54,14 +54,14 @@ internal class AimSearch(private val target: AimTarget, private val launch: Laun
     /**
      * @agent gemini-4-neon
      */
-    private fun pick(hitMap: HitMap, flight: Flight, point: Vec3, clearance: Clearance): Aim? {
-        val first = Aim(launch, target, hitMap, flight)
+    private fun pick(hitMap: HitMap, flight: Flight, point: Vec3, clearance: Clearance): Found? {
+        val first = Found(launch, target, hitMap, flight)
         val firstClearance = launch.clearance(flight)
         if (firstClearance >= Launch.WIDE) {
             return first
         }
         val aims = spotsAround(hitMap, point).mapNotNull { spot ->
-            launch.flightTo(spot)?.let { Aim(launch, target, hitMap, it) }
+            launch.flightTo(spot)?.let { Found(launch, target, hitMap, it) }
         }
         val free = aims.associateWith { launch.clearance(it.flight) } + (first to firstClearance)
         val wide = free.filterValues { it >= Launch.WIDE }.keys.maxByOrNull { it.hitChance }

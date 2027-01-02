@@ -45,11 +45,13 @@ import net.minecraft.world.level.block.WebBlock
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.block.state.properties.BlockStateProperties
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf
+import net.minecraft.world.level.block.state.properties.SpeleothemThickness
 import net.minecraft.world.level.material.FlowingFluid
 import net.minecraft.world.level.material.Fluids
 import net.minecraft.world.phys.shapes.CollisionContext
 import java.util.IdentityHashMap
 import net.minecraft.core.BlockPos as McBlockPos
+import net.minecraft.core.Direction as McDirection
 import net.minecraft.world.level.block.state.properties.Property as McProperty
 import net.minecraft.world.level.material.FluidState as McFluidState
 import net.minecraft.world.phys.shapes.VoxelShape as McVoxelShape
@@ -61,8 +63,12 @@ import net.minecraft.world.phys.shapes.VoxelShape as McVoxelShape
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public fun blockRegistry(): BlockRegistry =
-    BlockRegistry(MovementRules.V26_4_1, BuiltInRegistries.BLOCK.map(::blockEntry), blockStateEntries())
+public fun blockRegistry(): BlockRegistry = BlockRegistry(
+    MovementRules.V26_4_1,
+    BuiltInRegistries.BLOCK.map(::blockEntry),
+    blockStateEntries(),
+    BuiltInRegistries.ENTITY_TYPE.keySet().map { it.toString() },
+)
 
 /**
  * @agent claude-opus-5-6
@@ -91,6 +97,14 @@ internal fun blockStateEntries(): List<BlockStateEntry> {
 }
 
 /**
+ * The [blockRegistry] every level shares until a data pack reload.
+ *
+ * @agent claude-opus-5-6
+ */
+@InternalAgentApi
+public fun lastingRegistry(): BlockRegistry = BlockEntries.registry()
+
+/**
  * The registry for the tags bound now, made once per data pack.
  *
  * @agent claude-opus-5-6
@@ -102,6 +116,11 @@ internal object BlockEntries {
         BlockTags.FALL_DAMAGE_RESETTING,
     )
     private val registries = BlockRegistries(::blockRegistry)
+
+    /**
+     * The registry made last; null before the first search.
+     */
+    val last: BlockRegistry? get() = registries.last
 
     fun registry(): BlockRegistry =
         registries.registry(tags.map { BuiltInRegistries.BLOCK.getTagOrEmpty(it).toList() })
@@ -120,6 +139,7 @@ internal fun blockEntry(block: Block) = BlockEntry(
     jumpFactor = block.jumpFactor,
     bounceRestitution = block.bounceRestitution,
     fallDistanceReduction = block.fallDistanceReduction,
+    id = BuiltInRegistries.BLOCK.getKey(block).toString(),
 )
 
 /**
@@ -161,6 +181,9 @@ private fun flags(state: BlockState): Set<BlockFlag> = mapOf(
     BlockFlag.DRAGS_DOWN to state.has(BlockStateProperties.DRAG, true),
     BlockFlag.UNSTABLE to
         (state.has(BlockStateProperties.BOTTOM, true) && !state.has(BlockStateProperties.STABILITY_DISTANCE, 0)),
+    BlockFlag.STALAGMITE to
+        (state.has(BlockStateProperties.VERTICAL_DIRECTION, McDirection.UP) &&
+            state.has(BlockStateProperties.SPELEOTHEM_THICKNESS, SpeleothemThickness.TIP)),
 ).filterValues { it }.keys
 
 /**

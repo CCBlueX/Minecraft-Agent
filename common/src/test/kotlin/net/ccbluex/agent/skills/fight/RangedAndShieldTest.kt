@@ -1,0 +1,401 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package net.ccbluex.agent.skills.fight
+
+import com.mojang.authlib.GameProfile
+import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.navigation.Navigator
+import net.ccbluex.agent.pathfinder.TestLevel
+import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.AgentBody
+import net.ccbluex.agent.skills.Personality
+import net.ccbluex.agent.skills.SkillLevel
+import net.ccbluex.agent.skills.Skills
+import net.ccbluex.agent.skills.TestInventories
+import net.ccbluex.agent.skills.games.FakeAgentBody
+import net.ccbluex.agent.skills.games.playerNamed
+import net.ccbluex.agent.skills.games.testAgent
+import net.ccbluex.agent.v26_4_1.toAgent
+import net.ccbluex.agent.v26_4_1.toMinecraft
+import net.ccbluex.agent.world.InteractionHand
+import net.ccbluex.agent.world.entity.Entity
+import net.minecraft.world.entity.projectile.arrow.Arrow
+import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.Items
+import net.minecraft.world.level.GameType
+import java.util.Random
+import java.util.UUID
+import kotlin.math.abs
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import net.minecraft.world.entity.player.Player as McPlayer
+
+/**
+ * Regression tests for axe shield break hold-through, long-range incoming arrow shielding, melee recharge guarding,
+ * rod/throwable close-range abort guards, Sumo forward momentum, and drag-compensated ballistic lead.
+ *
+ * @agent gemini-4-neon
+ */
+internal class RangedAndShieldTest {
+
+    @BeforeTest
+    fun bootstrap() = TestInventories.bootstrap()
+
+    private fun blockingPlayer(level: TestLevel, name: String, feet: Vec3, blocking: () -> Boolean): McPlayer {
+        val player = object : McPlayer(level, GameProfile(UUID.randomUUID(), name)) {
+            override fun gameMode(): GameType = GameType.SURVIVAL
+            override fun isBlocking(): Boolean = blocking()
+        }
+        player.snapTo(feet.toMinecraft(), 180f, 0f)
+        player.setOnGround(true)
+        level.add(player)
+        return player
+    }
+
+    private fun usableBody(base: FakeAgentBody): AgentBody = object : AgentBody by base {
+        override fun startUsingItem(hand: InteractionHand): Boolean {
+            base.isUsingItem = true
+            return true
+        }
+    }
+
+    @Test
+    fun `shield break keeps axe selected on strike tick and records stun once block drops`() {
+        val world = TestWorld.flat()
+        val level = TestLevel(world)
+        val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply {
+            yRot = 0f
+            setOnGround(true)
+            inventory.setItem(0, ItemStack(Items.IRON_SWORD))
+            inventory.setItem(1, ItemStack(Items.DIAMOND_AXE))
+        }
+        var targetBlocking = true
+        val rival = blockingPlayer(level, "Rival", Vec3(0.5, 1.0, 2.8)) { targetBlocking }
+        val base = FakeAgentBody(me).apply {
+            instantLook = true
+            attackStrength = 1f
+        }
+        var heldSlotOnAttack = -1
+        val body = object : AgentBody by base {
+            override fun attack(target: Entity) {
+                heldSlotOnAttack = me.inventory.selectedSlot
+                targetBlocking = false
+            }
+        }
+        val fight = BuiltInFight(
+            body, SkillLevel.HARD, Personality.BALANCED, Kits.AXE.rules.copy(reaction = 0.0), Random(1),
+        )
+        val agent = Agent(body, Navigator(body), Skills.builtIn(body))
+        fight.engage(rival.toAgent())
+
+        fight.tick(agent)
+        assertEquals(1, heldSlotOnAttack, "Expected axe slot 1 to be selected when ShieldBreak strikes")
+        assertEquals(1, me.inventory.selectedSlot, "Expected axe to remain held through strike tick")
+
+        fight.tick(agent)
+        assertTrue(fight.stunUntil > fight.tick, "Expected stunUntil to be recorded after shield broke")
+        assertEquals(0, me.inventory.selectedSlot, "Expected primary sword slot 0 to be restored after ShieldBreak")
+    }
+
+    /** @agent gemini-4-neon */
+    @Test
+    fun `shield stun window resets when switching to another target`() {
+        val world = TestWorld.flat()
+        val level = TestLevel(world)
+        val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply {
+            yRot = 0f
+            setOnGround(true)
+            inventory.setItem(0, ItemStack(Items.IRON_SWORD))
+            inventory.setItem(1, ItemStack(Items.DIAMOND_AXE))
+            inventory.setItem(40, ItemStack(Items.SHIELD))
+        }
+        var rivalABlocking = true
+        val rivalA = blockingPlayer(level, "RivalA", Vec3(0.5, 1.0, 2.8)) { rivalABlocking }
+        val rivalB = level.playerNamed("RivalB", Vec3(0.5, 1.0, 3.2)).apply {
+            yRot = 180f
+            yHeadRot = 180f
+            setOnGround(true)
+        }
+        val base = FakeAgentBody(me).apply {
+            instantLook = true
+            attackStrength = 1f
+        }
+        val body = object : AgentBody by base {
+            override fun attack(target: Entity) {
+                if (target.id == rivalA.id) rivalABlocking = false
+            }
+
+            override fun startUsingItem(hand: InteractionHand): Boolean {
+                base.isUsingItem = true
+                return true
+            }
+        }
+        val rules = Kits.AXE.rules.copy(alwaysGuard = true, reaction = 0.0)
+        val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, rules, Random(1))
+        val agent = Agent(body, Navigator(body), Skills.builtIn(body))
+        fight.engage(rivalA.toAgent())
+
+        fight.tick(agent)
+        fight.tick(agent)
+        assertTrue(fight.stunUntil > fight.tick, "Expected stunUntil to be active after breaking RivalA's shield")
+
+        fight.engage(rivalB.toAgent())
+        fight.tick(agent)
+        assertEquals(0L, fight.stunUntil, "Expected stunUntil to reset when switching to RivalB")
+        assertTrue(base.isUsingItem, "Expected alwaysGuard to raise shield against RivalB after target switch")
+    }
+
+    @Test
+    fun `guard raises shield for incoming arrow beyond 20 blocks`() {
+        val world = TestWorld.flat()
+        val level = TestLevel(world)
+        val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply {
+            yRot = 0f
+            setOnGround(true)
+            inventory.setItem(0, ItemStack(Items.IRON_SWORD))
+            inventory.setItem(40, ItemStack(Items.SHIELD))
+        }
+        val aimControl = level.playerNamed("AimControl", Vec3(0.5, 1.0, 28.0)).apply {
+            yRot = 180f
+            yHeadRot = 180f
+            setOnGround(true)
+        }
+        val arrow = Arrow(level, aimControl, ItemStack(Items.ARROW), ItemStack(Items.BOW)).apply {
+            setPos(0.5, 2.2, 24.5)
+            setDeltaMovement(0.0, 0.0, -3.0)
+            setOnGround(false)
+        }
+        level.add(arrow)
+
+        val base = FakeAgentBody(me).apply {
+            instantLook = true
+            attackStrength = 1f
+        }
+        val body = usableBody(base)
+        val fight = BuiltInFight(
+            body, SkillLevel.HARD, Personality.BALANCED, Kits.UHC.rules.copy(reaction = 0.0), Random(1),
+        )
+        val agent = Agent(body, Navigator(body), Skills.builtIn(body))
+        fight.engage(aimControl.toAgent())
+
+        fight.tick(agent)
+        assertTrue(base.isUsingItem, "Expected Guard to raise shield for arrow incoming from 24 blocks away")
+    }
+
+    @Test
+    fun `guard raises shield while modern melee attack recharges and drops for axe or ready strike`() {
+        val world = TestWorld.flat()
+        val level = TestLevel(world)
+        val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply {
+            yRot = 0f
+            setOnGround(true)
+            inventory.setItem(0, ItemStack(Items.IRON_SWORD))
+            inventory.setItem(40, ItemStack(Items.SHIELD))
+        }
+        val rival = level.playerNamed("Rival", Vec3(0.5, 1.0, 3.0)).apply {
+            yRot = 180f
+            yHeadRot = 180f
+            setOnGround(true)
+            inventory.setItem(0, ItemStack(Items.IRON_SWORD))
+        }
+        val base = FakeAgentBody(me).apply {
+            instantLook = true
+            attackStrength = 0.25f
+        }
+        val body = usableBody(base)
+        val fight = BuiltInFight(
+            body, SkillLevel.HARD, Personality.BALANCED, Kits.AXE.rules.copy(reaction = 0.0), Random(1),
+        )
+        val agent = Agent(body, Navigator(body), Skills.builtIn(body))
+        fight.engage(rival.toAgent())
+
+        fight.tick(agent)
+        assertTrue(base.isUsingItem, "Expected Guard to raise shield while sword attackStrength is 0.25")
+
+        rival.inventory.setItem(0, ItemStack(Items.DIAMOND_AXE))
+        fight.tick(agent)
+        assertFalse(base.isUsingItem, "Expected HARD Guard to drop shield against axe wielder")
+
+        rival.inventory.setItem(0, ItemStack(Items.IRON_SWORD))
+        base.attackStrength = 0.25f
+        repeat(3) { fight.tick(agent) }
+        assertTrue(base.isUsingItem, "Expected Guard to raise shield again against sword during recharge")
+
+        base.attackStrength = 0.95f
+        fight.tick(agent)
+        assertFalse(base.isUsingItem, "Expected Guard to lower shield once sword is ready to strike in reach")
+    }
+
+    @Test
+    fun `guard skips melee recharge blocking when shield is only in main hotbar or warmup would miss`() {
+        val world = TestWorld.flat()
+        val level = TestLevel(world)
+        val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply {
+            yRot = 0f
+            setOnGround(true)
+            inventory.setItem(0, ItemStack(Items.IRON_SWORD))
+            inventory.setItem(1, ItemStack(Items.SHIELD))
+        }
+        val rival = level.playerNamed("Rival", Vec3(0.5, 1.0, 3.0)).apply {
+            yRot = 180f
+            yHeadRot = 180f
+            setOnGround(true)
+            inventory.setItem(0, ItemStack(Items.IRON_SWORD))
+        }
+        val base = FakeAgentBody(me).apply {
+            instantLook = true
+            attackStrength = 0.25f
+        }
+        val body = usableBody(base)
+        val fight = BuiltInFight(
+            body, SkillLevel.HARD, Personality.BALANCED, Kits.AXE.rules.copy(reaction = 0.0), Random(1),
+        )
+        val agent = Agent(body, Navigator(body), Skills.builtIn(body))
+        fight.engage(rival.toAgent())
+
+        // Hotbar-only shield must not swap away from sword during melee recharge
+        fight.tick(agent)
+        assertFalse(base.isUsingItem, "Expected hotbar-only shield not to swap away from sword during melee recharge")
+
+        // Moving shield to offhand still skips starting guard when attack is nearly charged (>= 0.72)
+        me.inventory.setItem(1, ItemStack.EMPTY)
+        me.inventory.setItem(40, ItemStack(Items.SHIELD))
+        base.attackStrength = 0.78f
+        fight.tick(agent)
+        assertFalse(base.isUsingItem, "Expected Guard not to start 5-tick warmup at 0.78 attackStrength")
+    }
+
+    @Test
+    fun `rod aborts immediately when opponent closes into melee reach`() {
+        val world = TestWorld.flat()
+        val level = TestLevel(world)
+        val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply {
+            yRot = 0f
+            setOnGround(true)
+            inventory.setItem(0, ItemStack(Items.IRON_SWORD))
+            inventory.setItem(1, ItemStack(Items.FISHING_ROD))
+        }
+        val rival = level.playerNamed("Rival", Vec3(0.5, 1.0, 6.0)).apply {
+            yRot = 180f
+            setOnGround(true)
+        }
+        val base = FakeAgentBody(me).apply {
+            instantLook = true
+            isCombat1_8 = true
+        }
+        val body = object : AgentBody by base {
+            override fun useItem(hand: InteractionHand): Boolean = true
+        }
+        val rules = Kits.CLASSIC.rules.copy(oldCombat = true, reaction = 0.0)
+        val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, rules, Random(1))
+        val agent = Agent(body, Navigator(body), Skills.builtIn(body))
+        fight.engage(rival.toAgent())
+
+        fight.tick(agent)
+        assertEquals(1, me.inventory.selectedSlot, "Expected Rod to equip fishing rod at 5.5 blocks")
+
+        rival.setPos(0.5, 1.0, 3.4)
+        fight.tick(agent)
+        assertEquals(0, me.inventory.selectedSlot, "Expected Rod to abort and restore sword at 2.9 blocks")
+    }
+
+    @Test
+    fun `modern throw skips snowballs at close melee range without void knockoff but uses them near void`() {
+        val flatWorld = TestWorld.flat()
+        val flatLevel = TestLevel(flatWorld)
+        val meFlat = flatLevel.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply {
+            yRot = 0f
+            setOnGround(true)
+            inventory.setItem(0, ItemStack(Items.IRON_SWORD))
+            inventory.setItem(1, ItemStack(Items.SNOWBALL, 16))
+        }
+        val closeFlat = flatLevel.playerNamed("Rival", Vec3(0.5, 1.0, 5.5)).apply { setOnGround(true) }
+        val flatBody = FakeAgentBody(meFlat).apply { instantLook = true; attackStrength = 1f }
+        val flatFight = BuiltInFight(
+            flatBody, SkillLevel.HARD, Personality.BALANCED, Rules.DEFAULT.copy(reaction = 0.0), Random(1),
+        )
+        flatFight.engage(closeFlat.toAgent())
+        flatFight.tick(testAgent(flatBody))
+        assertEquals(0, meFlat.inventory.selectedSlot, "Expected modern sword fighter not to throw snowball at 5.0b")
+
+        val voidWorld = TestWorld().fill(-6, 63, -6, 6, 63, 6)
+        val voidLevel = TestLevel(voidWorld)
+        val meVoid = voidLevel.playerNamed("Me", Vec3(0.5, 64.0, 0.5)).apply {
+            yRot = 0f
+            setOnGround(true)
+            inventory.setItem(0, ItemStack(Items.IRON_SWORD))
+            inventory.setItem(1, ItemStack(Items.SNOWBALL, 16))
+        }
+        val edgeRival = voidLevel.playerNamed("EdgeRival", Vec3(0.5, 64.0, 5.8)).apply { setOnGround(true) }
+        val voidBody = FakeAgentBody(meVoid).apply { instantLook = true; attackStrength = 1f }
+        val voidFight = BuiltInFight(
+            voidBody, SkillLevel.HARD, Personality.BALANCED, Rules.DEFAULT.copy(reaction = 0.0), Random(1),
+        )
+        voidFight.engage(edgeRival.toAgent())
+        voidFight.tick(testAgent(voidBody))
+        assertEquals(1, meVoid.inventory.selectedSlot, "Expected snowball throw when rival can be knocked off void")
+    }
+
+    @Test
+    fun `sumo fighter keeps pressing forward during rival hurtTime instead of pausing`() {
+        val world = TestWorld().fill(-6, 63, -6, 6, 63, 6)
+        val level = TestLevel(world)
+        val me = level.playerNamed("Me", Vec3(0.5, 64.0, 0.5)).apply { yRot = -90f; setOnGround(true) }
+        val rival = level.playerNamed("Rival", Vec3(3.6, 64.0, 0.5)).apply {
+            yRot = 90f
+            hurtTime = 6
+            setOnGround(true)
+        }
+        val body = FakeAgentBody(me).apply { instantLook = true; attackStrength = 1f }
+        val rules = Kits.SUMO.rules.copy(ringCentre = Vec3(0.5, 64.0, 0.5), reaction = 0.0)
+        val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, rules, Random(1))
+
+        fight.engage(rival.toAgent())
+        fight.tick(testAgent(body))
+
+        assertTrue(
+            fight.forward > 0f && fight.sprint,
+            "Expected Sumo fighter to keep sprinting forward during hurtTime",
+        )
+    }
+
+    @Test
+    fun `leadThrow compensates drag and approaching velocity better than flat aim`() {
+        val eye = Vec3(0.0, 1.62, 0.0)
+        val target = Vec3(0.0, 1.2, 24.0)
+        val strafing = Aiming.leadThrow(
+            eye = eye, point = target, motion = Vec3(0.25, 0.0, 0.0), speed = 3.0, gravity = 0.05,
+        )
+        val staticRot = Aiming.leadThrow(
+            eye = eye, point = target, motion = Vec3.ZERO, speed = 3.0, gravity = 0.05, drag = 1.0,
+        )
+
+        assertTrue(strafing.yRot < -2.0f, "Expected leadThrow to lead laterally moving target, got ${strafing.yRot}")
+        assertTrue(
+            strafing.xRot < staticRot.xRot,
+            "Expected drag-compensated leadThrow (${strafing.xRot}) higher than drag-free (${staticRot.xRot})",
+        )
+        assertTrue(abs(strafing.xRot) < 45f)
+    }
+}

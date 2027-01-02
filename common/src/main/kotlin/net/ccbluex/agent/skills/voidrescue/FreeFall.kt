@@ -19,6 +19,8 @@
 
 package net.ccbluex.agent.skills.voidrescue
 
+import net.ccbluex.agent.skills.AgentBody
+
 /**
  * Tells from the feet height of each tick whether the body falls freely: it sinks faster every tick, as gravity
  * pulls it, for [TICKS] ticks in a row, or already sinks as fast as no flight does. A host flight that holds the
@@ -44,6 +46,16 @@ internal class FreeFall {
         speedingUp = if (drop > MIN_DROP && drop > lastDrop + MIN_SPEEDUP) speedingUp + 1 else 0
         lastDrop = drop
         isFalling = speedingUp >= TICKS || drop > FAST_DROP
+    }
+
+    /**
+     * Creative flight, an elytra glide, or the host's flight such as a fly module while it holds the player up: one
+     * that is on while the player falls freely does not count, so the fall is caught as any other.
+     */
+    fun isFlying(body: AgentBody): Boolean {
+        val player = body.player
+        val hostFlies = body.isFlying && !isFalling
+        return player.abilities.flying || player.isFallFlying || hostFlies
     }
 
     fun reset() {

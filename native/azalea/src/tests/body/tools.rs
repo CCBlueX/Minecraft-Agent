@@ -68,8 +68,10 @@ fn only_placeable_blocks_count() {
         (ItemKind::Cobblestone, 40),
         (ItemKind::Sand, 64),
         (ItemKind::Dirt, 3),
+        (ItemKind::WhiteWool, 16),
     ]);
-    assert_eq!(count_placeable(&hotbar(&inventory)), 43);
+    let counts = [false, true].map(|spends| count_placeable(&hotbar(&inventory), spends));
+    assert_eq!(counts, [43, 59]);
 }
 
 /// @agent claude-opus-5-6

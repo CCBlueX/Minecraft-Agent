@@ -191,7 +191,7 @@ internal class CartBomb : Technique(Skill.CART_BOMB, 45, 30) {
         ) {
             return true
         }
-        fight.body.releaseUsingItem()
+        fight.releaseItem()
         shot = true
         return false
     }
@@ -208,7 +208,7 @@ internal class CartBomb : Technique(Skill.CART_BOMB, 45, 30) {
 
     override fun end(fight: BuiltInFight) {
         fight.hands.holdPrimary()
-        if (!shot && fight.body.isUsingItem && fight.hands.mainHand.isOf(Items.BOW)) fight.body.releaseUsingItem()
+        if (!shot && fight.body.isUsingItem && fight.hands.mainHand.isOf(Items.BOW)) fight.releaseItem()
         cart = null
     }
 

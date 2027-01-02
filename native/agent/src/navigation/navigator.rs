@@ -18,6 +18,7 @@
  */
 
 use super::body::Body;
+use super::draft::Draft;
 use super::follower::{Follower, Status};
 use crate::math::{BlockPos, DVec3, block_pos};
 use crate::pathfinder::route::{Failure, Goal, Limits, Outcome, Stage};
@@ -156,6 +157,10 @@ impl Navigator {
         ))
     }
 
+    pub fn draft(&mut self, body: &(impl Body + ?Sized)) -> Option<Arc<Draft>> {
+        self.follower.as_mut()?.draft(body)
+    }
+
     fn kept_steps(follower: &Follower) -> Option<usize> {
         let steps = &follower.track.steps;
         let last = steps.len().min(follower.index() + KEPT_STEPS);
@@ -188,8 +193,9 @@ impl Navigator {
             }
             Outcome::AlreadyThere => match (&mut self.follower, kept) {
                 (Some(follower), Some(kept)) => {
-                    follower.track.steps.truncate(kept);
-                    follower.track.sum();
+                    let track = Arc::make_mut(&mut follower.track);
+                    track.steps.truncate(kept);
+                    track.sum();
                     self.is_partial = !goal.is_goal(follower.track.end());
                 }
                 _ => self.end(Ending::Arrived),
@@ -227,7 +233,7 @@ impl Navigator {
         let can_go_on = self.is_partial && self.dead_end.is_none();
         let is_final = !can_go_on && self.searching == Searching::Idle;
         match follower.tick(body, terrain, is_final) {
-            Status::Moving => {
+            Status::Moving | Status::Blocked => {
                 let is_near = can_go_on && follower.ticks_left() < TICKS_AHEAD;
                 if is_near && self.searching == Searching::Idle {
                     self.searching = Searching::Wanted;
@@ -238,7 +244,7 @@ impl Navigator {
                 let failure = self.dead_end.map(Ending::Failed);
                 self.end(failure.unwrap_or(Ending::Arrived));
             }
-            Status::Lost => {
+            Status::Lost | Status::Cut(_) => {
                 self.follower = None;
                 self.reject(Ending::Stuck);
             }

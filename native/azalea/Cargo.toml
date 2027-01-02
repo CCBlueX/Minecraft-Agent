@@ -21,6 +21,7 @@ tracing = { version = "0.1", default-features = false, features = ["std"] }
 [dev-dependencies]
 azalea = { git = "https://github.com/azalea-rs/azalea", rev = "b707eea66a79a2808b9bde3b781317799667cd25", default-features = false, features = ["log"] }
 eyre = "0.6"
+fastrand = { version = "2", default-features = false }
 rstest = { version = "0.29", default-features = false }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
 

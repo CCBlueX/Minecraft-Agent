@@ -54,10 +54,11 @@ internal class BuiltInFight(
     val body: AgentBody,
     val skillLevel: SkillLevel,
     val personality: Personality,
-    val rules: Rules,
+    override val rules: Rules,
     val random: Random = Random(),
     val clock: () -> Long = System::currentTimeMillis,
-) : Fight {
+    val tactics: Tactics = Tactics.DEFAULT,
+) : RuledFight {
 
     val player: Player get() = body.player
     val style: FightingStyle get() = personality.fighting
@@ -85,6 +86,7 @@ internal class BuiltInFight(
      */
     lateinit var navigator: Navigator
 
+    val latencyTicks: Int get() = (body.latencyMillis / 50).coerceAtMost(2)
     val cpsMode: Boolean get() = body.isCombat1_8 || rules.oldCombat
     val cps: Double = rules.cps * skillLevel.cps
     val critChance: Double = if (rules.crits) min(1.0, rules.critChance * skillLevel.technique) else 0.0
@@ -94,10 +96,19 @@ internal class BuiltInFight(
     private var engaged: LivingEntity? = null
     override var target: LivingEntity? = null
         private set
+
+    /**
+     * Other live opponents within melee-flank range this tick, besides [target].
+     */
+    var flankers: List<LivingEntity> = emptyList()
+        private set
+    var focus: LivingEntity? = null
+        private set
     private var seen = 0
     private var attacker: LivingEntity? = null
     private var attackedAt = 0L
     private var attackerUntil = 0L
+    internal val recentAttackers = HashMap<Int, Long>()
     private var hurt = false
     private var fighting = false
 
@@ -175,20 +186,31 @@ internal class BuiltInFight(
 
     /** @agent gemini-4-neon */
     override fun damaged(agent: Agent, attacker: Entity?) {
-        val source = (attacker as? Projectile)?.owner ?: attacker
-        val living = (source as? LivingEntity)?.takeUnless {
-            it === player || agent.senses?.isTeammate(it) == true
-        }
+        val living = enemyBehind(agent, attacker)
         if (living != null) {
             this.attacker = living
             attackedAt = tick
             attackerUntil = tick + ATTACKER_TICKS
+            recentAttackers[living.id] = attackerUntil
         }
         tally.hurt()
         hurt = true
     }
 
-    /** @agent gemini-4-neon */
+    /**
+     * Who to hold a hit by [attacker] against: whoever shot it, but never a teammate.
+     *
+     * @agent gemini-4-neon
+     */
+    fun enemyBehind(agent: Agent, attacker: Entity?): LivingEntity? {
+        val source = (attacker as? Projectile)?.owner ?: attacker
+        return (source as? LivingEntity)?.takeUnless { it === player || agent.senses?.isTeammate(it) == true }
+    }
+
+    /**
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
     override fun tick(agent: Agent) {
         tick++
         navigator = agent.navigator
@@ -201,11 +223,8 @@ internal class BuiltInFight(
         if (agent.skills.voidRescue?.isRescuing == true) return stand()
 
         val target = trackTarget(agent) ?: return stand()
-        if (!eatWanted && runner.active == null && !body.isUsingItem &&
-            (!hands.holding || tick % PRIMARY_REFRESH_TICKS == 0L)
-        ) {
-            hands.holdPrimary()
-        }
+        flankers = nearbyFlankers(agent, target)
+        refreshHands()
         seen++
         recordTrail(target.position())
         aimControl?.let { watch(target, it) }
@@ -214,13 +233,25 @@ internal class BuiltInFight(
         if (hit) footwork.reactToHit()
         if (eatWanted) runner.end(this) else runner.run(this, isReacted = reacted)
         if (runner.active != null) footwork.clearBlockHit()
-        aim(target, reacted)
-        if (!moveControlled) footwork.move(target)
-        if (eatWanted && !(player.health <= MEAL_HP && distance() <= MEAL_RANGE)) attackHeld = true
-        if (!attackHeld && reacted && rules.attacks) striking.attack(target)
+        val focus = pickFocus(agent, target)
+        if (focus !== target) flankers = nearbyFlankers(agent, focus)
+        this.focus = focus
+        aim(focus, reacted)
+        if (!moveControlled) footwork.move(agent, focus)
+        if (eatWanted && (body.isUsingItem || player.health > MEAL_HP || distance() > MEAL_RANGE)) attackHeld = true
+        if (!attackHeld && reacted && rules.attacks) striking.attack(focus)
+        if (!moveControlled && !footwork.chasing) footwork.blockHit()
         striking.watchLanding()
-        apply(agent, target)
+        apply(agent, focus)
         if (!eatWanted) hands.tick()
+    }
+
+    private fun refreshHands() {
+        if (!eatWanted && runner.active == null && !body.isUsingItem &&
+            (!hands.holding || tick % PRIMARY_REFRESH_TICKS == 0L)
+        ) {
+            hands.holdPrimary()
+        }
     }
 
     private fun updateTotem() {
@@ -229,11 +260,13 @@ internal class BuiltInFight(
         hadTotem = totem
     }
 
+    /** @agent gemini-4-neon */
     private fun trackTarget(agent: Agent): LivingEntity? {
         val found = findTarget(agent)
         if (found !== target) {
             target = found
             seen = 0
+            stunUntil = 0L
             trail.clear()
         }
         if (found != null && !fighting) {
@@ -275,6 +308,7 @@ internal class BuiltInFight(
         attackHeld = false
         look = null
         lookSpeed = 1.0
+        flankers = emptyList()
         footwork.startTick()
     }
 
@@ -317,11 +351,28 @@ internal class BuiltInFight(
     }
 
     /**
+     * Lets go of the item in use. The game's client takes no click in that tick, so the next hit waits for another.
+     *
+     * @agent claude-opus-5-6
+     */
+    fun releaseItem() {
+        if (!body.isUsingItem) return
+        body.releaseUsingItem()
+        attackHeld = true
+    }
+
+    /**
      * Lets go of the body: ends the skill and any use, leaves the hotbar and the keys to others.
+     *
+     * @agent gemini-4-neon
      */
     private fun stand() {
         if (!fighting) return
         fighting = false
+        flankers = emptyList()
+        focus = null
+        stunUntil = 0L
+        recentAttackers.clear()
         runner.end(this)
         if (body.isUsingItem) body.releaseUsingItem()
         aimControl?.clear()

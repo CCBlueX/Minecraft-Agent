@@ -49,7 +49,11 @@ public interface VoidRescue {
 
     public companion object {
 
+        /**
+         * @agent claude-opus-5-5
+         * @agent claude-opus-5-6
+         */
         @JvmStatic
-        public fun builtIn(): VoidRescue = VoidSafety()
+        public fun builtIn(): VoidRescue = NativeVoidRescue(VoidSafety())
     }
 }

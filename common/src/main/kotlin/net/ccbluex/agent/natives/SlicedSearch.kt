@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.natives
 
+import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.route.Failure
 import net.ccbluex.agent.pathfinder.route.Limits
@@ -37,7 +38,8 @@ import kotlin.math.max
  *
  * @agent claude-opus-5-6
  */
-internal abstract class SlicedSearch<T>(
+@InternalAgentApi
+public abstract class SlicedSearch<T> internal constructor(
     limits: Limits,
     private val sliceNanos: Long,
     private val newKotlinSearch: () -> Search<T>,
@@ -50,8 +52,8 @@ internal abstract class SlicedSearch<T>(
      */
     internal class Functions(val advance: MethodHandle, val stop: MethodHandle, val cancel: MethodHandle)
 
-    protected abstract val functions: Functions
-    protected val maxNodes: Int = max(0, limits.maxVisitedNodes)
+    internal abstract val functions: Functions
+    internal val maxNodes: Int = max(0, limits.maxVisitedNodes)
     private val nodes = max(1, limits.visitedNodesPerSlice)
     private val maxComputeNanos = limits.maxComputeNanos
 
@@ -73,14 +75,14 @@ internal abstract class SlicedSearch<T>(
     /**
      * Starts the search in the library; what it only reads for that goes into [arena].
      */
-    protected abstract fun begin(arena: Arena): MemorySegment
+    internal abstract fun begin(arena: Arena): MemorySegment
 
     /**
      * The feet positions of the route found, or of the best one so far.
      */
-    protected abstract fun points(segment: MemorySegment): List<Vec3>
+    internal abstract fun points(segment: MemorySegment): List<Vec3>
 
-    protected abstract fun route(segment: MemorySegment, canReach: Boolean): T
+    internal abstract fun route(segment: MemorySegment, canReach: Boolean): T
 
     override fun advance(): Outcome<T> =
         kotlinSearch?.advance() ?: callOrNull(::advanceNative) ?: takeOver().advance()
@@ -120,7 +122,7 @@ internal abstract class SlicedSearch<T>(
     /**
      * What the search in the library answers, or null before it began or when the library fails.
      */
-    protected fun <A : Any> ask(call: (segment: MemorySegment) -> A?): A? = segment?.let { callOrNull { call(it) } }
+    internal fun <A : Any> ask(call: (segment: MemorySegment) -> A?): A? = segment?.let { callOrNull { call(it) } }
 
     private fun outcome(segment: MemorySegment, status: Int, tooMuch: Failure): Outcome<T> = when (status) {
         FOUND, CLOSEST -> Outcome.Found(route(segment, status == FOUND))

@@ -22,9 +22,10 @@ use super::{Abilities, costs};
 use crate::math::{BlockPos, DVec3};
 use crate::pathfinder::terrain::Terrain;
 use smallvec::SmallVec;
+use strum::FromRepr;
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, FromRepr)]
 #[repr(u8)]
 pub enum Move {
     Traverse,

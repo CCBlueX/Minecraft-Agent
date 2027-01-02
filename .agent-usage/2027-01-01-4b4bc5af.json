@@ -1,0 +1,13 @@
+{
+  "date": "2027-01-01",
+  "change": "feat(skills): game modes",
+  "tool": "claude-code",
+  "models": [
+    {
+      "model": "claude-opus-5-6",
+      "provider": "anthropic",
+      "tokens": { "input": 480, "cachedInput": 64194855, "cacheWrite": 1414718, "output": 293136 },
+      "usd": 30.02
+    }
+  ]
+}

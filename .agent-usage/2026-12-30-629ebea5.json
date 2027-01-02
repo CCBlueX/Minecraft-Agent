@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-30",
+  "change": "fix(skills): harden outnumbered combat, crystal, anchor, bridge fights, and underside clutches",
+  "tool": "antigravity",
+  "models": [
+    {
+      "model": "gemini-4-neon",
+      "provider": "google",
+      "tokens": {
+        "input": 828014,
+        "cachedInput": 26837062,
+        "cacheWrite": 0,
+        "output": 118379
+      },
+      "usd": 8.44
+    }
+  ]
+}

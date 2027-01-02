@@ -81,4 +81,37 @@ internal class StrideTest {
         stride.tick(player.toAgent(), pressedSprint)
         return stride.factor
     }
+
+    @Test
+    fun `a teleport does not inflate stride factor`() {
+        val player = TestLevel(TestWorld.flat()).player(Vec3(0.5, 1.0, 0.5))
+        val stride = Stride()
+        player.setOnGround(true)
+        player.deltaMovement = McVec3(0.0, -0.0784, 0.0)
+        player.tickCount = 1
+        stride.tick(player.toAgent(), pressedSprint = false)
+
+        player.setPos(40.5, 1.0, 0.5)
+        player.tickCount = 2
+        stride.tick(player.toAgent(), pressedSprint = false)
+
+        assertEquals(1.0, stride.factor)
+    }
+
+    @Test
+    fun `knockback does not change stride factor`() {
+        val player = TestLevel(TestWorld.flat()).player(Vec3(0.5, 1.0, 0.5))
+        val stride = Stride()
+        player.setOnGround(true)
+        player.deltaMovement = McVec3(0.0, -0.0784, 0.0)
+        player.tickCount = 1
+        stride.tick(player.toAgent(), pressedSprint = false)
+
+        player.setPos(0.85, 1.0, 0.5)
+        player.hurtTime = 9
+        player.tickCount = 2
+        stride.tick(player.toAgent(), pressedSprint = false)
+
+        assertEquals(1.0, stride.factor)
+    }
 }

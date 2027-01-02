@@ -159,6 +159,11 @@ pub(crate) fn hotbar(inventory: &Inventory) -> Vec<ItemStack> {
 
 /// @agent claude-opus-5-6
 pub(crate) fn placed_state(item: &ItemStack) -> Option<BlockState> {
+    item.is_present().then(|| state_of(item.kind())).flatten()
+}
+
+/// @agent claude-opus-5-6
+fn state_of(item: ItemKind) -> Option<BlockState> {
     static PLACEABLE: LazyLock<HashMap<ItemKind, BlockState>> = LazyLock::new(|| {
         let count = registry().states().len() as u32;
         let states = (0..count).filter_map(|id| BlockState::try_from(id).ok());
@@ -175,9 +180,7 @@ pub(crate) fn placed_state(item: &ItemStack) -> Option<BlockState> {
         }
         placeable
     });
-    item.is_present()
-        .then(|| PLACEABLE.get(&item.kind()).copied())
-        .flatten()
+    PLACEABLE.get(&item).copied()
 }
 
 /// @agent claude-opus-5-6
@@ -227,13 +230,19 @@ pub(crate) fn toggled(
 }
 
 /// @agent claude-opus-5-6
-pub(crate) fn is_spare(item: &ItemStack) -> bool {
-    let name = item.kind().to_string();
+pub(crate) fn is_spare(item: &ItemStack, spends_materials: bool) -> bool {
+    item.is_present() && is_spare_kind(item.kind(), spends_materials)
+}
+
+/// @agent claude-opus-5-6
+pub(super) fn is_spare_kind(item: ItemKind, spends_materials: bool) -> bool {
+    let name = item.to_string();
     let is_material = [
         "_log", "_wood", "_stem", "_planks", "_ore", "_wool", "_block",
     ];
     let is_kept = is_material.iter().any(|end| name.ends_with(end));
-    (!is_kept || name.ends_with("grass_block")) && placed_state(item).is_some()
+    let is_kept = is_kept && !spends_materials && !name.ends_with("grass_block");
+    !is_kept && state_of(item).is_some()
 }
 
 /// @agent claude-opus-5-6
@@ -257,7 +266,7 @@ fn is_plain(state: u16) -> bool {
 }
 
 /// @agent claude-opus-5-6
-pub(crate) fn count_placeable(items: &[ItemStack]) -> u32 {
-    let counts = items.iter().filter(|item| is_spare(item));
+pub(crate) fn count_placeable(items: &[ItemStack], spends_materials: bool) -> u32 {
+    let counts = items.iter().filter(|item| is_spare(item, spends_materials));
     counts.map(|item| item.count() as u32).sum()
 }

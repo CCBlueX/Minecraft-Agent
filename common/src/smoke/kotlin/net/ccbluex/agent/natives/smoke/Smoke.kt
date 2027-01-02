@@ -51,13 +51,13 @@ fun main(arguments: Array<String>) {
  * @agent claude-opus-5-6
  */
 private fun walk(): Vec3 {
-    val block = BlockEntry(emptySet(), emptySet(), 0.6f, 1f, 1f, 0f, 1f)
+    val block = BlockEntry(emptySet(), emptySet(), 0.6f, 1f, 1f, 0f, 1f, "stone")
     val cube = BlockShape(doubleArrayOf(0.0, 0.0, 0.0, 1.0, 1.0, 1.0))
     val air = BlockStateEntry(
         0, 0, BlockShape.EMPTY, BlockShape.EMPTY, setOf(BlockFlag.AIR), FluidState.EMPTY, emptySet(), null, 0f,
     )
     val stone = BlockStateEntry(1, 1, cube, cube, emptySet(), FluidState.EMPTY, emptySet(), null, 1.5f)
-    val registry = BlockRegistry(MovementRules.V26_4_1, listOf(block, block), listOf(air, stone))
+    val registry = BlockRegistry(MovementRules.V26_4_1, listOf(block, block), listOf(air, stone), emptyList())
     val player = PlayerState().apply {
         pos = Vec3(0.5, 1.0, 0.5)
         onGround = true

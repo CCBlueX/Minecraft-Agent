@@ -20,6 +20,9 @@
 use crate::math::{BlockPos, DVec3};
 use crate::pathfinder::walk::{Move, Route, Step};
 
+const LOOK_DISTANCE: f64 = 2.0;
+const LOOK_STEPS: usize = 8;
+
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(super) struct Progress {
@@ -31,7 +34,7 @@ pub(super) struct Progress {
 /// @agent claude-opus-5-6
 #[derive(Clone, Debug, Default)]
 pub(super) struct Track {
-    start: DVec3,
+    points: Vec<DVec3>,
     pub steps: Vec<Step>,
     left: Vec<f64>,
 }
@@ -39,7 +42,7 @@ pub(super) struct Track {
 impl Track {
     pub fn new(route: Route) -> Self {
         let mut track = Self {
-            start: route.start,
+            points: vec![route.start],
             steps: route.steps,
             left: Vec::new(),
         };
@@ -54,6 +57,8 @@ impl Track {
             left += step.cost;
             *sum = left;
         }
+        self.points.truncate(1);
+        self.points.extend(self.steps.iter().map(|step| step.feet));
     }
 
     pub fn append(&mut self, kept: usize, route: Route) {
@@ -63,10 +68,7 @@ impl Track {
     }
 
     pub fn from(&self, index: usize) -> DVec3 {
-        match index.checked_sub(1) {
-            Some(before) => self.steps[before].feet,
-            None => self.start,
-        }
+        self.points[index]
     }
 
     pub fn last(&self) -> usize {
@@ -82,9 +84,9 @@ impl Track {
             + progress.off * 4.0
     }
 
-    pub fn locate(&self, pos: DVec3, from: usize, limit: usize) -> Progress {
+    pub fn locate(&self, pos: DVec3, from: usize, ahead: usize, limit: usize) -> Progress {
         let mut best = self.progress_on(pos, from);
-        for index in from + 1..=limit.min(from + 8).min(self.last()) {
+        for index in from + 1..=limit.min(from + ahead).min(self.last()) {
             let progress = self.progress_on(pos, index);
             if progress.off < best.off.max(0.4) {
                 best = progress;
@@ -93,8 +95,12 @@ impl Track {
         best
     }
 
+    pub fn is_above(&self, pos: DVec3, index: usize) -> bool {
+        pos.y < self.points[index].y.min(self.points[index + 1].y) - 0.7
+    }
+
     fn progress_on(&self, pos: DVec3, index: usize) -> Progress {
-        let (from, to) = (self.from(index), self.steps[index].feet);
+        let (from, to) = (self.points[index], self.points[index + 1]);
         let way = (to - from).with_y(0.0);
         let (lowest, highest) = (from.y.min(to.y), from.y.max(to.y));
         let is_upright = way.length_squared() < 0.16;
@@ -143,6 +149,20 @@ impl Track {
             from = to;
             to = self.steps[index].feet;
         }
+    }
+
+    /// @agent gemini-4-neon
+    pub fn look_ahead(&self, pos: DVec3, progress: Progress, to: DVec3) -> Option<DVec3> {
+        if (to - pos).with_y(0.0).length_squared() >= LOOK_DISTANCE * LOOK_DISTANCE {
+            return Some(to);
+        }
+        let end = self.steps.len().min(progress.index + LOOK_STEPS);
+        self.steps[progress.index..end]
+            .iter()
+            .map(|step| step.feet)
+            .find(|feet| {
+                (*feet - pos).with_y(0.0).length_squared() >= LOOK_DISTANCE * LOOK_DISTANCE
+            })
     }
 }
 

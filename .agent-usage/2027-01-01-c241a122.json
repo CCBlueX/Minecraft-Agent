@@ -1,0 +1,13 @@
+{
+  "date": "2027-01-01",
+  "change": "fix(native): jump up into the goal",
+  "tool": "claude-code",
+  "models": [
+    {
+      "model": "claude-opus-5-6",
+      "provider": "anthropic",
+      "tokens": { "input": 61, "cachedInput": 8479467, "cacheWrite": 124739, "output": 26957 },
+      "usd": 3.23
+    }
+  ]
+}

@@ -89,7 +89,7 @@ impl Region {
         is_near.then(|| self.border_shape.get_or_init(|| self.border.shape()))
     }
 
-    pub(super) fn is_near_border(&self) -> bool {
+    pub(crate) fn is_near_border(&self) -> bool {
         self.is_near_border
     }
 

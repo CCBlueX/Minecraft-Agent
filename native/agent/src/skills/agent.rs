@@ -226,6 +226,10 @@ impl Agent {
         self.state().is_busy = true;
     }
 
+    pub fn is_busy(&self) -> bool {
+        self.state().is_busy
+    }
+
     pub fn step(&self, step: impl Into<String>) {
         self.state().steps.push(step.into());
     }
@@ -315,13 +319,15 @@ impl Agent {
             state.terrain = Some(Arc::clone(terrain));
             mem::take(&mut state.is_busy)
         };
-        if !is_busy {
-            self.0.scope.tick();
+        match is_busy {
+            true => self.0.scope.drop_cancelled(),
+            false => self.0.scope.tick(),
         }
         let mut tasks = lock(&self.0.tasks).take();
         tasks.tick(self);
+        let events = self.state().tick_navigator(terrain, search, &mut tasks);
         lock(&self.0.tasks).put_back(tasks);
-        self.state().tick_navigator(terrain, search)
+        events
     }
 }
 
@@ -330,6 +336,7 @@ impl State {
         &mut self,
         terrain: &Arc<Terrain>,
         search: impl FnOnce(Walk, Search) -> Option<Outcome<Route>>,
+        tasks: &mut Tasks,
     ) -> Vec<Event> {
         let body = &mut *self.body;
         let options = self.walk_options.as_ref().unwrap_or(&self.options);
@@ -346,11 +353,20 @@ impl State {
         }
         let is_resting = self.navigator.is_idle();
         match self.input {
-            Some(input) => body.press(&input),
-            None if is_resting && self.was_pressed => body.press(&body.rotation().still()),
-            None => self.navigator.tick(body, terrain),
+            None if !is_resting => {
+                self.navigator.tick(body, terrain);
+                self.was_pressed = false;
+            }
+            input => {
+                let still = body.rotation().still();
+                let keys = input.unwrap_or(still);
+                let guarded = tasks.guard(body, terrain, keys);
+                if input.is_some() || self.was_pressed || guarded != still {
+                    body.press(&guarded);
+                }
+                self.was_pressed = input.is_some() || guarded != still;
+            }
         }
-        self.was_pressed = self.input.is_some();
         let events = self.navigator.take_events();
         for event in &events {
             if let Event::Ended(ending) = event {

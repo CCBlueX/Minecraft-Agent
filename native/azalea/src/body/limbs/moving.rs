@@ -28,7 +28,7 @@ use azalea::protocol::packets::game::s_player_action::Action;
 use azalea::protocol::packets::game::{ServerboundPunch, ServerboundUseItemOn};
 use minecraft_agent::math;
 use minecraft_agent::navigation::{self, Hit, Rotation};
-use minecraft_agent::simulation::{Input, Motion, Player};
+use minecraft_agent::simulation::{Input, LedgeStop, Motion, Player};
 use minecraft_agent::skills::Body;
 
 impl navigation::Body for Limbs {
@@ -51,9 +51,11 @@ impl navigation::Body for Limbs {
             y_rot: look.y_rot(),
             x_rot: look.x_rot(),
         };
+        let sneak = input.sneak || input.ledge_stop == LedgeStop::Always;
         self.orders.input = Some(Input {
             y_rot: look.y_rot(),
             x_rot: look.x_rot(),
+            sneak,
             ..*input
         });
     }
@@ -112,11 +114,11 @@ impl navigation::Body for Limbs {
     fn hold_block(&mut self) -> bool {
         let items = tools::hotbar(&self.inventory);
         let held = usize::from(self.inventory.selected_hotbar_slot);
-        if tools::is_spare(&items[held]) {
+        if tools::is_spare(&items[held], self.spends_materials) {
             return true;
         }
         let most = (0..items.len())
-            .filter(|slot| tools::is_spare(&items[*slot]))
+            .filter(|slot| tools::is_spare(&items[*slot], self.spends_materials))
             .max_by_key(|slot| items[*slot].count());
         if let Some(slot) = most {
             self.select(slot);

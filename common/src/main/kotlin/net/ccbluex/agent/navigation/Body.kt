@@ -85,6 +85,13 @@ public interface Body {
         get() = player.yRot
 
     /**
+     * How the body turns to a [LookPurpose.MOVEMENT] rotation, so the walk plans its next ticks with the turns it will
+     * make; null when it cannot tell.
+     */
+    public val turning: Turning?
+        get() = null
+
+    /**
      * Whether the user or another feature turns the view now, so [LookPurpose.VIEW] turns stop.
      */
     public val isViewTakenOver: Boolean

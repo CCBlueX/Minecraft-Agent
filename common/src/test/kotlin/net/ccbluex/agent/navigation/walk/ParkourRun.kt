@@ -166,7 +166,7 @@ internal class ParkourRun(
      * [base] turning and pressing as a client body does.
      */
     private class ClientLike(private val base: TestBody, private val blocks: LevelBlocks) : Body by base {
-        private val turning = Turning.humanPaced(Turning.eased())
+        override val turning = Turning.humanPaced(Turning.eased())
         private var next: ViewRotation? = null
         private var pressed = Input.EMPTY
 

@@ -18,6 +18,7 @@
  */
 
 use crate::math::{BlockPos, DVec3};
+use crate::skills::fight::Fight;
 use crate::testing::{AIR, STONE, WATER};
 use crate::tests::skills::puppet::{CREEPER, Theater, ZOMBIE};
 use crate::tick::{tick_within, wait_ticks};
@@ -52,6 +53,29 @@ fn an_armed_bot_fights_one_zombie() {
     }
     let attacks = theater.puppet(|puppet| puppet.actions.len());
     assert!(attacks > 0, "{:?}", theater.agent.take_steps());
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn a_bot_low_on_health_leaves_its_fight() {
+    let mut theater = Theater::on_stone();
+    theater.give(&[(3, "stone_sword", 1)]);
+    theater.puppet(|puppet| puppet.meet(ZOMBIE, DVec3::new(4.5, 11.0, 0.5)));
+    let _run = theater
+        .agent
+        .start(|agent| async move { agent.survive(wait_ticks(5)).await });
+    let is_fighting = |theater: &Theater| {
+        let position = theater.agent.tasks(|tasks| tasks.position::<Fight>());
+        position.is_some()
+    };
+    for _ in 0..60 {
+        theater.tick();
+    }
+    assert!(is_fighting(&theater), "{:?}", theater.agent.take_steps());
+    theater.puppet(|puppet| puppet.vitals.health = 3.0);
+    theater.tick();
+    theater.tick();
+    assert!(!is_fighting(&theater), "{:?}", theater.agent.take_steps());
 }
 
 /// @agent claude-opus-5-6

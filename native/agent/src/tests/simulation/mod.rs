@@ -17,9 +17,11 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+mod leftover;
 mod legacy;
 mod plain;
 mod player;
+mod shot;
 
 use crate::math::BlockPos;
 use crate::simulation::{Motion, MotionTraits};

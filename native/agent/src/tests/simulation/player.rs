@@ -252,7 +252,33 @@ fn is_refused_below_a_ceiling(#[case] from: f64, #[case] to: f64, #[case] is_ref
         ..Player::standing_at(at(from))
     };
     let motion = motion(Mechanics::V26_4_1);
-    assert_eq!(player.is_refused(at(to), &region, &motion), is_refused);
+    let input = Input::default();
+    assert_eq!(
+        player.is_refused(at(to), &input, &region, &motion),
+        is_refused
+    );
+}
+
+#[rstest]
+#[case::still_sneaking(true, 1.5, false)]
+#[case::standing_up(false, 1.5, true)]
+#[case::standing_up_on_the_ground(false, 1.0, false)]
+fn is_refused_when_it_hops_crouched(#[case] sneak: bool, #[case] y: f64, #[case] is_refused: bool) {
+    let region = region(Mechanics::V26_4_1, |pos| match pos.y {
+        0 | 3.. => STONE,
+        _ => AIR,
+    });
+    let player = Player {
+        pose: Pose::Crouching,
+        ..Player::standing_at(DVec3::new(0.5, 1.0, 0.5))
+    };
+    let input = Input {
+        sneak,
+        ..Input::default()
+    };
+    let to = DVec3::new(0.5, y, 0.7);
+    let motion = motion(Mechanics::V26_4_1);
+    assert_eq!(player.is_refused(to, &input, &region, &motion), is_refused);
 }
 
 #[test]

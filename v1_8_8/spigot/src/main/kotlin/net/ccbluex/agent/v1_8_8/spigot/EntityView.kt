@@ -24,6 +24,9 @@ import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.natives.PlayerState
+import net.ccbluex.agent.natives.PlayerTraits
+import net.ccbluex.agent.natives.SharedPlayer
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.entity.Abilities
@@ -43,8 +46,10 @@ import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.entity.Pose
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.ItemStack
+import net.minecraft.server.v1_8_R3.EntityFishingHook
 import net.minecraft.server.v1_8_R3.EntityHorse
 import net.minecraft.server.v1_8_R3.EntityHuman
+import net.minecraft.server.v1_8_R3.EntityLightning
 import net.minecraft.server.v1_8_R3.EntityLiving
 import net.minecraft.server.v1_8_R3.EntityPlayer
 import net.minecraft.server.v1_8_R3.EntityTypes
@@ -115,9 +120,17 @@ internal open class EntityView(open val handle: McEntity) : Entity {
 
     /**
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     override val typeId: String
-        get() = "minecraft:" + (EntityTypes.b(handle)?.let(::modernTypeName) ?: "player")
+        get() = "minecraft:" + (EntityTypes.b(handle)?.let(::modernTypeName) ?: unnamedType())
+
+    private fun unnamedType() = when (handle) {
+        is EntityFishingHook -> "fishing_bobber"
+        is EntityLightning -> "lightning_bolt"
+        else -> "player"
+    }
+
     override val customName: String? get() = handle.customName?.takeIf { it.isNotEmpty() }
     override val isCustomNameVisible: Boolean get() = handle.customNameVisible
     override fun toString(): String = "EntityView($handle)"
@@ -144,6 +157,14 @@ internal open class EntityView(open val handle: McEntity) : Entity {
          * @agent gemini-4-neon
          */
         fun view(entity: McEntity): EntityView = views.computeIfAbsent(entity, ::createEntityView)
+
+        /**
+         * Every id [typeId] gives.
+         *
+         * @agent claude-opus-5-6
+         */
+        fun typeIds(): List<String> =
+            (EntityTypes.b().map(::modernTypeName) + listOf("player", "fishing_bobber")).map { "minecraft:$it" }
 
         private fun modernTypeName(name: String): String =
             RENAMED_TYPES[name] ?: name.replace(CAMEL_CASE, "_").lowercase(Locale.ROOT)
@@ -221,7 +242,9 @@ internal open class LivingEntityView(override val handle: EntityLiving) : Entity
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
  */
-internal class PlayerView(override val handle: EntityHuman) : LivingEntityView(handle), Player {
+internal class PlayerView(override val handle: EntityHuman) : LivingEntityView(handle), Player, SharedPlayer {
+    override fun copyTo(player: PlayerState): Unit = handle.copyTo(player)
+    override fun playerTraits(): PlayerTraits = handle.playerTraits()
     override val inventory: Inventory = object : Inventory {
         override val containerSize: Int get() = Inventory.INVENTORY_SIZE + ARMOR_SLOTS
         override fun getItem(slot: Int): ItemStack = StackView.of(

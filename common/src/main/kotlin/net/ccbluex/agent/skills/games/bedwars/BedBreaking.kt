@@ -24,6 +24,7 @@ import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.skills.hold
+import net.ccbluex.agent.skills.seenPoint
 import net.ccbluex.agent.skills.sentHit
 import net.ccbluex.agent.world.block.BlockTags
 import net.ccbluex.agent.world.block.Blocks
@@ -50,23 +51,53 @@ private val PICKAXE = ItemMatch.tag(ItemTags.PICKAXES)
  */
 internal fun Activities.digTarget(bed: BlockPos): BlockPos {
     val eye = eyes()
-    val centre = Vec3.atCenterOf(bed)
-    val way = centre.subtract(eye)
-    val length = way.length()
-    val direction = way.normalize()
     val own = team.bed?.let { bedHalves(level, it) }.orEmpty()
+    val halves = bedHalves(level, bed).filter { isBed(level, it) }.ifEmpty { listOf(bed) }
+    var bestTarget = bed
+    var bestCost = Int.MAX_VALUE
+    var bestDist = Double.MAX_VALUE
+    for (half in halves) {
+        val hit = rayTarget(eye, half, own)
+        val cost = coverRank(hit)
+        val dist = eye.distanceToSqr(Vec3.atCenterOf(hit))
+        if (cost < bestCost || cost == bestCost && dist < bestDist) {
+            bestTarget = hit
+            bestCost = cost
+            bestDist = dist
+        }
+    }
+    return bestTarget
+}
+
+private fun Activities.rayTarget(eye: Vec3, half: BlockPos, own: List<BlockPos>): BlockPos {
+    val way = Vec3.atCenterOf(half).subtract(eye)
+    val length = way.length()
+    if (length < 1e-4) return half
+    val direction = way.scale(1.0 / length)
     var step = 0.0
     while (step < length) {
         val pos = BlockPos.containing(eye.add(direction.scale(step)))
         step += RAY_STEP
         val state = level.getBlockState(pos)
-        if (pos in own || (pos in unbreakable && !state.`is`(Blocks.OBSIDIAN))) continue
+        if (pos in own || pos in unbreakable && !state.`is`(Blocks.OBSIDIAN)) continue
         if (isBed(level, pos)) return pos
         if (isSolid(level, pos) && (senses.isPlayerPlaced(pos) || isCoverBlock(state.block))) {
             return pos
         }
     }
-    return bed
+    return half
+}
+
+private fun Activities.coverRank(pos: BlockPos): Int {
+    val state = level.getBlockState(pos)
+    return when {
+        isBed(level, pos) -> 0
+        state.`is`(BlockTags.WOOL) -> 1
+        state.`is`(BlockTags.PLANKS) || state.`is`(BlockTags.LOGS) -> 2
+        state.block.id.endsWith("end_stone") -> 3
+        state.`is`(Blocks.OBSIDIAN) -> 5
+        else -> 2
+    }
 }
 
 /**
@@ -91,7 +122,7 @@ internal fun Activities.dig(pos: BlockPos): Boolean {
         stopDigging()
         return false
     }
-    look(centre)
+    look(agent.seenPoint(pos, null) ?: centre)
     val face = agent.sentHit(pos, null)?.direction
     if (pos != digging) {
         return startDigging(pos, tool, face)

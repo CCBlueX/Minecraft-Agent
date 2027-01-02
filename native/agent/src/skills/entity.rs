@@ -17,31 +17,11 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use crate::item::ItemStack;
+use super::body::Hand;
+use crate::item::{Effect, EffectKind, ItemStack};
 use crate::math::{Aabb, DVec3};
-
-/// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[non_exhaustive]
-pub enum EffectKind {
-    Speed,
-    Slowness,
-    Strength,
-    Weakness,
-    Regeneration,
-    Poison,
-    Resistance,
-    FireResistance,
-    Hunger,
-    Absorption,
-}
-
-/// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Effect {
-    pub kind: EffectKind,
-    pub amplifier: u8,
-}
+use crate::navigation::Rotation;
+use crate::simulation::PLAIN_FRICTION;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -53,6 +33,8 @@ pub struct Vitals {
     pub air_supply: i32,
     pub effects: Vec<Effect>,
     pub is_sleeping: bool,
+    pub hurt_time: u8,
+    pub last_hurt_by: Option<i32>,
 }
 
 impl Vitals {
@@ -66,11 +48,17 @@ impl Vitals {
 }
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Living {
     pub health: f32,
+    pub max_health: f32,
+    pub absorption: f32,
     pub hurt_time: u8,
+    pub used_hand: Option<Hand>,
+    pub is_sneaking: bool,
+    pub is_sprinting: bool,
     pub swing_time: u8,
+    pub swell: u8,
     pub is_baby: bool,
     pub is_sheared: bool,
     pub wool_color: Option<u8>,
@@ -78,15 +66,47 @@ pub struct Living {
     pub main_hand: ItemStack,
     pub off_hand: ItemStack,
     pub effects: Vec<Effect>,
+    pub friction: f32,
+    pub update_interval: u8,
+    pub is_client_side: bool,
+}
+
+impl Default for Living {
+    fn default() -> Self {
+        Self {
+            health: 0.0,
+            max_health: 0.0,
+            absorption: 0.0,
+            hurt_time: 0,
+            used_hand: None,
+            is_sneaking: false,
+            is_sprinting: false,
+            swing_time: 0,
+            swell: 0,
+            is_baby: false,
+            is_sheared: false,
+            wool_color: None,
+            armor: Default::default(),
+            main_hand: ItemStack::default(),
+            off_hand: ItemStack::default(),
+            effects: Vec::new(),
+            friction: PLAIN_FRICTION,
+            update_interval: 2,
+            is_client_side: false,
+        }
+    }
 }
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Entity {
     pub id: i32,
     pub kind: u16,
     pub pos: DVec3,
     pub delta_movement: DVec3,
+    pub rotation: Rotation,
+    pub on_ground: bool,
+    pub owner: Option<i32>,
     pub bounds: Aabb,
     pub has_custom_name: bool,
     pub item: Option<ItemStack>,

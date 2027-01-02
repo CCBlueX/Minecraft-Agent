@@ -24,6 +24,7 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
+import net.ccbluex.agent.natives.copyAtOnce
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.prediction.Mixture
@@ -55,7 +56,12 @@ import net.minecraft.world.phys.Vec3 as McVec3
  * An [AimControl] at (0, 1, 0) that watches a player and shoots at it with a drawn bow, the arrows flown by
  * [SimulatedArrow].
  */
-class AimControlTest {
+open class AimControlTest {
+
+    /**
+     * Whether the native library aims.
+     */
+    protected open val isNative = false
 
     companion object {
         init {
@@ -89,7 +95,7 @@ class AimControlTest {
         }
     }
 
-    private class Range(
+    private inner class Range(
         world: TestWorld = TestWorld.flat(),
         feet: Vec3 = TestWorld.feet(-10, 1, 22),
         private val mechanics: Mechanics = Mechanics.MODERN,
@@ -99,7 +105,11 @@ class AimControlTest {
         private val shooter = level.player(TestWorld.feet(0, 1, 0))
         val runner = level.player(feet, yRot = -90f).apply { isSprinting = true }
         val handle = TestAgentBody(shooter)
-        val body = if (mechanics == Mechanics.V1_8) OldBody(handle) else handle
+        val body = when {
+            mechanics == Mechanics.V1_8 -> OldBody(handle)
+            isNative -> handle.also { it.level.copyAtOnce() }
+            else -> KotlinBody(handle)
+        }
         val aimControl = AimControl(body, options)
         val target = runner.toAgent()
 
@@ -410,7 +420,9 @@ class AimControlTest {
             range.watch(ticks)
             val pos = range.target.position()
             val aim = assertNotNull(range.aim(mixture = Ways(pos, Way(1.0, SPRINT))))
-            assertEquals(pos.x + SPRINT.x * (1.5 + aim.flight.ticks), aim.launch.arrivalOf(aim.flight).x, 0.1)
+            val flight = Flight(aim.rotation, aim.flightTicks)
+            val arrival = launch(eye = range.body.eyePositionInTicks(1)).arrivalOf(flight)
+            assertEquals(pos.x + SPRINT.x * (1.5 + aim.flightTicks), arrival.x, 0.1)
             assertTrue(range.hits(aim.rotation))
         }
     }
@@ -466,6 +478,30 @@ class AimControlTest {
             seen.look(own.rotation)
             assertFalse(seen.aimControl.shouldShoot(seen.target, DRAWN, overdrawnTicks = 0, bad))
         }
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `nothing is let go where no wide shot is found`() {
+        val wall = TestWorld.flat().fill(-5, 1, 7, 5, 1, 7)
+            .fill(-5, 2, 7, 5, 2, 7, Blocks.STONE_SLAB.defaultBlockState())
+        var hidden = 0
+        for (distance in 32..100) {
+            val behind = Range(world = wall, feet = Vec3(0.5, 1.0, distance / 4.0))
+            behind.watch(ticks = 5, step = Vec3.ZERO)
+            if (behind.aim(Clearance.WIDE) != null) continue
+            val aim = behind.aim(Clearance.ANY) ?: continue
+            hidden++
+            for (up in 0..40) {
+                behind.look(ViewRotation(aim.rotation.yRot, aim.rotation.xRot - up / 20f))
+                behind.watch(ticks = 1, step = Vec3.ZERO)
+                val isLetGo = behind.aimControl.shouldShoot(behind.target, DRAWN, overdrawnTicks = 20)
+                assertFalse(isLetGo, "$distance quarters away, $up twentieths of a degree up")
+            }
+        }
+        assertTrue(hidden > 0)
     }
 
     /**

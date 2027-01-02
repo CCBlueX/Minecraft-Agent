@@ -18,7 +18,7 @@
  */
 
 use super::terrains::Terrains;
-use crate::body::{Bot, Cooldowns, DugBlocks, Hud, Interpolations, Limbs, Offers};
+use crate::body::{Bot, Cooldowns, DugBlocks, Fallen, Hud, Interpolations, Limbs, Offers};
 use crate::rules::SharedRules;
 use crate::vec::dvec3;
 use azalea::ecs::prelude::*;
@@ -115,6 +115,7 @@ pub(super) fn add_navigation(
         commands.entity(bot).insert((
             Navigation::default(),
             Cooldowns::default(),
+            Fallen::default(),
             DugBlocks::default(),
             Offers::default(),
             Hud::default(),

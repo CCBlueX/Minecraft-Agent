@@ -18,8 +18,10 @@
  */
 
 use crate::math::{BlockPos, IVec3};
-use crate::world::{BlockFlag, BlockKind, BlockKinds, Fluid, Registry, VoxelShape};
+use crate::world::{BlockFlag, BlockKind, BlockKinds, Fluid, Registry, VoxelShape, bits};
 
+pub(crate) const LOUD: u8 =
+    bits::INSIDE | bits::FLUID | bits::CLIMBABLE | bits::SURFACE | bits::UNKNOWN;
 const HAZARDS: BlockKinds = BlockKinds::of(&[
     BlockKind::Fire,
     BlockKind::Cobweb,
@@ -43,6 +45,7 @@ pub(super) mod class {
     pub const COSTLY: u16 = 256;
     pub const KEPT: u16 = 512;
     pub const FILLED: u16 = 1024;
+    pub const CARRIES: u16 = 2048;
 }
 
 /// @agent claude-opus-5-6
@@ -110,6 +113,8 @@ pub struct Rules {
     costs: Box<[f32]>,
     areas: Box<[Area]>,
     links: Box<[Link]>,
+    has_costs: bool,
+    has_quiet_hazards: bool,
 }
 
 /// @agent claude-opus-5-6
@@ -130,14 +135,22 @@ impl Rules {
         let mut links = host.links();
         links.retain(|link| link.cost.is_finite());
         links.sort_by_key(|link| link.from.to_array());
+        let areas = host.areas();
+        let classes: Box<[u16]> = rules
+            .iter()
+            .enumerate()
+            .map(|(state, rule)| class_of(registry, state as u16, rule))
+            .collect();
+        let is_quiet = |state: usize| registry.bits(state as u16) & LOUD == 0;
         Self {
-            classes: rules
-                .iter()
-                .enumerate()
-                .map(|(state, rule)| class_of(registry, state as u16, rule))
-                .collect(),
+            has_quiet_hazards: areas.iter().any(|area| !area.rule.can_enter)
+                || (0..classes.len())
+                    .any(|state| classes[state] & class::HAZARD != 0 && is_quiet(state)),
+            has_costs: rules.iter().any(|rule| rule.cost != 0.0)
+                || areas.iter().any(|area| area.rule.cost != 0.0),
+            classes,
             costs: rules.iter().map(|rule| rule.cost).collect(),
-            areas: host.areas().into(),
+            areas: areas.into(),
             links: links.into(),
         }
     }
@@ -166,6 +179,16 @@ impl Rules {
 
     pub(super) fn cost(&self, state: u16) -> f64 {
         f64::from(self.costs[usize::from(state)])
+    }
+
+    #[inline(always)]
+    pub(crate) fn has_costs(&self) -> bool {
+        self.has_costs
+    }
+
+    #[inline(always)]
+    pub(crate) fn has_quiet_hazards(&self) -> bool {
+        self.has_quiet_hazards
     }
 
     pub(crate) fn has_discounts(&self) -> bool {
@@ -203,16 +226,19 @@ fn class_of(registry: &Registry, id: u16, rule: &BlockRule) -> u16 {
         || block.jump_factor < 1.0
         || block.friction != 0.6
         || block.is(BlockKind::Slime);
-    shape_class(registry.collision_shape(id))
+    let is_scaffolding = block.is(BlockKind::Scaffolding);
+    let shape = if is_scaffolding {
+        class::CARRIES
+    } else {
+        shape_class(registry.collision_shape(id))
+    };
+    shape
         | when(is_hazard, class::HAZARD)
         | when(
             state.fluid.fluid == Fluid::Water && !state.fluid.is_empty(),
             class::WATER,
         )
-        | when(
-            block.is(BlockKind::Climbable) && !block.is(BlockKind::Scaffolding),
-            class::CLIMB,
-        )
+        | when(block.is(BlockKind::Climbable), class::CLIMB)
         | when(is_odd, class::ODD)
         | when(can_open, class::CLOSED)
         | when(is_trapdoor, class::TRAPDOOR)

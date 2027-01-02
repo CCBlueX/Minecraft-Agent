@@ -46,6 +46,7 @@ use minecraft_agent::world::{BlockKind, Fluid, Mechanics, Region, World};
 #[derive(Clone, Component, Debug)]
 pub struct PlayerState {
     pub player: Player,
+    pub known_movement: DVec3,
     pub motion: Motion,
     pub flies: bool,
 }
@@ -61,6 +62,7 @@ pub(super) fn add_state(
                 pos: dvec3(**position),
                 ..Player::default()
             },
+            known_movement: DVec3::ZERO,
             motion: Motion::new(Mechanics::V26_4_1, MotionTraits::default()),
             flies: false,
         };
@@ -123,6 +125,7 @@ pub(super) fn tick_players(
             true => rockets_of(*bot.id, &rockets),
             false => 0,
         };
+        bot.state.known_movement = DVec3::ZERO;
         let player = bot.state.player;
         if !has_chunk(bot.holder, ChunkPos::from(&*bot.position)) {
             continue;
@@ -136,6 +139,7 @@ pub(super) fn tick_players(
         let input = bot.input();
         let state = &mut *bot.state;
         state.player.tick(&region, &state.motion, &input);
+        state.known_movement = state.player.pos - player.pos;
         bot.show(&region);
         bot.show_flight(&mut commands);
     }

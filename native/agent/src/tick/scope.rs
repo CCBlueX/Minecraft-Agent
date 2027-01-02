@@ -59,7 +59,7 @@ impl TickScope {
         run: impl Future<Output = T> + Send + 'static,
     ) -> Run<T> {
         let shared = Arc::new(Shared::new());
-        let finished = Arc::clone(&shared);
+        let (run, finished) = (Box::pin(run), Arc::clone(&shared));
         let mut runs = self.lock();
         let generation = runs.generation;
         runs.entries.push(Entry {
@@ -92,6 +92,17 @@ impl TickScope {
             }
         }
         self.lock().entries = going;
+    }
+
+    pub fn drop_cancelled(&self) {
+        let cancelled: Vec<Entry> = {
+            let mut runs = self.lock();
+            let generation = runs.generation;
+            let is_over =
+                |entry: &mut Entry| entry.generation < generation || entry.shared.is_cancelled();
+            runs.entries.extract_if(.., is_over).collect()
+        };
+        cancelled.into_iter().for_each(Entry::end);
     }
 
     pub fn cancel_all(&self) {

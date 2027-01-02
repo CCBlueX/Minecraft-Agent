@@ -40,7 +40,7 @@ import kotlin.io.path.Path
  * @agent claude-opus-5-6
  */
 public object NativeLibrary {
-    private const val ABI = 6
+    private const val ABI = 15
     private val LOGGER = LoggerFactory.getLogger("Agent/NativeLibrary")
 
     @Volatile
@@ -81,12 +81,22 @@ public object NativeLibrary {
     }
 
     /**
+     * Loads the library unless the host did, and has [prepare] make ahead what the first use needs.
+     *
      * @agent claude-opus-5-6
      */
     @InternalAgentApi
-    public fun loadInBackground(directory: Path) {
-        if (isRequested.getAndSet(true)) return
-        Thread.ofPlatform().daemon().name("Agent/NativeLibrary").start { load(directory) }
+    public fun loadInBackground(directory: Path, prepare: () -> Unit = {}) {
+        val isLoading = isRequested.getAndSet(true)
+        Thread.ofPlatform().daemon().name("Agent/NativeLibrary").start {
+            if (!isLoading) load(directory)
+            if (!isAvailable) return@start
+            try {
+                prepare()
+            } catch (e: NativeException) {
+                LOGGER.warn("The native library was not prepared", e)
+            }
+        }
     }
 
     private fun find(directory: Path, canDownload: Boolean, listener: LibraryListener): Path {

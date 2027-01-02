@@ -17,13 +17,19 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::Agent;
+use super::{Agent, Body};
+use crate::pathfinder::terrain::Terrain;
+use crate::simulation::Input;
 use std::any::Any;
 use std::mem;
 
 /// @agent claude-opus-5-6
 pub trait Task: Any + Send {
     fn tick(&mut self, agent: &Agent);
+
+    fn guard(&mut self, _: &dyn Body, _: &Terrain, input: Input) -> Input {
+        input
+    }
 }
 
 /// @agent claude-opus-5-6
@@ -87,5 +93,10 @@ impl Tasks {
         for task in &mut self.tasks {
             task.tick(agent);
         }
+    }
+
+    pub(super) fn guard(&mut self, body: &dyn Body, terrain: &Terrain, input: Input) -> Input {
+        let tasks = self.tasks.iter_mut();
+        tasks.fold(input, |input, task| task.guard(body, terrain, input))
     }
 }

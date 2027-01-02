@@ -101,3 +101,57 @@ private fun readJump(from: MemorySegment, jumps: Boolean) = Jump(
  */
 private fun MemorySegment.vec3(at: Long): Vec3 =
     Vec3(get(JAVA_DOUBLE, at), get(JAVA_DOUBLE, at + 8), get(JAVA_DOUBLE, at + 16))
+
+/**
+ * These steps as [readSteps] reads them.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun List<Step>.write(arena: Arena): MemorySegment =
+    arena.allocate(size * STEP, PlayerState.ALIGNMENT).also { to ->
+        forEachIndexed { index, step -> step.write(to.asSlice(index * STEP, STEP)) }
+    }
+
+/**
+ * The blocks these steps break, place and open, step by step.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun List<Step>.changedBlocks(): List<BlockPos> = flatMap { it.breaks + it.places + it.opens }
+
+/**
+ * @agent claude-opus-5-6
+ */
+private fun Step.write(to: MemorySegment) {
+    to.setVec3(0, feet)
+    to.set(JAVA_DOUBLE, 24, cost)
+    to.setBlockPos(88, from)
+    to.setBlockPos(100, this.to)
+    to.set(JAVA_SHORT, 124, breaks.size.toShort())
+    to.set(JAVA_SHORT, 126, places.size.toShort())
+    to.set(JAVA_SHORT, 128, opens.size.toShort())
+    to.set(JAVA_BYTE, 130, move.ordinal.toByte())
+    var flags = 0
+    if (shift) flags = flags or SHIFT
+    if (edge) flags = flags or EDGE
+    if (isUnderWater) flags = flags or UNDER_WATER
+    jump?.let {
+        flags = flags or HAS_JUMP or if (it.jumps) JUMPS else 0
+        to.setVec3(32, it.runUp)
+        to.setVec3(56, it.aim)
+        to.set(JAVA_DOUBLE, 80, it.margin)
+        to.set(JAVA_INT, 112, it.takeoff)
+        to.set(JAVA_INT, 116, it.airTicks)
+        to.set(JAVA_INT, 120, it.hops)
+    }
+    to.set(JAVA_BYTE, 131, flags.toByte())
+}
+
+/**
+ * @agent claude-opus-5-6
+ */
+private fun MemorySegment.setVec3(at: Long, value: Vec3) {
+    set(JAVA_DOUBLE, at, value.x)
+    set(JAVA_DOUBLE, at + 8, value.y)
+    set(JAVA_DOUBLE, at + 16, value.z)
+}

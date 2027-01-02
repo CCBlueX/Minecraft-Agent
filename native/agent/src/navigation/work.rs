@@ -17,12 +17,13 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::body::{Body, Rotation};
+use super::body::{Body, LookPurpose, Rotation};
 use super::rollout::Course;
 use super::sight::{Hit, find_visible, pick};
+use super::turning::{press, press_towards};
 use crate::math::{Aabb, BlockPos, DVec3, Direction, block_pos};
 use crate::pathfinder::walk::{Move, Step};
-use crate::simulation::Input;
+use crate::simulation::{Input, Player};
 use crate::world::{BlockKind, Region};
 
 const USE_DELAY: u8 = 6;
@@ -56,6 +57,22 @@ impl Course<'_> {
             .or_else(places)
             .or_else(|| (!step.opens.is_empty()).then(opens).flatten())
     }
+
+    /// @agent claude-opus-5-6
+    fn stays_on(&self, player: &Player, input: &Input) -> bool {
+        let (mut player, mut view) = (*player, self.view);
+        let sneaking = Input {
+            sneak: true,
+            forward: 0,
+            left: 0,
+            ..*input
+        };
+        let inputs = [*input, sneaking, sneaking, sneaking];
+        inputs.into_iter().all(|input| {
+            self.tick(&mut player, &mut view, input);
+            player.on_ground
+        })
+    }
 }
 
 impl Hands {
@@ -84,7 +101,7 @@ impl Hands {
         }
         match change {
             Change::Break(pos) => self.destroy(body, course, step, pos),
-            Change::Open(pos) => self.open(body, course, step, pos),
+            Change::Open(pos) => self.open(body, course, pos),
             Change::Place(pos) => self.place(body, course, step, pos),
         }
     }
@@ -112,18 +129,16 @@ impl Hands {
         }
     }
 
-    fn open(
-        &mut self,
-        body: &mut (impl Body + ?Sized),
-        course: &Course,
-        step: &Step,
-        pos: BlockPos,
-    ) {
+    fn open(&mut self, body: &mut (impl Body + ?Sized), course: &Course, pos: BlockPos) {
         let region = course.terrain.region();
         let eye = body.player().eye(body.motion());
         let look = find_visible(region, eye, pos, &Direction::ALL, body.reach());
         let look = look.map_or(pos.as_dvec3() + 0.5, |hit| hit.point);
-        self.stand(body, standing(step), look, false);
+        press(
+            body,
+            &Rotation::towards(eye, look).still(),
+            LookPurpose::Aim,
+        );
         if let Some(hit) = hit_in_view(body, region).filter(|hit| hit.pos == pos)
             && !body.player().was_sneaking
             && self.use_delay == 0
@@ -160,7 +175,13 @@ impl Hands {
             };
             let edge = middle + way.normalize_or_zero() * 0.5;
             let look = look.unwrap_or(edge - DVec3::Y * 0.5);
-            self.stand(body, to, look, true);
+            let mut input = self.stance(body, to, look, true);
+            let walking = Input {
+                sneak: false,
+                ..input
+            };
+            input.sneak = !course.stays_on(body.player(), &walking);
+            press(body, &input, LookPurpose::Aim);
         }
         let is_wanted = |hit: &Hit| {
             let faces = hit.pos + hit.side.step() == pos && course.terrain.is_solid(hit.pos);
@@ -172,7 +193,10 @@ impl Hands {
             && self.use_delay == 0
             && body.use_item_on(&hit)
         {
-            self.use_delay = if step.kind == Move::Pillar { 2 } else { 1 };
+            self.use_delay = match step.kind {
+                Move::Pillar => 2,
+                _ => course.abilities.place_pause,
+            };
         }
     }
 
@@ -212,10 +236,16 @@ impl Hands {
         if way.length() > 0.1 {
             press_towards(&mut input, way);
         }
-        body.press(&input);
+        press(body, &input, LookPurpose::Aim);
     }
 
     fn stand(&self, body: &mut (impl Body + ?Sized), to: DVec3, look: DVec3, sneak: bool) {
+        let input = self.stance(body, to, look, sneak);
+        press(body, &input, LookPurpose::Aim);
+    }
+
+    /// @agent claude-opus-5-6
+    fn stance(&self, body: &(impl Body + ?Sized), to: DVec3, look: DVec3, sneak: bool) -> Input {
         let way = (to - body.player().pos).with_y(0.0);
         let rotation = Rotation::towards(body.player().eye(body.motion()), look);
         let mut input = Input {
@@ -228,7 +258,7 @@ impl Hands {
             press_towards(&mut input, way);
             input.sneak |= way.length() < 0.3;
         }
-        body.press(&input);
+        input
     }
 }
 
@@ -246,24 +276,28 @@ fn standing(step: &Step) -> DVec3 {
 }
 
 /// @agent claude-opus-5-6
-pub(super) fn press_towards(input: &mut Input, way: DVec3) {
-    let heading = f64::from(Rotation::towards(DVec3::ZERO, way).y_rot - input.y_rot);
-    let octant = (heading / 45.0).round().rem_euclid(8.0) as usize;
-    const KEYS: [(i8, i8); 8] = [
-        (1, 0),
-        (1, -1),
-        (0, -1),
-        (-1, -1),
-        (-1, 0),
-        (-1, 1),
-        (0, 1),
-        (1, 1),
-    ];
-    (input.forward, input.left) = KEYS[octant];
-}
-
-/// @agent claude-opus-5-6
 pub(super) fn is_in_step(pos: DVec3, step: &Step) -> bool {
     let way = (standing(step) - pos).with_y(0.0);
     way.length() < 0.6 || block_pos(pos) == step.from
+}
+
+/// @agent claude-opus-5-6
+pub(super) fn stand_clear(body: &mut (impl Body + ?Sized), player: &Player, step: &Step) -> bool {
+    let way = (standing(step) - player.pos).with_y(0.0);
+    let is_beside = |pos: &BlockPos| pos.y >= step.from.y && step.kind != Move::Pillar;
+    let stands_in_way = way.length() > 0.2 && step.places.iter().any(is_beside);
+    let slides = player.delta_movement.with_y(0.0).length() > 0.05;
+    if !player.on_ground || !stands_in_way && !slides {
+        return true;
+    }
+    let mut input = Input {
+        y_rot: body.view().y_rot,
+        sneak: true,
+        ..Input::default()
+    };
+    if stands_in_way {
+        press_towards(&mut input, way);
+    }
+    press(body, &input, LookPurpose::Movement);
+    false
 }

@@ -33,6 +33,7 @@ pub struct Options {
     pub can_open_doors: bool,
     pub can_sprint: bool,
     pub risky_jumps: bool,
+    pub place_pause: u8,
     pub max_fall: i32,
     pub max_dive: i32,
     pub reserved: Arc<FxHashSet<BlockPos>>,
@@ -47,6 +48,7 @@ impl Default for Options {
             can_open_doors: true,
             can_sprint: true,
             risky_jumps: false,
+            place_pause: 8,
             max_fall: 3,
             max_dive: 300,
             reserved: Arc::default(),
@@ -75,6 +77,7 @@ impl Options {
             } else {
                 0
             },
+            place_pause: self.place_pause,
             can_parkour: self.can_parkour,
             risky_jumps: self.risky_jumps,
             can_sprint: self.can_sprint && traits.can_sprint,

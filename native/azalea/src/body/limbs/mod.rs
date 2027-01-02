@@ -46,23 +46,26 @@ use azalea::packet::game::SendGamePacketEvent;
 use azalea::protocol::packets::Packet;
 use azalea::protocol::packets::game::s_player_action::Action;
 use azalea::protocol::packets::game::{
-    ServerboundGamePacket, ServerboundPlayerAction, ServerboundSetCarriedItem,
+    ServerboundGamePacket, ServerboundPlayerAction, ServerboundPunch, ServerboundSetCarriedItem,
 };
 use azalea::registry::builtin::{Attribute, MobEffect};
 use minecraft_agent::item::{self, Offer};
-use minecraft_agent::math::{self, Aabb, Direction};
+use minecraft_agent::math::{self, Aabb, DVec3, Direction};
 use minecraft_agent::navigation::{Hit, Rotation};
 use minecraft_agent::simulation::{Input, Motion, MotionTraits, Player};
-use minecraft_agent::skills::{Body, Effect, EffectKind, Entity as Seen, Vitals};
+use minecraft_agent::skills::{Body, Effect, EffectKind, Entity as Seen, Screen, Vitals};
 use minecraft_agent::world::{BlockFlag, BlockKind, Mechanics};
 use std::mem;
 
 /// @agent claude-opus-5-6
 pub(crate) struct Limbs {
     pub entities: Vec<Seen>,
+    pub screen: Screen,
+    spends_materials: bool,
     pub clicks: Clicks,
     id: MinecraftEntityId,
     player: Player,
+    known_movement: DVec3,
     motion: Motion,
     rotation: Rotation,
     world: Option<SharedWorld>,
@@ -80,6 +83,8 @@ pub(crate) struct Limbs {
     digging: Digging,
     destroy_speed: DestroySpeed,
     is_creative: bool,
+    deaths: u32,
+    dead_ticks: u8,
     is_sneaking: bool,
     predictions: BlockStatePredictionHandler,
     sent_slot: Option<u8>,
@@ -116,9 +121,12 @@ impl Default for Limbs {
     fn default() -> Self {
         Self {
             entities: Vec::new(),
+            screen: Screen::default(),
+            spends_materials: false,
             clicks: Clicks::default(),
             id: MinecraftEntityId::default(),
             player: Player::default(),
+            known_movement: DVec3::ZERO,
             motion: Motion::new(Mechanics::V26_4_1, MotionTraits::default()),
             rotation: Rotation::default(),
             world: None,
@@ -136,6 +144,8 @@ impl Default for Limbs {
             digging: Digging::default(),
             destroy_speed: DestroySpeed::default(),
             is_creative: false,
+            deaths: 0,
+            dead_ticks: 0,
             is_sneaking: false,
             predictions: BlockStatePredictionHandler::default(),
             sent_slot: None,
@@ -160,8 +170,12 @@ pub(super) fn effects(effects: &ActiveEffects) -> Vec<Effect> {
         (MobEffect::Absorption, EffectKind::Absorption),
     ];
     let active = kinds.into_iter().filter_map(|(effect, kind)| {
-        let amplifier = effects.get_level(effect)?.clamp(0, 255) as u8;
-        Some(Effect { kind, amplifier })
+        let data = effects.get(effect)?;
+        Some(Effect {
+            kind,
+            amplifier: data.amplifier.clamp(0, 255) as u8,
+            duration: data.duration.max(0) as u32,
+        })
     });
     active.collect()
 }
@@ -177,6 +191,7 @@ impl Limbs {
         self.orders = Orders::default();
         self.id = *bot.id;
         self.player = bot.state.player;
+        self.known_movement = bot.state.known_movement;
         if self.motion.traits() != bot.state.motion.traits() {
             self.motion = bot.state.motion.clone();
         }
@@ -196,14 +211,21 @@ impl Limbs {
         let attributes = &*bot.attributes;
         let (health, absorption, hunger, air, active, bed) = &bot.vitals;
         let max_health = attributes.get(Attribute::MaxHealth);
+        let deaths = bot.looks.map_or(0, |looks| looks.deaths);
+        self.dead_ticks = match mem::replace(&mut self.deaths, deaths) < deaths {
+            true => 2,
+            false => self.dead_ticks.saturating_sub(1),
+        };
         self.vitals = Vitals {
-            health: ***health,
+            health: if self.dead_ticks > 0 { 0.0 } else { ***health },
             max_health: max_health.unwrap_or(20.0) as f32,
             absorption: ***absorption,
             food_level: hunger.food.min(20) as u8,
             air_supply: ***air,
             effects: effects(active),
             is_sleeping: bed.is_some(),
+            hurt_time: bot.looks.map_or(0, |looks| looks.hurt_time),
+            last_hurt_by: bot.looks.and_then(|looks| looks.hurt_by),
         };
         self.destroy_speed = DestroySpeed::new(attributes, active);
         self.is_sneaking = bot.movement.trying_to_crouch;
@@ -278,6 +300,12 @@ impl Limbs {
         P: Into<ServerboundGamePacket>,
     {
         self.orders.packets.push(packet.into_variant().into());
+    }
+
+    fn punch(&mut self) {
+        self.send(ServerboundPunch);
+        self.orders.has_attacked = true;
+        self.attack_strength = 0.0;
     }
 
     fn let_go(&mut self, flies: bool) {

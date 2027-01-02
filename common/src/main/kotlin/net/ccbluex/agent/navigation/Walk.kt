@@ -20,6 +20,7 @@
 package net.ccbluex.agent.navigation
 
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.pathfinder.route.Destination
 import java.util.function.Consumer
 
 /**
@@ -55,12 +56,12 @@ internal class Walk(
     }
 
     /**
-     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
      */
-    class Fixed(private val goal: Vec3, private val radius: Double) : DestinationSource {
+    class Fixed(private val destination: Destination) : DestinationSource {
 
-        override fun goal(): Vec3 = goal
+        override fun goal(): Vec3 = destination.ends.first()
 
-        override fun radius(): Double = radius
+        override fun destination(): Destination = destination
     }
 }

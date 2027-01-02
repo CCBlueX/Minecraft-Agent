@@ -53,7 +53,7 @@ pub struct Player {
 }
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[repr(C)]
 pub struct Input {
     pub y_rot: f32,
@@ -68,7 +68,7 @@ pub struct Input {
 }
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 #[repr(C)]
 pub struct MotionTraits {
     pub gravity: f64,
@@ -152,6 +152,22 @@ impl TryFrom<&Player> for simulation::Player {
             steps: player.steps,
             ..Self::default()
         })
+    }
+}
+
+impl From<&simulation::Input> for Input {
+    fn from(input: &simulation::Input) -> Self {
+        Self {
+            y_rot: input.y_rot,
+            x_rot: input.x_rot,
+            forward: input.forward,
+            left: input.left,
+            jump: input.jump.into(),
+            sneak: input.sneak.into(),
+            sprint: input.sprint.into(),
+            ledge_stop: input.ledge_stop as u8,
+            reserved: [0; 2],
+        }
     }
 }
 

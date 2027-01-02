@@ -111,7 +111,15 @@ internal class SkillRunner(skills: List<Technique>) {
     var active: Technique? = null
         private set
 
-    /** @agent gemini-4-neon */
+    /**
+     * The skill that starts once the hands are free.
+     */
+    private var awaited: Technique? = null
+
+    /**
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
     fun run(fight: BuiltInFight, isReacted: Boolean = true) {
         val running = active
         if (running != null && !running.interruptible) {
@@ -119,6 +127,12 @@ internal class SkillRunner(skills: List<Technique>) {
             return
         }
         val picked = nextSkill(fight, isReacted)
+        awaited = picked?.takeIf { fight.body.isUsingItem }
+        if (awaited != null) {
+            end(fight)
+            fight.releaseItem()
+            return
+        }
         if (picked != null) {
             val favour = favour(fight.personality.fighting, picked.kind)
             end(fight)
@@ -131,6 +145,7 @@ internal class SkillRunner(skills: List<Technique>) {
         active?.let { if (!it.tick(fight)) end(fight) }
     }
 
+    /** @agent claude-opus-5-6 */
     private fun nextSkill(fight: BuiltInFight, isReacted: Boolean): Technique? {
         val current = active
         for (skill in skills) {
@@ -138,7 +153,8 @@ internal class SkillRunner(skills: List<Technique>) {
             val allowed = (isReacted || skill.isDefensive) && fight.tick >= skill.readyAt && skill.can(fight)
             if (!allowed) continue
             val favour = favour(fight.personality.fighting, skill.kind)
-            if (skill.essential || fight.random.nextDouble() < fight.use.skill * favour) return skill
+            val isSure = skill.essential || skill === awaited
+            if (isSure || fight.random.nextDouble() < fight.use.skill * favour) return skill
             skill.readyAt = fight.tick + RETRY_TICKS
         }
         return null

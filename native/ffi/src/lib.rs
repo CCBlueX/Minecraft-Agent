@@ -17,17 +17,30 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+mod aim_control;
+mod catalog;
+mod entity;
 mod error;
 mod fields;
+mod fight;
 mod flight;
+mod follower;
 mod glide;
+mod item;
 mod memory;
 mod numbers;
 mod player;
+mod puppet;
 mod registry;
+mod rules;
+mod run;
+mod score;
 mod search;
+mod senses;
 mod shapes;
 mod terrain;
+mod void_rescue;
+mod worker;
 mod world;
 
 #[cfg(test)]
@@ -36,5 +49,5 @@ mod tests;
 /// @agent claude-opus-5-6
 #[unsafe(no_mangle)]
 pub extern "C" fn ma_abi_version() -> u32 {
-    6
+    15
 }

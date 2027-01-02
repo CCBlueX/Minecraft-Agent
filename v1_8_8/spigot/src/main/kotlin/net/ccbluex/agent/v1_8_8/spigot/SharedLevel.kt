@@ -45,14 +45,28 @@ public fun World.toNative(registry: BlockRegistry): LevelSections =
  */
 @InternalAgentApi
 public fun LevelSections.putChunk(chunk: Chunk) {
-    chunk.sections.forEachIndexed { y, section ->
-        if (section == null || section.a()) {
-            putAir(chunk.locX, y, chunk.locZ)
-        } else {
-            val ids = section.idArray
-            putStates(chunk.locX, y, chunk.locZ, ids, placedShapes(chunk, y, ids))
-        }
-    }
+    for (y in chunk.sections.indices) putSection(chunk, y)
+}
+
+/**
+ * Copies the section [y] of [chunk]. Call on the server thread.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun LevelSections.putSection(chunk: Chunk, y: Int): Unit = copySection(chunk, y)(this)
+
+/**
+ * Copies the section [y] of [chunk] for a world that gets it on any thread. Call on the server thread.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun copySection(chunk: Chunk, y: Int): (LevelSections) -> Unit {
+    val section = chunk.sections[y]
+    val (x, z) = chunk.locX to chunk.locZ
+    if (section == null || section.a()) return { it.putAir(x, y, z) }
+    val ids = section.idArray.clone()
+    val shapes = placedShapes(chunk, y, ids)
+    return { it.putStates(x, y, z, ids, shapes) }
 }
 
 /**

@@ -49,14 +49,14 @@ import net.ccbluex.agent.world.entity.LivingEntity
  */
 internal object Clutch {
 
-    private val SUPPORTS = Direction.Plane.HORIZONTAL.toList() + Direction.DOWN
+    private val SUPPORTS = Direction.Plane.HORIZONTAL.toList() + Direction.DOWN + Direction.UP
 
     /**
      * A fall gives a few ticks, so the look is a flick a body paces at flick speed, not the aim's: at the aim's pace
      * of a normal bot (15 degrees of yaw, 10.5 of pitch a tick) it takes seven ticks to look down from level.
      */
     val LOOK = LookPurpose.STEER
-    private const val PLACE_REACH = 4.5
+    const val PLACE_REACH = 4.5
 
     /**
      * How many cells out from where the body comes down the chain of blocks may start.
@@ -68,6 +68,7 @@ internal object Clutch {
      * One tick of placing; false when nothing in reach can catch the fall.
      *
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     fun tick(agent: Agent): Boolean {
         val body = agent.body
@@ -87,11 +88,14 @@ internal object Clutch {
         val cells = placement.cells
         val aim = placement.aim
 
-        if (body.isUsingItem) body.releaseUsingItem()
-        body.hold(slot)
-        aimedFace(body, cells)?.let { hit ->
-            if (agent.navigator.useItemOn(InteractionHand.MAIN_HAND, hit)) {
-                agent.decide("Clutch block", 1.0, "falling at ${hit.blockPos.relative(hit.direction).y}")
+        if (body.isUsingItem) {
+            body.releaseUsingItem()
+        } else {
+            body.hold(slot)
+            aimedFace(body, cells)?.let { hit ->
+                if (agent.navigator.useItemOn(InteractionHand.MAIN_HAND, hit)) {
+                    agent.decide("Clutch block", 1.0, "falling at ${hit.blockPos.relative(hit.direction).y}")
+                }
             }
         }
         body.look(ViewRotation.fromVector(aim.subtract(eyes)), LOOK)
@@ -183,6 +187,7 @@ internal object Clutch {
             val point = clickPoint(support, face.opposite, seed xor support.asLong())
             val way = point.subtract(eyes)
             if (way.lengthSqr() > PLACE_REACH * PLACE_REACH) continue
+            if (face == Direction.UP && way.dot(face.opposite.unitVec3) >= -0.05) continue
             val alignment = way.normalize().dot(looking)
             if (best == null || alignment > best.second) best = point to alignment
         }

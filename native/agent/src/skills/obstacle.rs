@@ -26,6 +26,8 @@ use std::sync::Arc;
 pub enum Obstacle {
     #[error("the player died")]
     Died,
+    #[error("the target got away")]
+    Escaped,
     #[error("the inventory is full")]
     Full,
     #[error("no way to {0}")]

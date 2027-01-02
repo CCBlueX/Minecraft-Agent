@@ -31,7 +31,7 @@ mod stacks;
 pub(crate) mod tools;
 
 pub(crate) use bot::Bot;
-pub(crate) use catalog::catalog;
+pub(crate) use catalog::{catalog, spending_catalog};
 pub(crate) use clicks::send_clicks;
 #[cfg(test)]
 pub(crate) use digging::{Digging, Stroke};
@@ -42,6 +42,6 @@ pub(crate) use hands::{Hands, tick_hands, update_hands};
 pub(crate) use hud::update_hud;
 pub(crate) use interpolation::{Interpolations, tick_interpolations, update_interpolations};
 pub(crate) use limbs::Limbs;
-pub(crate) use packets::{Cooldowns, Offers, reset_slots, tick_senses, update_senses};
+pub(crate) use packets::{Cooldowns, Fallen, Offers, reset_slots, tick_senses, update_senses};
 
 pub use hud::{Hud, Sidebar};

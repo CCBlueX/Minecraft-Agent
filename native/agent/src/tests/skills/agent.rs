@@ -19,11 +19,12 @@
 
 use super::puppet::Theater;
 use crate::item::Click;
-use crate::math::{BlockPos, block_pos};
-use crate::navigation::Ending;
-use crate::pathfinder::route::Blocks;
+use crate::math::{BlockPos, DVec3, block_pos};
+use crate::navigation::{Ending, Options};
+use crate::pathfinder::route::{Blocks, Near};
 use crate::simulation::Input;
 use crate::skills::{Agent, Task};
+use crate::testing::{AIR, STONE};
 use crate::tick::{next_tick, tick_until};
 use std::mem;
 use std::sync::{Arc, Mutex};
@@ -183,4 +184,29 @@ fn a_click_shows_in_the_same_tick() {
         });
     });
     assert_eq!(theater.count("oak_log"), 3);
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn a_bot_at_the_edge_of_a_block_pillars_up() {
+    let mut theater = Theater::new(BlockPos::new(1, 11, 0), |pos| {
+        let is_wall = pos.x >= 2 && pos.y <= 14;
+        let is_ledge = pos == BlockPos::new(1, 10, 0);
+        if is_wall || is_ledge { STONE } else { AIR }
+    });
+    theater.give(&[(0, "cobblestone", 16)]);
+    theater.puppet(|puppet| puppet.player.pos.x = 0.76);
+    let options = Options {
+        can_place: true,
+        ..Options::default()
+    };
+    let top = Near {
+        center: DVec3::new(5.5, 15.0, 0.5),
+        radius: 1.0,
+    };
+    let ending = theater.play(400, |agent| async move {
+        let ending = agent.walk_with(top, options).await;
+        (ending == Ending::Arrived, agent.player().pos)
+    });
+    assert!(ending.0, "{ending:?}");
 }

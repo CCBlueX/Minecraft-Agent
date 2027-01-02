@@ -81,7 +81,7 @@ public open class ClientBody @JvmOverloads constructor(turning: Turning = Turnin
      * How movement, aim and steering rotations are turned to; the default eases in as a hand does, and
      * [Turning.instant] leaves the pace to the host's own rotation system.
      */
-    public var turning: Turning = turning
+    final override var turning: Turning = turning
         set(value) {
             field = value
             view.updateTurning(value)
@@ -90,8 +90,17 @@ public open class ClientBody @JvmOverloads constructor(turning: Turning = Turnin
     private val minecraft: Minecraft
         get() = Minecraft.getInstance()
 
+    private var lastPlayer: Pair<LocalPlayer, Player>? = null
+
+    /**
+     * @agent claude-opus-5-6
+     */
     override val player: Player
-        get() = localPlayer.toAgent()
+        get() {
+            val player = localPlayer
+            lastPlayer?.let { (last, view) -> if (last === player) return view }
+            return player.toAgent().also { lastPlayer = player to it }
+        }
 
     private val localPlayer: LocalPlayer
         get() = checkNotNull(minecraft.player) { "There is no local player" }

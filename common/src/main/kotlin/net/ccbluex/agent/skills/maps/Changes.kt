@@ -22,6 +22,7 @@ package net.ccbluex.agent.skills.maps
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.world.block.BlockState
+import net.ccbluex.agent.world.block.BlockStateProperties
 import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.entity.Player
@@ -150,7 +151,8 @@ internal class Changes {
     fun blockChanged(pos: BlockPos, state: BlockState, near: Vec3) {
         val center = Vec3.atCenterOf(pos)
         if (center.distanceTo(near) > NEAR) return
-        add(if (state.isAir) Kind.REMOVED else Kind.SET, center, state.block.id)
+        val opened = state.isAir || state.getOptionalValue(BlockStateProperties.OPEN) == true
+        add(if (opened) Kind.REMOVED else Kind.SET, center, state.block.id)
     }
 
     /**

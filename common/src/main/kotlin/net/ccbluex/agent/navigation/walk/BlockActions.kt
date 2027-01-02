@@ -23,9 +23,12 @@ import it.unimi.dsi.fastutil.longs.LongOpenHashSet
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.natives.BlockInteractions
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.navigation.pick
+import net.ccbluex.agent.pathfinder.walk.Step
+import net.ccbluex.agent.world.BlockHitResult
 import net.ccbluex.agent.world.HitResult
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.block.BlockState
@@ -44,7 +47,7 @@ import net.ccbluex.agent.world.entity.Inventory
  * @agent claude-fable-5-2
  * @agent gemini-4-neon
  */
-internal class BlockActions(private val context: NavigationContext) {
+internal class BlockActions(private val context: NavigationContext) : BlockInteractions {
 
     private val targets = BlockTargets(context)
     private val verdicts = BlockVerdicts(context)
@@ -59,6 +62,10 @@ internal class BlockActions(private val context: NavigationContext) {
     var rotation: ViewRotation? = null
         private set
 
+    /**
+     * Whether the tool to dig with is in the hand, which takes standing still when it lies in the backpack.
+     */
+    private var isToolReady = true
     private var useCooldown = 0
     private var ticks = 0
 
@@ -69,6 +76,12 @@ internal class BlockActions(private val context: NavigationContext) {
 
     val isActive: Boolean
         get() = action != null
+
+    /**
+     * Whether the library walks and says what to do to blocks.
+     */
+    val isGuided: Boolean
+        get() = action is Action.Guided
 
     fun isUnconfirmed(pos: BlockPos) = verdicts.isUnconfirmed(pos)
 
@@ -125,11 +138,30 @@ internal class BlockActions(private val context: NavigationContext) {
         action = Action.Open(pos)
     }
 
+    /**
+     * The library changes a block on the way to [pos] itself and aims along [view].
+     *
+     * @agent claude-opus-5-6
+     */
+    fun guide(pos: BlockPos, view: ViewRotation) {
+        if (action !is Action.Guided) action = Action.Guided(pos)
+        rotation = view
+        body.look(view, LookPurpose.AIM)
+    }
+
+    /**
+     * Whether the server has not answered yet what was done to a block of [step].
+     *
+     * @agent claude-opus-5-6
+     */
+    fun awaitsAnswer(step: Step): Boolean = step.breaks.any { verdicts.isDug(it) } ||
+        step.opens.any(verdicts::isOpenUnconfirmed) || step.places.any(verdicts::isUnconfirmed)
+
     fun idle() {
         val stopped = action ?: return
         action = null
         rotation = null
-        if (stopped is Action.Mine) {
+        if (stopped is Action.Mine || stopped is Action.Guided) {
             verdicts.stopDigging()
         }
         body.releaseHotbarSlot()
@@ -152,6 +184,7 @@ internal class BlockActions(private val context: NavigationContext) {
 
             is Action.Open -> if (level.getBlockState(action.pos).isOpenOrGone) null else targets.aimAt(action.pos)
             is Action.Mine -> targets.aimAt(action.pos)
+            is Action.Guided -> null
         } ?: return
 
         rotation = aim
@@ -169,13 +202,16 @@ internal class BlockActions(private val context: NavigationContext) {
         verdicts.expire(ticks)
 
         when (val action = action) {
-            is Action.Mine -> breakTick(action.pos)
+            is Action.Mine -> {
+                holdTool(action.pos)
+                breakTick(action.pos)
+            }
             is Action.Open -> openTick(action.pos)
             is Action.Place -> if (action.ready) {
                 val plan = if (action.held != null) targets.heldClick(action.pos, body.sentRotation) else action.plan
                 plan?.let(::placeTick)
             }
-            null -> Unit
+            is Action.Guided, null -> Unit
         }
     }
 
@@ -190,8 +226,7 @@ internal class BlockActions(private val context: NavigationContext) {
             return
         }
 
-        targets.diggingSlot(state)?.let { body.selectHotbarSlot(context.toHotbar(it) ?: return) }
-
+        if (!isToolReady) return
         val reach = body.player.blockInteractionRange() + 1.0
         val hit = body.player.pick(body.sentRotation, reach)
         if (hit.type != HitResult.Type.BLOCK || hit.blockPos != pos) {
@@ -213,22 +248,56 @@ internal class BlockActions(private val context: NavigationContext) {
     }
 
     /**
+     * @agent claude-opus-5-6
+     */
+    override fun holdTool(pos: BlockPos) {
+        val wanted = targets.diggingSlot(level.getBlockState(pos))
+        val slot = wanted?.let(context::toHotbar)
+        isToolReady = wanted == null || slot != null
+        slot?.let(body::selectHotbarSlot)
+    }
+
+    override fun destroy(hit: BlockHitResult) {
+        if (hit.blockPos.asLong() !in verdicts.unbreakable) breakTick(hit.blockPos)
+    }
+
+    override fun stopDestroying() = verdicts.stopDigging()
+
+    override fun holdBlock(): Boolean {
+        val slot = targets.placeableSlot() ?: return false
+        if (slot >= 0) body.selectHotbarSlot(slot)
+        return true
+    }
+
+    /**
+     * Opens the block [hit], or places one against it.
+     */
+    override fun useItemOn(hit: BlockHitResult): Boolean {
+        if (level.getBlockState(hit.blockPos).hasProperty(BlockStateProperties.OPEN)) return openTick(hit.blockPos)
+        val plan = targets.heldClick(hit.blockPos.relative(hit.direction), body.sentRotation) ?: return false
+        return placeTick(plan)
+    }
+
+    /**
+     * Whether it clicked the door, trapdoor or fence gate at [pos].
+     *
      * @agent claude-opus-5-5
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
-    private fun openTick(pos: BlockPos) {
+    private fun openTick(pos: BlockPos): Boolean {
         val state = level.getBlockState(pos)
         if (useCooldown > 0 || state.isOpenOrGone) {
-            return
+            return false
         }
 
         val hit = body.player.pick(body.sentRotation, body.player.blockInteractionRange())
-        if (hit.type == HitResult.Type.BLOCK && hit.blockPos.isPartOf(pos, state)) {
-            if (body.useItemOn(InteractionHand.MAIN_HAND, hit)) {
-                verdicts.recordOpened(pos, ticks)
-            }
-            useCooldown = USE_COOLDOWN_TICKS
+        if (hit.type != HitResult.Type.BLOCK || !hit.blockPos.isPartOf(pos, state)) return false
+        if (body.useItemOn(InteractionHand.MAIN_HAND, hit)) {
+            verdicts.recordOpened(pos, ticks)
         }
+        useCooldown = USE_COOLDOWN_TICKS
+        return true
     }
 
     /**
@@ -244,23 +313,26 @@ internal class BlockActions(private val context: NavigationContext) {
     }
 
     /**
+     * Whether it placed the block.
+     *
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
-    private fun placeTick(plan: BlockTargets.Plan) {
+    private fun placeTick(plan: BlockTargets.Plan): Boolean {
         if (!level.getBlockState(plan.pos).canBeReplaced() || body.player.boundingBox.intersects(AABB(plan.pos))) {
-            return
+            return false
         }
         val stackSlot = if (plan.slot < 0) Inventory.SLOT_OFFHAND else plan.slot
         if (!context.options().placeableBlocks.isPlaceable(body.player.inventory.getItem(stackSlot))) {
-            return
+            return false
         }
-        val hit = body.pick(plan.against, plan.face) ?: return
+        val hit = body.pick(plan.against, plan.face) ?: return false
         if (plan.slot >= 0) {
             body.selectHotbarSlot(plan.slot)
         }
-        if (body.useItemOn(plan.hand, hit)) {
-            verdicts.recordPlaced(hit.blockPos.relative(hit.direction), ticks)
-        }
+        val isPlaced = body.useItemOn(plan.hand, hit)
+        if (isPlaced) verdicts.recordPlaced(hit.blockPos.relative(hit.direction), ticks)
+        return isPlaced
     }
 
     /**
@@ -291,6 +363,7 @@ internal class BlockActions(private val context: NavigationContext) {
     private sealed class Action(val pos: BlockPos) {
         class Mine(pos: BlockPos) : Action(pos)
         class Open(pos: BlockPos) : Action(pos)
+        class Guided(pos: BlockPos) : Action(pos)
         class Place(pos: BlockPos, var ready: Boolean) : Action(pos) {
             var plan: BlockTargets.Plan? = null
             var held: ViewRotation? = null

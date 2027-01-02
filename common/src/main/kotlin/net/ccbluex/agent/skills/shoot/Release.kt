@@ -40,14 +40,14 @@ internal class Release(private val requiredHitChance: RequiredHitChance) {
         expected.clear()
     }
 
-    fun isDue(target: UUID, tick: Int, aim: Aim, view: ViewRotation, overdrawnTicks: Int): Boolean =
+    fun isDue(target: UUID, tick: Int, aim: Found, view: ViewRotation, overdrawnTicks: Int): Boolean =
         aim.along(view).hitChance >= requiredHitChance.at(aim.distance, overdrawnTicks) &&
             isSteady(target, tick, aim, view, overdrawnTicks)
 
     /**
      * @agent gemini-4-neon
      */
-    fun isSteady(target: UUID, tick: Int, aim: Aim, view: ViewRotation, overdrawnTicks: Int): Boolean {
+    fun isSteady(target: UUID, tick: Int, aim: Found, view: ViewRotation, overdrawnTicks: Int): Boolean {
         val shot = aim.along(view)
         val player = aim.target
         val distance = aim.distance

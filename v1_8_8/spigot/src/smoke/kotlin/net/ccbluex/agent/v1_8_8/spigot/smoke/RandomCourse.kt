@@ -40,20 +40,36 @@ import org.bukkit.Material
 import org.bukkit.World
 import org.bukkit.craftbukkit.v1_8_R3.CraftWorld
 import org.bukkit.craftbukkit.v1_8_R3.entity.CraftPlayer
+import org.bukkit.enchantments.Enchantment
+import org.bukkit.inventory.ItemStack
 import java.lang.reflect.Field
 import kotlin.random.Random
+import net.minecraft.server.v1_8_R3.Material as McMaterial
 
 /**
- * A walled square of random 1.8 blocks on which the native library and the server move a bot with the same keys.
+ * A walled square of random 1.8 [blocks] on which the native library and the server move a bot with the same keys.
  *
  * @agent claude-opus-5-6
  */
 @OptIn(InternalAgentApi::class)
-internal class RandomCourse(private val bukkit: World, x0: Int, private val ground: Int, z0: Int) {
+internal class RandomCourse(
+    private val bukkit: World,
+    x0: Int,
+    private val ground: Int,
+    z0: Int,
+    private val blocks: List<Pair<Material, Int>>,
+) {
     private val world = (bukkit as CraftWorld).handle
     private val random = Random(1)
     private val min = BlockPos(x0, ground - 1, z0)
     private val max = BlockPos(x0 + SIZE, ground + WALL, z0 + SIZE)
+
+    var ticksInWater = 0
+        private set
+    var ticksInLava = 0
+        private set
+    var ticksClimbing = 0
+        private set
 
     /**
      * Builds the course and plays it; the first difference of each run that had one, [body] being moved by the server.
@@ -81,18 +97,25 @@ internal class RandomCourse(private val bukkit: World, x0: Int, private val grou
     private fun run(region: LevelRegion, body: BotBody): String? {
         val game = (body.entity as CraftPlayer).handle
         val (x, z) = listOf(min.x, min.z).map { random.nextDouble(it + 2.0, it + SIZE - 1.0) }
+        val depthStrider = random.nextInt(4)
+        body.entity.inventory.boots = boots(depthStrider)
         body.moveTo(x, ground + 4.0, z, 0f, 0f)
         press(body, PlayerInput(Input.EMPTY, 0f))
         game.motX = 0.0
         game.motZ = 0.0
+        game.fallDistance = 0f
+        game.tickFluids()
         game.m()
         game.N = 0f
         NEXT_STEP.setInt(game, 1)
         val player = PlayerState().also {
             it.pos = Vec3(game.locX, game.locY, game.locZ)
             it.deltaMovement = Vec3(game.motX, game.motY, game.motZ)
+            it.onGround = game.onGround
             it.horizontalCollision = game.positionChanged
+            it.fallDistance = game.fallDistance.toDouble()
         }
+        val traits = PlayerTraits(waterEfficiency = depthStrider / 3f)
         var input = PlayerInput(Input.EMPTY, 0f)
         for (tick in 0 until TICKS) {
             if (random.nextInt(6) == 0) input = randomInput()
@@ -100,9 +123,14 @@ internal class RandomCourse(private val bukkit: World, x0: Int, private val grou
             press(body, input)
             // 1.8 carries its bounding box from tick to tick, the library works it out from the position
             game.setPosition(game.locX, game.locY, game.locZ)
+            game.tickFluids()
+            val isEyeInWater = game.a(McMaterial.WATER)
             game.m()
-            region.tick(player, PlayerTraits(), listOf(input))
-            val moved = listOf(player.pos, player.deltaMovement, player.onGround, player.horizontalCollision)
+            region.tick(player, traits, listOf(input))
+            val moved = listOf(
+                player.pos, player.deltaMovement, player.onGround, player.horizontalCollision, player.fallDistance,
+            )
+            if (player.isEyeInWater != isEyeInWater) return "tick $tick, $input\n$before\neyes in water $isEyeInWater"
             if (moved != describe(game)) return "tick $tick, $input\n$before\n${describe(game)}\n$moved"
         }
         return null
@@ -110,8 +138,24 @@ internal class RandomCourse(private val bukkit: World, x0: Int, private val grou
 
     private fun describe(game: EntityPlayer) = listOf(
         Vec3(game.locX, game.locY, game.locZ), Vec3(game.motX, game.motY, game.motZ), game.onGround,
-        game.positionChanged,
+        game.positionChanged, game.fallDistance.toDouble(),
     )
+
+    /**
+     * What Entity.K does about water and lava before the movement, without the damage.
+     */
+    private fun EntityPlayer.tickFluids() {
+        if (W()) ticksInWater++
+        if (ab()) {
+            ticksInLava++
+            fallDistance *= 0.5f
+        }
+        if (k_()) ticksClimbing++
+    }
+
+    private fun boots(depthStrider: Int) = ItemStack(Material.DIAMOND_BOOTS).apply {
+        if (depthStrider > 0) addEnchantment(Enchantment.DEPTH_STRIDER, depthStrider)
+    }
 
     private fun press(body: BotBody, input: PlayerInput) {
         val keys = input.keys
@@ -136,25 +180,25 @@ internal class RandomCourse(private val bukkit: World, x0: Int, private val grou
             val isWall = pos.x == min.x || pos.x == max.x || pos.z == min.z || pos.z == max.z
             val (type, data) = when {
                 isWall || pos.y < ground -> Material.STONE to 0
-                pos.y < ground + 2 && random.nextInt(4) == 0 -> BLOCKS.random(random)
+                pos.y < ground + 2 && random.nextInt(4) == 0 -> blocks.random(random)
                 else -> Material.AIR to 0
             }
             bukkit.getBlockAt(pos.x, pos.y, pos.z).setTypeIdAndData(type.id, data.toByte(), false)
         }
     }
 
-    private companion object {
+    companion object {
         /**
          * The distance walked at which the game next steps on a block, which is when slime slows a player.
          */
-        val NEXT_STEP: Field = Entity::class.java.getDeclaredField("h").apply { isAccessible = true }
+        private val NEXT_STEP: Field = Entity::class.java.getDeclaredField("h").apply { isAccessible = true }
 
         const val SIZE = 20
-        const val WALL = 6
-        const val RUNS = 1000
-        const val TICKS = 200
+        private const val WALL = 6
+        private const val RUNS = 1000
+        private const val TICKS = 200
 
-        val BLOCKS = listOf(
+        val LAND = listOf(
             Material.STEP to 0, Material.STEP to 8, Material.COBBLESTONE_STAIRS to 0, Material.COBBLESTONE_STAIRS to 3,
             Material.COBBLESTONE_STAIRS to 6, Material.FENCE to 0, Material.COBBLE_WALL to 0, Material.THIN_GLASS to 0,
             Material.IRON_FENCE to 0, Material.CARPET to 0, Material.SNOW to 0, Material.SNOW to 5, Material.CHEST to 2,
@@ -164,5 +208,9 @@ internal class RandomCourse(private val bukkit: World, x0: Int, private val grou
             Material.LONG_GRASS to 1, Material.RAILS to 0, Material.CAKE_BLOCK to 2, Material.BREWING_STAND to 0,
             Material.WEB to 0, Material.SLIME_BLOCK to 0,
         )
+
+        val FLUIDS = LAND + List(2) { Material.STATIONARY_LAVA to 0 } + List(3) { Material.VINE to 1 } +
+            (2..5).map { Material.LADDER to it } + List(20) { Material.STATIONARY_WATER to 0 } +
+            (1..15).flatMap { listOf(Material.WATER to it, Material.STATIONARY_WATER to it, Material.LAVA to it) }
     }
 }

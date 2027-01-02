@@ -156,8 +156,10 @@ class LibraryFallbackTest {
                 destroySpeed = 1f,
             )
         }
-        val block = BlockEntry(emptySet(), emptySet(), 0.6f, 1f, 1f, 0f, 0f)
-        assertFailsWith<IllegalArgumentException> { BlockRegistry(MovementRules.V26_4_1, listOf(block), states) }
+        val block = BlockEntry(emptySet(), emptySet(), 0.6f, 1f, 1f, 0f, 0f, "stone")
+        assertFailsWith<IllegalArgumentException> {
+            BlockRegistry(MovementRules.V26_4_1, listOf(block), states, emptyList())
+        }
     }
 
     @Test
@@ -180,8 +182,8 @@ class LibraryFallbackTest {
             override val size: Int get() = super.size.also { if (it < 100) add(it.toLong()) }
         }
         Arena.ofConfined().use { arena ->
-            val blocks = walled.snapshot()
-            val abilities = AbilitiesBuffer(arena, walkAbilities(avoid = growing), canOpenDoors = false, blocks)
+            val walk = walkAbilities(avoid = growing)
+            val abilities = AbilitiesBuffer(arena, walk, canOpenDoors = false, walled.snapshot().breakTicks(walk))
             val counts = (0 until 3).map { abilities.numbers.get(JAVA_INT, CELLS_AT + it * Int.SIZE_BYTES) }
             assertEquals(abilities.cells.byteSize(), counts.sum() * BLOCK_POS)
         }

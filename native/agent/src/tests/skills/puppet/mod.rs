@@ -27,8 +27,8 @@ use crate::item::{
 use crate::math::{Aabb, BlockPos, DVec3, block_pos};
 use crate::navigation::{self, Hit, Rotation};
 use crate::simulation::{Input, Motion, Player};
-use crate::skills::{Body, Entity, Hand, Living, Vitals};
-use crate::testing::{AIR, BLUE_ICE, HONEY, ICE, SLIME, STONE, world};
+use crate::skills::{Body, Entity, Hand, Living, Screen, Vitals};
+use crate::testing::{AIR, BED, BLUE_ICE, HONEY, ICE, SLIME, STONE, WOOL, world};
 use crate::tests::item::{catalog_with, item, stack};
 use crate::world::{Mechanics, World};
 use std::sync::{Arc, LazyLock};
@@ -42,12 +42,13 @@ pub const FURNACE: u16 = HONEY;
 
 const MIN: BlockPos = BlockPos::new(-32, 0, -32);
 const MAX: BlockPos = BlockPos::new(31, 63, 31);
-const DROPS: [(u16, &str, &str); 5] = [
+const DROPS: [(u16, &str, &str); 6] = [
     (STONE, "stone", "cobblestone"),
     (LOG, "oak_log", "oak_log"),
     (IRON_ORE, "iron_ore", "raw_iron"),
     (TABLE, "crafting_table", "crafting_table"),
     (FURNACE, "furnace", "furnace"),
+    (WOOL, "white_wool", "white_wool"),
 ];
 
 /// @agent claude-opus-5-6
@@ -58,12 +59,14 @@ pub struct Puppet {
     pub entities: Vec<Entity>,
     pub day_time: u64,
     pub actions: Vec<String>,
+    pub screen: Screen,
     world: World,
-    player: Player,
+    pub player: Player,
     pub motion: Motion,
     input: Input,
     using: Option<u32>,
     destroying: Option<(BlockPos, u32)>,
+    pub stall: Option<(usize, usize)>,
 }
 
 /// @agent claude-opus-5-6
@@ -75,6 +78,7 @@ pub fn catalog() -> &'static Arc<Catalog> {
         for (state, name, _) in DROPS {
             names[usize::from(world.registry().state(state).block)] = name.into();
         }
+        names[usize::from(world.registry().state(BED).block)] = "red_bed".into();
         catalog_with(names, &["item", "cow", "sheep", "zombie", "creeper"])
     });
     &CATALOG
@@ -104,6 +108,9 @@ impl Puppet {
             kind,
             pos,
             delta_movement: DVec3::ZERO,
+            rotation: Rotation::default(),
+            on_ground: true,
+            owner: None,
             bounds: Aabb::new(
                 pos - DVec3::new(0.3, 0.0, 0.3),
                 pos + DVec3::new(0.3, 1.9, 0.3),
@@ -144,6 +151,15 @@ impl Puppet {
             menu.slots[shown] = self.inventory.get(slot).clone();
         }
         self.menu = menu;
+    }
+
+    fn sell(&mut self, click: Click, page: usize, slot: usize) {
+        if click == Click::Left(page) {
+            self.menu.slots[slot] = stack("white_wool", 16);
+        } else if click == Click::Left(slot) && !self.menu.slots[slot].is_empty() {
+            self.set_slot(0, stack("iron_ingot", 6));
+            self.set_slot(1, stack("white_wool", 16));
+        }
     }
 
     fn take_all(&mut self) {
@@ -288,6 +304,14 @@ impl navigation::Body for Puppet {
 }
 
 impl Body for Puppet {
+    fn screen(&self) -> &Screen {
+        &self.screen
+    }
+
+    fn id(&self) -> i32 {
+        0
+    }
+
     fn catalog(&self) -> &Arc<Catalog> {
         catalog()
     }
@@ -341,6 +365,12 @@ impl Body for Puppet {
     }
 
     fn click(&mut self, click: Click) {
+        if let Some((page, slot)) = self.stall
+            && self.menu.kind == MenuKind::Container
+        {
+            self.sell(click, page, slot);
+            return;
+        }
         if click == Click::QuickMove(0) && self.menu.kind.grid().is_some() {
             self.take_all();
             return;
@@ -374,6 +404,9 @@ impl Body for Puppet {
 
     fn interact(&mut self, entity: i32, _: DVec3) {
         self.actions.push(format!("interact {entity}"));
+        if self.stall.is_some() {
+            self.open(MenuKind::Container, 54);
+        }
     }
 
     fn use_item(&mut self, _: Hand) -> bool {

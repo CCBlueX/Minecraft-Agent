@@ -22,7 +22,7 @@ use crate::item::{Inventory, ItemStack, Menu, OFFHAND};
 use crate::math::{BlockPos, DVec3};
 use crate::pathfinder::terrain::{Passage, Rules, Terrain};
 use crate::simulation::{Input, Motion, MotionTraits, Player};
-use crate::skills::{Agent, Vitals};
+use crate::skills::{Agent, Screen, Vitals};
 use crate::testing::{AIR, STONE, world};
 use crate::tests::item::{item, stack};
 use crate::world::Mechanics;
@@ -55,12 +55,14 @@ impl Theater {
             entities: Vec::new(),
             day_time: 1000,
             actions: Vec::new(),
+            screen: Screen::default(),
             world,
             player: Player::standing_at(feet.as_dvec3() + DVec3::new(0.5, 0.0, 0.5)),
             motion: Motion::new(Mechanics::V26_4_1, MotionTraits::default()),
             input: Input::default(),
             using: None,
             destroying: None,
+            stall: None,
         };
         Self {
             agent: Agent::new(puppet),

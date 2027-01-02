@@ -17,6 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+pub mod arena;
 mod landscape;
 mod records;
 
@@ -53,10 +54,27 @@ pub const LAVA: u16 = 34;
 pub const FIRE: u16 = 50;
 pub const MAGMA: u16 = 51;
 pub const FARMLAND: u16 = 52;
+pub const OBSIDIAN: u16 = 53;
+pub const RESPAWN_ANCHOR: u16 = 54;
+pub const CHARGED_ANCHOR: u16 = 55;
+pub const PLANKS: u16 = 56;
+pub const WOOL: u16 = 57;
+pub const BED: u16 = 58;
+pub const OPEN_DOOR_NORTH_LOWER: u16 = 59;
+pub const OPEN_DOOR_NORTH_UPPER: u16 = 60;
+pub const OPEN_DOOR_SOUTH_LOWER: u16 = 61;
+pub const OPEN_DOOR_SOUTH_UPPER: u16 = 62;
+pub const OPEN_TRAPDOOR_NORTH: u16 = 63;
+pub const OPEN_TRAPDOOR_SOUTH: u16 = 64;
 
 /// @agent claude-opus-5-6
+/// @agent gemini-4-neon
 pub fn registry(mechanics: Mechanics) -> Registry {
-    let mut blocks = vec![Block::default(), Block::default()];
+    let kind = |kind: BlockKind| Block {
+        kinds: BlockKinds::of(&[kind]),
+        ..Block::default()
+    };
+    let mut blocks = vec![Block::default(), kind(BlockKind::BlocksFluidFlow)];
     let mut states = vec![
         BlockState {
             flags: BlockFlags::of(&[BlockFlag::Air, BlockFlag::Replaceable]),
@@ -71,10 +89,6 @@ pub fn registry(mechanics: Mechanics) -> Registry {
         },
     ];
     let mut shapes = vec![VoxelShape::empty(), VoxelShape::block()];
-    let kind = |kind: BlockKind| Block {
-        kinds: BlockKinds::of(&[kind]),
-        ..Block::default()
-    };
     let boxes = |parts: &[[f64; 6]]| match parts {
         [part] => VoxelShape::create(corners(*part)),
         parts => VoxelShape::from_boxes(&parts.iter().copied().map(corners).collect::<Vec<_>>()),
@@ -166,6 +180,7 @@ pub fn registry(mechanics: Mechanics) -> Registry {
             [0.875, 0.0, 0.875, 1.0, 1.0, 1.0],
         ]),
     );
+    states[usize::from(LADDER)].facing = Some(Direction::North);
     for drag in [&[][..], &[BlockFlag::DragsDown]] {
         states.push(BlockState {
             block: blocks.len() as u16,
@@ -216,6 +231,66 @@ pub fn registry(mechanics: Mechanics) -> Registry {
     });
     shapes.push(boxes(&[[0.0, 0.0, 0.0, 1.0, 0.9375, 1.0]]));
     blocks.push(kind(BlockKind::Farmland));
+    for _ in [OBSIDIAN, RESPAWN_ANCHOR, CHARGED_ANCHOR, PLANKS, WOOL] {
+        states.push(BlockState {
+            block: blocks.len() as u16,
+            collision_shape: 1,
+            outline_shape: 1,
+            sturdy_faces: 63,
+            ..BlockState::default()
+        });
+        blocks.push(Block::default());
+    }
+    states.push(BlockState {
+        block: blocks.len() as u16,
+        collision_shape: shapes.len() as u16,
+        outline_shape: shapes.len() as u16,
+        ..BlockState::default()
+    });
+    shapes.push(boxes(&[[0.0, 0.0, 0.0, 1.0, 0.5625, 1.0]]));
+    blocks.push(kind(BlockKind::Bed));
+    let north_panel = shapes.len() as u16;
+    shapes.push(boxes(&[[0.0, 0.0, 0.0, 1.0, 1.0, 0.1875]]));
+    let south_panel = shapes.len() as u16;
+    shapes.push(boxes(&[[0.0, 0.0, 0.8125, 1.0, 1.0, 1.0]]));
+    let door_block = blocks.len() as u16;
+    blocks.push(Block {
+        kinds: BlockKinds::of(&[BlockKind::Door, BlockKind::OpensByHand]),
+        ..Block::default()
+    });
+    for (shape, upper) in [
+        (north_panel, false),
+        (north_panel, true),
+        (south_panel, false),
+        (south_panel, true),
+    ] {
+        let flags = if upper {
+            BlockFlags::of(&[BlockFlag::Open, BlockFlag::UpperHalf])
+        } else {
+            BlockFlags::of(&[BlockFlag::Open])
+        };
+        states.push(BlockState {
+            block: door_block,
+            collision_shape: shape,
+            outline_shape: shape,
+            flags,
+            ..BlockState::default()
+        });
+    }
+    let trapdoor_block = blocks.len() as u16;
+    blocks.push(Block {
+        kinds: BlockKinds::of(&[BlockKind::Trapdoor, BlockKind::OpensByHand]),
+        ..Block::default()
+    });
+    for shape in [north_panel, south_panel] {
+        states.push(BlockState {
+            block: trapdoor_block,
+            collision_shape: shape,
+            outline_shape: shape,
+            flags: BlockFlags::of(&[BlockFlag::Open]),
+            ..BlockState::default()
+        });
+    }
     for id in [SLAB, TOP_SLAB, ICE, BLUE_ICE, SLIME, SOUL_SAND] {
         let face = if id == SLAB {
             Direction::Down

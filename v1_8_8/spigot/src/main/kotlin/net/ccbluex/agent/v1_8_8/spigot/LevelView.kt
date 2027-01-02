@@ -28,7 +28,9 @@ import net.ccbluex.agent.natives.BlockRegistries
 import net.ccbluex.agent.natives.BlockRegistry
 import net.ccbluex.agent.natives.LevelRegion
 import net.ccbluex.agent.natives.LevelSections
+import net.ccbluex.agent.natives.LiveBlocks
 import net.ccbluex.agent.natives.PlacedShape
+import net.ccbluex.agent.natives.SharedLevel
 import net.ccbluex.agent.natives.SharedSnapshot
 import net.ccbluex.agent.world.Heightmap
 import net.ccbluex.agent.world.Level
@@ -59,12 +61,14 @@ import java.util.concurrent.ConcurrentMap
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
  */
-internal class LevelView private constructor(val handle: World) : Level {
+internal class LevelView private constructor(val handle: World) : Level, SharedLevel {
 
     override val mechanics: Mechanics get() = Mechanics.V1_8
 
     override val minY: Int get() = 0
     override val height: Int get() = WORLD_HEIGHT
+
+    override val liveBlocks: LiveBlocks? get() = LiveChunks.of(handle)
 
     private val chunks get() = (handle as WorldServer).chunkProviderServer
 
@@ -333,7 +337,7 @@ internal class LevelSnapshot(
         }
 
     companion object {
-        private val REGISTRIES = BlockRegistries(::blockRegistry)
+        val REGISTRIES = BlockRegistries(::blockRegistry)
 
         fun sectionKey(chunkX: Int, sectionY: Int, chunkZ: Int): Long = BlockPos.asLong(chunkX, sectionY, chunkZ)
     }

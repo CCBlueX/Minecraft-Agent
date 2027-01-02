@@ -255,7 +255,14 @@ impl<'a> Moves<'a> {
     fn diagonal(&self, side: usize, changes: &mut Changes, offer: &mut impl FnMut(Edge, &Changes)) {
         let around = &self.around;
         let (along_x, along_z) = (side / 3 * 3 + 1, 3 + side % 3);
-        if !around.is_stand(side, 0) || !around.is_open(along_x, 0) || !around.is_open(along_z, 0) {
+        if !around.is_open(along_x, 0) || !around.is_open(along_z, 0) {
+            return;
+        }
+        if !around.is_stand(side, 0) {
+            let is_harmful = |side: usize| around.is(side, -1, |special| special.hazard);
+            if around.is_open(side, 0) && !is_harmful(along_x) && !is_harmful(along_z) {
+                self.fall(side, changes, offer);
+            }
             return;
         }
         let top = self.top(side, 0);
@@ -351,7 +358,12 @@ impl<'a> Moves<'a> {
         let floor = self
             .terrain
             .floor_block(to.x, to.z, self.height - landing.drop);
-        let cost = self.walk * self.floor_factor
+        let distance = if DIAGONAL.contains(&side) {
+            costs::diagonal()
+        } else {
+            1.0
+        };
+        let cost = distance * self.walk * self.floor_factor
             + costs::fall(blocks)
             + costs::landing(self.terrain.block(floor), landing.drop)
             + f64::from(landing.damage) * costs::HURT

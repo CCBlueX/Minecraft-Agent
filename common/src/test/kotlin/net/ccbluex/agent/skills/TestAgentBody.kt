@@ -38,7 +38,7 @@ import net.minecraft.world.entity.player.Player as McPlayer
 internal class TestAgentBody private constructor(
     val handle: McPlayer,
     private val body: TestBody,
-    private val turning: Turning,
+    override val turning: Turning,
 ) : AgentBody by FakeAgentBody(body) {
 
     @JvmOverloads

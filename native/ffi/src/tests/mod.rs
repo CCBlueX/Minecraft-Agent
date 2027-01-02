@@ -17,9 +17,15 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+mod aim_control;
+mod fight;
 mod flight;
+mod follower;
 mod player;
+mod run;
 mod search;
+mod senses;
+mod void_rescue;
 mod world;
 
 use crate::error::ma_last_error;

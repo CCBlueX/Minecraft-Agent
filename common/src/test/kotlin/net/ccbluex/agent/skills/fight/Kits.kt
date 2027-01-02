@@ -92,7 +92,7 @@ internal enum class Kits(
             )
         },
         setOf(
-            Skill.WATER_CLUTCH, Skill.SHIELD_BREAK, Skill.PILLAR, Skill.GAPPLE,
+            Skill.WATER_CLUTCH, Skill.SHIELD_BREAK, Skill.GAPPLE,
             Skill.BLOCK_PEARL, Skill.GUARD, Skill.COBWEB,
         ),
         Rules(blastWeight = 0.4),
@@ -108,7 +108,7 @@ internal enum class Kits(
         },
         setOf(
             Skill.WATER_CLUTCH, Skill.WEB_ESCAPE, Skill.SHIELD_BREAK, Skill.GAPPLE,
-            Skill.PILLAR, Skill.DRAIN, Skill.LAVA_TAP, Skill.GUARD, Skill.COBWEB,
+            Skill.DRAIN, Skill.LAVA_TAP, Skill.GUARD, Skill.COBWEB,
             Skill.BOW,
         ),
         Rules(blastWeight = 0.6),

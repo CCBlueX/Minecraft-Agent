@@ -50,6 +50,13 @@ view-distance=5
 simulation-distance=5
 ";
 
+const VOID: &str = "level-type=minecraft:flat
+generate-structures=false
+generator-settings={\"biome\":\"minecraft:the_void\",\"layers\":[{\"block\":\"minecraft:air\",\"height\":1}]}
+view-distance=8
+simulation-distance=8
+";
+
 const JOINING: &str = " (while joining)";
 
 const AT_EDGE: &str = " (after a stop at an edge)";
@@ -150,12 +157,22 @@ impl Server {
         server
     }
 
+    pub fn start_in_void(name: &str) -> Self {
+        let server = Self::start_with(name, VOID);
+        for rule in STILL {
+            server.console.run(&format!("gamerule {rule}"));
+        }
+        server
+    }
+
     pub fn start_natural(name: &str, seed: i64) -> Self {
         let world = format!("level-seed={seed}\nview-distance=8\nsimulation-distance=8\n");
         Self::start_with(name, &world)
     }
 
     fn start_with(name: &str, world: &str) -> Self {
+        static STARTING: Mutex<()> = Mutex::new(());
+        let _starting = STARTING.lock();
         let jar = env::var("MINECRAFT_SERVER").expect("MINECRAFT_SERVER names the server's jar");
         let jar = fs::canonicalize(jar).expect("the server's jar exists");
         let port = TcpListener::bind("127.0.0.1:0")

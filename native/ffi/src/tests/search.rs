@@ -34,7 +34,7 @@ use std::mem::{offset_of, size_of};
 use std::ptr;
 use std::sync::Arc;
 
-const TRAITS: MotionTraits = MotionTraits {
+pub const TRAITS: MotionTraits = MotionTraits {
     gravity: 0.08,
     bounciness: 0.0,
     walking_speed: 0.1,
@@ -58,7 +58,7 @@ const TRAITS: MotionTraits = MotionTraits {
     sprint_window: 7,
     reserved: 0,
 };
-const ABILITIES: Abilities = Abilities {
+pub const ABILITIES: Abilities = Abilities {
     bridge_ticks: 20.0,
     health: 20.0,
     safe_fall: 3,
@@ -76,7 +76,7 @@ const ABILITIES: Abilities = Abilities {
     jump_climbs: 1,
     reserved: [0; 2],
 };
-const GOAL: Goal = Goal {
+pub const GOAL: Goal = Goal {
     center: [14.5, 1.0, 1.5],
     radius: 0.0,
     min: [14, 1, 1],
@@ -86,7 +86,7 @@ const GOAL: Goal = Goal {
 };
 
 /// @agent claude-opus-5-6
-fn walled_terrain(links: &[Link]) -> *mut Arc<Terrain> {
+pub fn walled_terrain(links: &[Link]) -> *mut Arc<Terrain> {
     let world = world();
     let cells = (0..4096u16).map(|cell| {
         let (x, y, z) = (cell & 15, cell >> 8, cell >> 4 & 15);
@@ -129,7 +129,7 @@ fn walled_terrain(links: &[Link]) -> *mut Arc<Terrain> {
 }
 
 /// @agent claude-opus-5-6
-fn search(terrain: *mut Arc<Terrain>, goals: &[Goal]) -> Result<*mut Finder, i32> {
+pub fn search(terrain: *mut Arc<Terrain>, goals: &[Goal]) -> Result<*mut Finder, i32> {
     let mut finder = ptr::null_mut();
     let start = [1.5, 1.0, 1.5];
     let status = unsafe {
@@ -153,7 +153,7 @@ fn search(terrain: *mut Arc<Terrain>, goals: &[Goal]) -> Result<*mut Finder, i32
 }
 
 /// @agent claude-opus-5-6
-fn steps(finder: *const Finder) -> Vec<Step> {
+pub fn steps(finder: *const Finder) -> Vec<Step> {
     let mut steps = vec![Step::default(); 64];
     let mut cells = 0;
     let count = unsafe {

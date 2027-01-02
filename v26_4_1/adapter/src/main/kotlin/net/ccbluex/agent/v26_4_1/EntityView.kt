@@ -24,6 +24,9 @@ import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.natives.PlayerState
+import net.ccbluex.agent.natives.PlayerTraits
+import net.ccbluex.agent.natives.SharedPlayer
 import net.ccbluex.agent.simulation.EntityFields
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.Level
@@ -112,11 +115,19 @@ internal open class EntityView(open val handle: McEntity) : Entity {
 
     override fun onGround(): Boolean = handle.onGround()
 
-    override fun level(): Level = handle.level().toAgent()
+    private var lastLevel: LevelView? = null
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    override fun level(): Level {
+        val level = handle.level()
+        return lastLevel?.takeIf { it.handle === level } ?: (level.toAgent() as LevelView).also { lastLevel = it }
+    }
 
     override val vehicle: Entity? get() = handle.vehicle?.toAgent()
     override val controlledVehicle: Entity? get() = handle.controlledVehicle?.toAgent()
-    override val rootVehicle: Entity get() = handle.rootVehicle.toAgent()
+    override val rootVehicle: Entity get() = handle.rootVehicle.let { if (it === handle) this else it.toAgent() }
 
     override fun getPassengerRidingPosition(passenger: Entity): Vec3 =
         handle.getPassengerRidingPosition(passenger.toMinecraft()).toAgent()
@@ -193,7 +204,11 @@ internal open class LivingEntityView(override val handle: McLivingEntity) : Enti
 /**
  * @agent claude-opus-5-5
  */
-internal open class PlayerView(override val handle: McPlayer) : LivingEntityView(handle), Player {
+internal open class PlayerView(override val handle: McPlayer) : LivingEntityView(handle), Player, SharedPlayer {
+
+    override fun copyTo(player: PlayerState): Unit = handle.copyTo(player)
+
+    override fun playerTraits(): PlayerTraits = handle.playerTraits()
     override val inventory: Inventory = object : Inventory {
         override val containerSize: Int get() = handle.inventory.containerSize
 

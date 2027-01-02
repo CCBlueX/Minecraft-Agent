@@ -22,11 +22,16 @@ package net.ccbluex.agent.navigation
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.natives.NativeException
+import net.ccbluex.agent.natives.SharedLevel
+import net.ccbluex.agent.natives.isStraightWalkBlocked
 import net.ccbluex.agent.navigation.ride.Boating
 import net.ccbluex.agent.navigation.walk.BlockActions
 import net.ccbluex.agent.navigation.walk.Follower
 import net.ccbluex.agent.navigation.walk.Hops
 import net.ccbluex.agent.navigation.walk.Planning
+import net.ccbluex.agent.pathfinder.route.Destination
+import net.ccbluex.agent.pathfinder.route.radius
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.pathfinder.walk.isStraightWalkable
 
@@ -52,7 +57,7 @@ internal class Course(
     private val body = context.body
     private val route = context.route
     private val player get() = body.player
-    private val travel = Travel(context, ::stopWalking, ::resetWalk)
+    val travel = Travel(context, ::stopWalking, ::resetWalk)
     private val hops = Hops(context, follower.stride)
     private val boating = Boating(context)
 
@@ -61,10 +66,16 @@ internal class Course(
      */
     private var straight = false
     private var straightGoal: Vec3? = null
+
+    /**
+     * When the way straight to the goal was last looked at, and when the game last had nothing in it.
+     */
+    private var checkedAt = 0
+    private var clearAt = 0
     private var failed = false
 
     /**
-     * Whether the last tick ended within the radius of the goal.
+     * Whether the last tick ended at the destination.
      */
     var arrived = false
         private set
@@ -74,6 +85,12 @@ internal class Course(
      */
     var lastGoal: Vec3? = null
         private set
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    val isRunning: Boolean
+        get() = travel.isRunning
 
     val isBridging: Boolean
         get() = follower.path != null && follower.building
@@ -99,28 +116,32 @@ internal class Course(
         get() = boating.isHoldingShore
 
     /**
-     * One tick towards [goal], within [radius]; true for a plain walk.
+     * One tick towards [destination]; true for a plain walk.
      *
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
-    fun move(keys: MovementKeys, goal: Vec3, radius: Double): Boolean {
+    fun move(keys: MovementKeys, destination: Destination): Boolean {
+        val position = player.position()
+        val goal = destination.ends.minBy(position::distanceToSqr)
         planning.tick(goal)
         lastGoal = goal
-        val position = player.position()
 
-        if (player.rootVehicle.position().distanceToSqr(goal) <= Mth.square(radius) && !(isBridging && isOverEdge)) {
+        if (destination.isReached(player.rootVehicle.position()) && !(isBridging && isOverEdge)) {
             markArrived(keys, goal)
             return false
         }
         arrived = false
 
         val options = context.options()
-        if (player.onGround()) {
+        val isKnown = if (straight) straightGoal == goal else follower.path != null
+        if (player.onGround() && !(isKnown && player.tickCount - checkedAt in 0 until CHECK_TICKS)) {
+            checkedAt = player.tickCount
             straight = position.distanceToSqr(goal) <= Mth.square(options.maxLength) &&
-                isStraightWalkable(Terrain.live(body.level), position, goal, radius, context.safeFall())
+                isStraight(position, goal, destination.radius)
         }
 
-        if (moveTransport(keys, goal, radius)) {
+        if (moveTransport(keys, destination, goal)) {
             return false
         }
 
@@ -130,47 +151,85 @@ internal class Course(
             return true
         }
 
-        return followPlannedPath(keys, goal, radius, position)
+        return followPlannedPath(keys, destination, goal, position)
     }
 
+    /**
+     * The library finds out quickly what is in the way; that nothing is, is asked of the game, but not every tick.
+     *
+     * @agent claude-opus-5-6
+     */
+    private fun isStraight(from: Vec3, goal: Vec3, stopDistance: Double): Boolean {
+        val safeFall = context.safeFall()
+        val isBlocked = try {
+            val blocks = (body.level as? SharedLevel)?.liveBlocks
+            val terrain = blocks?.terrainAt(player.blockPosition(), canSprint = true)
+            terrain?.isStraightWalkBlocked(from, goal, stopDistance, safeFall)
+        } catch (e: NativeException) {
+            context.logger.warn("The native library did not check the way", e)
+            null
+        }
+        if (isBlocked == true) return false
+        val wasClear = straightGoal?.closerThan(goal, 1.0) == true && player.tickCount - clearAt in 0 until CLEAR_TICKS
+        if (isBlocked == false && wasClear) return true
+        val isLong = isBlocked == false && !from.closerThan(goal, 8.0)
+        val near = if (isLong) from.add(goal.subtract(from).normalize().scale(8.0)) else goal
+        val distance = if (isLong) 3.0 else stopDistance
+        val isClear = isStraightWalkable(Terrain.live(body.level), from, near, distance, safeFall)
+        if (isClear) clearAt = player.tickCount
+        return isClear
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
     private fun markArrived(keys: MovementKeys, goal: Vec3) {
         stop(keys)
         heading.forgetLook()
         route.done()
         if (!arrived) {
             arrived = true
+            travel.haltRun()
             context.listener.arrived(goal)
         }
     }
 
-    private fun moveTransport(keys: MovementKeys, goal: Vec3, radius: Double): Boolean = when {
+    private fun moveTransport(keys: MovementKeys, destination: Destination, goal: Vec3): Boolean = when {
         boating.tick(follower) -> {
             boating.walkTarget?.let { heading.walkTowards(keys, it, sprint = false) } ?: stop(keys)
             true
         }
-        travel.ride(goal, radius) -> true
-        flies(goal, radius) -> {
+        travel.ride(goal, destination.radius) -> true
+        flies(destination, goal) -> {
             lookAhead.aim(heading.target)
             true
         }
         else -> false
     }
 
-    private fun followPlannedPath(keys: MovementKeys, goal: Vec3, radius: Double, position: Vec3): Boolean {
+    /**
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
+    private fun followPlannedPath(keys: MovementKeys, destination: Destination, goal: Vec3, position: Vec3): Boolean {
         straightGoal = null
         planning.collect(position)
 
         val path = follower.path
         val plainWalk = if (path != null && !follower.isFinished) {
             followPath(keys).also {
-                val ahead = follower.pointAhead(player.position(), lookAhead.distance.toDouble())
-                lookAhead.aim(follower.bridgeTarget ?: ahead)
+                if (follower.view != null) {
+                    lookAhead.reset()
+                } else {
+                    val ahead = follower.pointAhead(player.position(), lookAhead.distance.toDouble())
+                    lookAhead.aim(follower.bridgeTarget ?: ahead)
+                }
             }
         } else {
-            fallback(keys, goal, radius).also { lookAhead.aim(heading.target) }
+            fallback(keys, destination, goal).also { lookAhead.aim(heading.target) }
         }
 
-        planning.planIfNeeded(goal, radius, position)
+        planning.planIfNeeded(destination, goal, position)
         reportFailure(goal)
         return plainWalk
     }
@@ -207,8 +266,8 @@ internal class Course(
         failed = planning.failed
     }
 
-    private fun flies(goal: Vec3, radius: Double): Boolean {
-        if (!travel.fly(goal, radius, straight)) {
+    private fun flies(destination: Destination, goal: Vec3): Boolean {
+        if (!travel.fly(destination, goal, straight)) {
             return false
         }
         heading.target = travel.target
@@ -255,11 +314,11 @@ internal class Course(
      * Without a path: the rest of the way within the feet block, else on over plain ground while the first path is
      * searched, else standing still.
      */
-    private fun fallback(keys: MovementKeys, goal: Vec3, radius: Double): Boolean {
+    private fun fallback(keys: MovementKeys, destination: Destination, goal: Vec3): Boolean {
         actions.idle()
 
         val searching = planning.isSearching
-        val target = context.finalApproach(goal, radius)
+        val target = context.finalApproach(destination, goal)
             ?: goal.takeIf { searching && !planning.failed && context.hasHeadway(it) }
         if (target != null) {
             heading.walkTowards(keys, target, sprint = target === goal)
@@ -269,7 +328,7 @@ internal class Course(
 
         when {
             planning.failed -> route.invalid()
-            searching -> route.searching(player.position(), goal, radius, planning.preview)
+            searching -> route.searching(player.position(), goal, destination.radius, planning.preview)
             else -> route.done()
         }
         return false
@@ -296,4 +355,15 @@ internal class Course(
 
     private val straightProgress = TargetProgress(body, { straightGoal != null }) { straightGoal }
 
+    private companion object {
+        /**
+         * Ticks between two looks at the way straight to a goal that does not move.
+         */
+        const val CHECK_TICKS = 5
+
+        /**
+         * Ticks a way without anything in it counts as such, while the library sees nothing in it either.
+         */
+        const val CLEAR_TICKS = 10
+    }
 }

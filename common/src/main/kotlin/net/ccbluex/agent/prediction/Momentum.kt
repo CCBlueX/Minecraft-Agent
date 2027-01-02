@@ -24,7 +24,6 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.fma
 import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
-import net.ccbluex.agent.simulation.SPRINT_FACTOR
 import net.ccbluex.agent.simulation.frictionInfluencedSpeed
 import net.ccbluex.agent.world.entity.LivingEntity
 import kotlin.math.abs
@@ -154,7 +153,7 @@ internal class Momentum(
 
         fun push(onGround: Boolean, friction: Float): Double {
             val speed = if (onGround) {
-                frictionInfluencedSpeed(MotionTraits.DEFAULT.walkingSpeed * SPRINT_FACTOR, friction)
+                frictionInfluencedSpeed(MotionTraits.DEFAULT.sprintingSpeed, friction)
             } else {
                 PlayerMotion.SPRINT_AIR_SPEED
             }

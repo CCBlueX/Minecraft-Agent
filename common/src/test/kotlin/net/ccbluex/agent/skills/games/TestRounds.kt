@@ -180,6 +180,7 @@ internal fun TestLevel.playerNamed(name: String, feet: Vec3, mode: GameType = Ga
         override fun gameMode(): GameType = mode
     }
     player.snapTo(feet.toMinecraft(), 0f, 0f)
+    player.yHeadRot = 0f
     player.setOnGround(true)
     add(player)
     return player

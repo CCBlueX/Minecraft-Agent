@@ -22,16 +22,18 @@ mod clear;
 mod contact;
 mod derive;
 mod edges;
+mod hazards;
 mod heights;
 mod rules;
 mod shapes;
 
 pub(crate) use chunk::{Column, Page, Special, WIDTH, column_index};
 pub(crate) use edges::{Edge, Part, Spots};
+pub(crate) use rules::LOUD;
 pub use rules::{Area, BlockRule, Host, Link, Rules};
 
 use crate::math::{Aabb, BlockPos, DVec3, IVec3};
-use crate::world::Region;
+use crate::world::{BlockKind, Region};
 use chunk::Chunk;
 use edges::NearEdges;
 use heights::{Body, Fill};
@@ -99,6 +101,13 @@ impl Terrain {
             }
         }
         next
+    }
+
+    pub fn build(&self) {
+        for index in 0..self.chunks.len() {
+            let corner = self.corner(index);
+            self.chunk(corner.x, corner.z);
+        }
     }
 
     pub fn region(&self) -> &Region {
@@ -270,6 +279,13 @@ impl Terrain {
         self.has(pos, |column| column.solid) || self.is(pos, |special| special.shaped)
     }
 
+    pub(crate) fn has_hazard(&self, low: BlockPos, high: BlockPos) -> bool {
+        let hazard = |page: &Page, index| page.special(index, |special| special.hazard);
+        let wanted = (1 << (high.y - low.y + 1)) - 1;
+        (low.x..=high.x)
+            .any(|x| (low.z..=high.z).any(|z| self.rows(x, z, low.y, hazard) & wanted != 0))
+    }
+
     pub(crate) fn is_harmless(&self, pos: BlockPos) -> bool {
         self.has(pos, |column| column.clear | column.solid)
             || self.is(pos, |special| special.shaped)
@@ -353,9 +369,13 @@ impl Terrain {
             return Some(f64::from(pos.y));
         }
         if !self.is(below, |special| special.shaped) {
-            return None;
+            return self.carries(below).then_some(f64::from(pos.y));
         }
         heights::top_of(self.shape(below), below.y, f64::from(pos.y))
+    }
+
+    pub(crate) fn carries(&self, pos: BlockPos) -> bool {
+        self.is(pos, |special| special.climb) && self.block(pos).is(BlockKind::Scaffolding)
     }
 
     pub(crate) fn can_break(&self, pos: BlockPos) -> bool {

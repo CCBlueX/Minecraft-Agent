@@ -18,7 +18,7 @@
  */
 
 use super::fluids::Fluids;
-use super::motion::{grip, modified};
+use super::motion::{SPRINT_AIR_SPEED, grip, modified};
 use super::movement::Moved;
 use super::player::Tick;
 use super::{Player, Pose};
@@ -106,7 +106,7 @@ impl Player {
         let speed = match (self.on_ground, self.is_sprinting) {
             (false, _) if self.is_flying => self.flying_speed(tick),
             (true, _) => grip(self.walking_speed(tick), friction),
-            (false, true) => 0.025_999_999,
+            (false, true) => SPRINT_AIR_SPEED,
             (false, false) => 0.02,
         };
         let is_over_unknown = self.is_over_unknown(tick);

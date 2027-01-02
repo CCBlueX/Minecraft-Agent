@@ -31,6 +31,12 @@ const MAX_SEEDS: i64 = 1 << 20;
 const BELOW: u64 = 0b010;
 const LEVEL: u64 = 0b100;
 const ABOVE: u64 = 0b1000;
+const BESIDE: [(usize, [usize; 2]); 4] = [
+    (DIAGONAL[0], [1, 2]),
+    (DIAGONAL[1], [0, 1]),
+    (DIAGONAL[2], [2, 3]),
+    (DIAGONAL[3], [0, 3]),
+];
 
 /// @agent claude-opus-5-6
 #[derive(Debug)]
@@ -257,7 +263,7 @@ impl Flood {
         }
         if stands {
             let open = CARDINAL.map(|side| around.is_open(side, 0));
-            for (side, beside) in DIAGONAL.into_iter().zip([[1, 2], [0, 1], [2, 3], [0, 3]]) {
+            for (side, beside) in BESIDE {
                 if open[beside[0]] && open[beside[1]] && around.is_stand(side, 0) {
                     self.lower(to + offset(side), distance + self.ticks.diagonal);
                 }
@@ -273,7 +279,7 @@ impl Flood {
         if (stands || hangs) && climbs & BELOW != 0 {
             self.lower(to - IVec3::Y, distance + self.ticks.climb_up);
         }
-        if hangs && climbs & ABOVE != 0 {
+        if hangs && nodes & ABOVE != 0 && (climbs & ABOVE != 0 || terrain.carries(to)) {
             self.lower(to + IVec3::Y, distance + self.ticks.climb_down);
         }
         if !crouches {
@@ -303,11 +309,15 @@ impl Flood {
         let hangs = around.rows(HERE, |column| column.node & !column.stand);
         let climbs = (around.specials(HERE, |special| special.climb) & hangs) >> 3;
         let climbs = (HERE, climbs & ((2 << highest) - 1));
-        let sides = CARDINAL.map(|side| {
-            let stands = around.rows(side, |column| column.stand) >> 3;
-            (side, stands & reached)
+        let stands = |side: usize| around.rows(side, |column| column.stand) >> 3 & reached;
+        let open = CARDINAL.map(|side| {
+            let clear = around.rows(side, |column| column.clear) >> 3;
+            clear & clear >> 1
         });
-        for (side, mut from) in sides.into_iter().chain([climbs]) {
+        let straight = CARDINAL.map(|side| (side, stands(side)));
+        let diagonal = BESIDE.map(|(side, [x, z])| (side, stands(side) & open[x] & open[z]));
+        let sides = straight.into_iter().chain(diagonal).chain([climbs]);
+        for (side, mut from) in sides {
             while from != 0 {
                 let up = from.trailing_zeros() as i32;
                 from &= from - 1;
@@ -318,7 +328,11 @@ impl Flood {
                     0
                 };
                 let hurt = (costs::HURT / self.field.unit) as u32 * damage;
-                let walk = if side == HERE { 0 } else { self.ticks.walk };
+                let walk = match side {
+                    HERE => 0,
+                    side if DIAGONAL.contains(&side) => self.ticks.diagonal,
+                    _ => self.ticks.walk,
+                };
                 let fall = self.ticks.falls[drop as usize];
                 let step = (walk + fall + hurt).min(Buckets::MAX_STEP);
                 self.lower(to + offset(side) + IVec3::Y * drop, distance + step);

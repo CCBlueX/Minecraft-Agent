@@ -35,6 +35,10 @@ public abstract class AStarSearch<N, T>(protected val limits: Limits) : Search<T
     private var computeNanos = 0L
     private var result: Outcome<T> = Outcome.Searching
 
+    /**
+     * @agent claude-fable-5-2
+     * @agent gemini-4-neon
+     */
     final override fun advance(): Outcome<T> {
         if (result != Outcome.Searching) {
             return result
@@ -45,7 +49,7 @@ public abstract class AStarSearch<N, T>(protected val limits: Limits) : Search<T
         computeNanos += System.nanoTime() - began
 
         if (result == Outcome.Searching && computeNanos > limits.maxComputeNanos) {
-            result = closestOr(Failure.TIMED_OUT)
+            result = search?.reachedGoalPath()?.let { route(it.nodes) } ?: closestOr(Failure.TIMED_OUT)
         }
         return result
     }
@@ -55,7 +59,8 @@ public abstract class AStarSearch<N, T>(protected val limits: Limits) : Search<T
         return when {
             path != null -> route(path.nodes)
             search.isFinished -> closestOr(Failure.NO_PATH)
-            search.iterations >= limits.maxVisitedNodes -> closestOr(Failure.TOO_COMPLEX)
+            search.iterations >= limits.maxVisitedNodes ->
+                search.reachedGoalPath()?.let { route(it.nodes) } ?: closestOr(Failure.TOO_COMPLEX)
             else -> Outcome.Searching
         }
     }
@@ -90,11 +95,18 @@ public abstract class AStarSearch<N, T>(protected val limits: Limits) : Search<T
     protected open fun closestOr(failure: Failure): Outcome<T> = Outcome.Failed(failure)
 
     /**
-     * The path to the explored node closest to the goal, unless [distance] shrinks less than [MIN_PROGRESS].
+     * The path to the explored node closest to the goal, unless [distance] shrinks less than [MIN_PROGRESS]; falls
+     * back to the closest discovered node when no polled node made progress.
+     *
+     * @agent claude-fable-5-2
+     * @agent gemini-4-neon
      */
     @InternalAgentApi
-    protected fun closestNodes(distance: (N) -> Double): List<N>? = search?.closestPath()?.nodes?.takeUnless {
-        it.size < 2 || distance(it.first()) - distance(it.last()) < MIN_PROGRESS
+    protected fun closestNodes(distance: (N) -> Double): List<N>? {
+        val active = search ?: return null
+        fun List<N>.makesProgress() = size >= 2 && distance(first()) - distance(last()) >= MIN_PROGRESS
+        return active.closestPath()?.nodes?.takeIf(List<N>::makesProgress)
+            ?: active.closestReachedPath()?.nodes?.takeIf(List<N>::makesProgress)
     }
 
     private companion object {

@@ -196,7 +196,7 @@ internal class Rocket : Technique(Skill.ROCKET, 50, 80) {
         val ahead = target.position().subtract(player.position()).multiply(1.0, 0.0, 1.0)
         val past = ahead.dot(player.deltaMovement.multiply(1.0, 0.0, 1.0)) <= 0 && ahead.length() < PAST_RANGE
         if (past || elapsed > PASS_TICKS) {
-            fight.body.releaseUsingItem()
+            fight.releaseItem()
             fight.hands.holdPrimary()
             passes++
             phase(fight, Phase.CRUISE)
@@ -227,7 +227,7 @@ internal class Rocket : Technique(Skill.ROCKET, 50, 80) {
     }
 
     override fun end(fight: BuiltInFight) {
-        if (fight.body.isUsingItem) fight.body.releaseUsingItem()
+        fight.releaseItem()
         stowed?.let { slot ->
             if (fight.hands.stack(slot).isOf(Items.ELYTRA) && fight.player.getItemBySlot(EquipmentSlot.CHEST).isEmpty) {
                 fight.body.swapWithHotbar(CHEST_INDEX, slot)

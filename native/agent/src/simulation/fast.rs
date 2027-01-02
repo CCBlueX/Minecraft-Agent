@@ -23,7 +23,7 @@ use super::{Input, LedgeStop, Motion, Player, Pose, Stuck};
 use crate::math::{DVec3, floor};
 use crate::world::{Region, bits};
 
-const SPECIAL: u8 =
+pub(super) const SPECIAL: u8 =
     bits::NEAR_LARGE | bits::INSIDE | bits::SURFACE | bits::CLIMBABLE | bits::UNKNOWN;
 
 impl Player {

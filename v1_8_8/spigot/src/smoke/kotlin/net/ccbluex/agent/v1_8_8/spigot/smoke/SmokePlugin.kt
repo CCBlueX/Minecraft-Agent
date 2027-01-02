@@ -27,6 +27,8 @@ import net.ccbluex.agent.bukkit.MinecraftAgent
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.natives.NativeLibrary
+import net.ccbluex.agent.navigation.Navigator
+import net.ccbluex.agent.navigation.walk.NativeWalk
 import net.ccbluex.agent.navigation.pick
 import net.ccbluex.agent.skills.FightingStyle
 import net.ccbluex.agent.skills.Personality
@@ -45,6 +47,7 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent
 import org.bukkit.event.player.PlayerTeleportEvent
 import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.java.JavaPlugin
+import org.bukkit.util.Vector
 import org.slf4j.LoggerFactory
 import org.slf4j.helpers.NOPLoggerFactory
 import java.util.Locale
@@ -141,6 +144,7 @@ internal class SmokePlugin : JavaPlugin(), Listener {
         native(world, x0 + 60, ground, z0, checkNotNull(walker.body))
         newerBlock(world, x0, ground, z0 + 30, walker)
         door(world, x0, ground, z0 + 40, checkNotNull(walker.body))
+        disturbed(world, x0, ground, z0 + 50, walker)
         walker.remove()
 
         fight(world, x0 - 20, ground, z0)
@@ -153,9 +157,20 @@ internal class SmokePlugin : JavaPlugin(), Listener {
     @OptIn(InternalAgentApi::class)
     private fun native(world: World, x: Int, ground: Int, z: Int, body: BotBody) {
         if (!NativeLibrary.isAvailable) return logger.info("SMOKE no native library")
-        val differences = RandomCourse(world, x, ground, z).play(body)
+        val land = RandomCourse(world, x, ground, z, RandomCourse.LAND)
+        reportDifferences("native movement", land.play(body), "on land")
+        val fluids = RandomCourse(world, x, ground, z, RandomCourse.FLUIDS)
+        val differences = fluids.play(body)
+        val ticks = with(fluids) { listOf(ticksInWater, ticksInLava, ticksClimbing) }
+        reportDifferences("native movement in fluids", differences, "ticks in water, in lava and climbing: $ticks")
+        report("native movement in fluids: was in all", ticks.all { it > MIN_COURSE_TICKS }, "$ticks")
+        val unseen = unseenBy(body)
+        report("native library sees items and mobs", unseen.isEmpty(), "unseen: $unseen")
+    }
+
+    private fun reportDifferences(check: String, differences: List<String>, where: String) {
         val first = differences.firstOrNull().orEmpty()
-        report("native movement", differences.isEmpty(), "${differences.size} runs differ $first")
+        report(check, differences.isEmpty(), "$where, ${differences.size} runs differ $first")
     }
 
     /**
@@ -191,19 +206,59 @@ internal class SmokePlugin : JavaPlugin(), Listener {
     @Suppress("DEPRECATION")
     private fun isOpen(door: Block) = door.data.toInt() and OPEN != 0
 
+    /**
+     * Whether the library walked the last tick of [navigator], which no host gets to know.
+     *
+     * @agent claude-opus-5-6
+     */
+    private fun walksNatively(navigator: Navigator): Boolean {
+        val walk = listOf("engine", "follower", "native").fold(navigator as Any) { owner, name ->
+            owner.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(owner)
+        }
+        return (walk as NativeWalk).isWalking
+    }
+
+    /**
+     * A walk of a bot that is pushed, hit and taken back to its start on the way.
+     *
+     * @agent claude-opus-5-6
+     */
+    private suspend fun disturbed(world: World, x: Int, ground: Int, z: Int, bot: Bot) {
+        val body = checkNotNull(bot.body)
+        for (side in -3..3) {
+            for (y in 0..2) setBlock(world, x + 12, ground + y, z + side, Material.STONE)
+        }
+        body.moveTo(x + 0.5, ground.toDouble(), z + 0.5, -90f, 0f)
+        ticks(WARM_UP)
+        var tick = 0
+        walk(bot, "walks on when pushed, hit and moved", Location(world, x + 20.5, ground.toDouble(), z + 0.5)) {
+            when (tick++) {
+                10 -> body.entity.velocity = Vector(-0.8, 0.4, 0.3)
+                35 -> body.entity.damage(1.0)
+                50 -> body.moveTo(x + 3.5, ground.toDouble(), z + 2.5, 90f, 0f)
+            }
+            false
+        }
+    }
+
     private suspend fun walk(bot: Bot, check: String, goal: Location, sample: () -> Boolean) {
         bot.moveTo(goal, 1.0)
+        var nativeTicks = 0
         // Standing within the radius, not hanging on a ladder or swimming next to the goal
         val taken = until(WALK_TIMEOUT) {
             sample()
+            if (walksNatively(checkNotNull(bot.navigator))) nativeTicks++
             val body = checkNotNull(bot.body)
             body.entity.location.distance(goal) <= 1.0 && body.isOnGround
         }
         val at = checkNotNull(bot.body).entity.location
-        val summary = "ended at %.2f %.2f %.2f, %.2f from the goal, %d ticks".format(
-            Locale.ROOT, at.x, at.y, at.z, at.distance(goal), taken,
+        val summary = "ended at %.2f %.2f %.2f, %.2f from the goal, %d ticks, %d of them native".format(
+            Locale.ROOT, at.x, at.y, at.z, at.distance(goal), taken, nativeTicks,
         )
         report(check, taken >= 0, summary)
+        if (NativeLibrary.isAvailable && nativeTicks > 0) {
+            report("$check: natively", nativeTicks > taken / 3, "$nativeTicks ticks")
+        }
         bot.stop()
     }
 
@@ -381,6 +436,7 @@ internal class SmokePlugin : JavaPlugin(), Listener {
     }
 
     private companion object {
+        const val MIN_COURSE_TICKS = 1000
         const val START_DELAY = 40L
         const val WARM_UP = 20L
         const val WALK_TIMEOUT = 600

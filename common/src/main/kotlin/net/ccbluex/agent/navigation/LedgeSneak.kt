@@ -20,6 +20,7 @@
 package net.ccbluex.agent.navigation
 
 import net.ccbluex.agent.InternalAgentApi
+import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.world.Input
 
 /**
@@ -62,6 +63,9 @@ public class LedgeSneak {
     private fun reachesLedge(body: Body, input: Input): Boolean {
         val player = body.player
         if (!player.onGround() || input.jump || input.shift) {
+            return false
+        }
+        if (Terrain.live(body.level).isOnScaffolding(player.position())) {
             return false
         }
         return body.reachesLedge(input)

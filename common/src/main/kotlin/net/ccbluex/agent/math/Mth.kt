@@ -87,9 +87,12 @@ public object Mth {
         return wrapped
     }
 
+    /**
+     * @agent claude-opus-5-6
+     */
     @JvmStatic
     public fun wrapDegrees(angle: Float): Float {
-        var wrapped = angle % 360f
+        var wrapped = if (angle > -540f && angle < 540f) angle else angle % 360f
         if (wrapped >= 180f) wrapped -= 360f
         if (wrapped < -180f) wrapped += 360f
         return wrapped

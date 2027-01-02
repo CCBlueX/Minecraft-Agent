@@ -62,6 +62,7 @@ public fun blockRegistry(): BlockRegistry {
         MovementRules.V1_8,
         blocks.map { blockEntry(it, GameTypes.toAgent(it)) },
         states.map { blockStateEntry(it, indices.getValue(it.data.block)) },
+        EntityView.typeIds(),
     )
 }
 
@@ -71,6 +72,7 @@ public fun blockRegistry(): BlockRegistry {
 private fun blockEntry(block: McBlock, agent: Block) = BlockEntry(
     kinds = agent.kinds,
     movementKinds = buildSet {
+        if (block.material.isSolid) add(MovementKind.BLOCKS_FLUID_FLOW)
         when (block) {
             is BlockFluids -> if (block.material == Material.WATER) add(MovementKind.WATER)
             is BlockIce, is BlockPackedIce -> add(MovementKind.ICE)
@@ -84,6 +86,7 @@ private fun blockEntry(block: McBlock, agent: Block) = BlockEntry(
     jumpFactor = agent.jumpFactor,
     bounceRestitution = agent.bounceRestitution,
     fallDistanceReduction = agent.fallDistanceReduction,
+    id = agent.id,
 )
 
 /**

@@ -26,7 +26,7 @@ import java.util.EnumSet
  * What the server grants a fighter. The built-in fight picks its skills from what the inventory holds; these rules
  * only take away what the server forbids or change what its mode plays differently.
  *
- * @property skills skills allowed at all
+ * @property skills skills allowed at all; [Skill.PILLAR] only if asked for, as it loses more fights than it saves
  * @property oldCombat the server plays 1.8 combat on a newer game, as OldCombatMechanics does: clicks at a rate and
  *   sword block-hits instead of waiting for the attack charge. A body under 1.8 rules does so anyway.
  * @property crits whether jumping for critical hits pays off; off in knockback modes such as sumo
@@ -52,9 +52,10 @@ import java.util.EnumSet
  * @property critChance 0 to 1: how often a hit is a jumping crit, before the difficulty multiplies it
  * @property wtapChance 0 to 1: how often a hit resets sprint, before the difficulty and style multiply it
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
 public data class Rules @JvmOverloads constructor(
-    val skills: Set<Skill> = EnumSet.allOf(Skill::class.java),
+    val skills: Set<Skill> = EnumSet.complementOf(EnumSet.of(Skill.PILLAR)),
     val oldCombat: Boolean = false,
     val crits: Boolean = true,
     val hitReactions: Boolean = true,
@@ -91,4 +92,13 @@ public data class Rules @JvmOverloads constructor(
      * @agent claude-opus-5-5
      */
     public enum class Strafe { FREE, LEFT, RIGHT }
+}
+
+/**
+ * A fight that keeps to [rules] other skills may ask about.
+ *
+ * @agent claude-opus-5-6
+ */
+internal interface RuledFight : Fight {
+    val rules: Rules
 }

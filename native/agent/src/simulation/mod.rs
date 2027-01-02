@@ -23,11 +23,13 @@ mod fluids;
 mod flying;
 mod input;
 mod inside;
+mod leftover;
 mod legacy;
 mod motion;
 mod movement;
 mod player;
 mod pose;
+mod shot;
 mod step;
 mod surface;
 mod tick;
@@ -36,7 +38,11 @@ mod travel;
 
 pub use elytra::{Pitch, wrap_degrees, x_rot_towards, y_rot_towards};
 pub use input::{Input, LedgeStop};
+pub use leftover::{Change, Drift, Leftover};
 pub use motion::Motion;
 pub use player::Player;
 pub use pose::{Pose, Stuck};
+pub use shot::{Flight, ShootSpeeds, Shot};
 pub use traits::{ItemUse, MotionTraits};
+
+pub(crate) use motion::{PLAIN_FRICTION, SPRINT_AIR_SPEED, grip};

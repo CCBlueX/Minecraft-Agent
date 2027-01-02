@@ -56,7 +56,7 @@ class AimSearchTest {
         moved: Vec3 = Vec3.ZERO,
         clearance: Clearance = Clearance.WIDE,
         feet: Vec3 = FEET,
-    ): Aim? {
+    ): Found? {
         val mixture = Ways(feet, *ways, age = age).anchored(feet.add(moved), world)
         val target = AimTarget(feet.add(moved), height = 1.8, HALF_WIDTH, lead = 0.0, prediction = null, mixture)
         return AimSearch(target, launch(world), aimHeight = null).find(clearance)
@@ -80,7 +80,7 @@ class AimSearchTest {
     /**
      * How far the arrow gets to the east of where the player was.
      */
-    private fun Aim?.aside(): Double = assertNotNull(this).let { it.launch.arrivalOf(it.flight).x - FEET.x }
+    private fun Found?.aside(): Double = assertNotNull(this).let { it.launch.arrivalOf(it.flight).x - FEET.x }
 
     @Test
     fun `the likelier way is aimed at`() {

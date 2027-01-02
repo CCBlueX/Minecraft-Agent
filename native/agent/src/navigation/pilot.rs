@@ -19,10 +19,12 @@
 
 use super::body::Rotation;
 use super::track::{Progress, Track};
-use crate::math::{DVec3, block_pos};
+use super::turning::{Turning, press_towards};
+use crate::math::{BlockPos, DVec3, block_pos};
 use crate::pathfinder::terrain::{STEP_HEIGHT, Terrain};
-use crate::pathfinder::walk::Move;
-use crate::simulation::{Input, Player};
+use crate::pathfinder::walk::{Move, Step};
+use crate::simulation::{Input, Motion, Player};
+use crate::world::BlockFlag;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,34 +37,47 @@ pub(super) enum Gait {
 }
 
 /// @agent claude-opus-5-6
+/// @agent gemini-4-neon
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Pilot<'a> {
     pub terrain: &'a Terrain,
+    pub motion: &'a Motion,
     pub track: &'a Track,
     pub limit: usize,
     pub gait: Gait,
     pub distance: f64,
     pub jumps_early: bool,
+    pub turning: Turning,
+    pub jump_climbs: bool,
 }
 
 impl Pilot<'_> {
-    pub fn input(&self, player: &Player, progress: Progress) -> Input {
+    /// @agent claude-opus-5-6
+    /// @agent gemini-4-neon
+    pub fn input(&self, player: &Player, progress: Progress, view: Rotation) -> Input {
         let step = &self.track.steps[progress.index];
         let to = self
             .track
             .ahead(player.pos, progress, self.distance, self.limit);
-        let way = (to - player.pos).with_y(0.0);
+        let way = self
+            .past_panel(player, step)
+            .unwrap_or_else(|| (to - player.pos).with_y(0.0));
         let distance = way.length();
         let feet = block_pos(player.pos);
         let is_wet = self.terrain.is_water(feet);
         let climbs = self.terrain.is_climbable(feet);
+        let look = self.track.look_ahead(player.pos, progress, to);
         let mut input = Input {
-            y_rot: Rotation::towards(player.pos, to).y_rot,
+            y_rot: look.map_or(view.y_rot, |at| Rotation::towards(player.pos, at).y_rot),
             forward: i8::from(distance > 0.05 && self.gait != Gait::Stop),
             sprint: matches!(self.gait, Gait::Sprint | Gait::Hop),
             sneak: self.gait == Gait::Sneak || self.is_low(player.pos, progress),
             ..Input::default()
         };
+        if input.forward > 0 {
+            press_towards(&mut input, way);
+            input.sprint &= input.forward > 0;
+        }
         let height = if progress.index >= self.limit {
             to.y
         } else {
@@ -84,10 +99,75 @@ impl Pilot<'_> {
             let goes_down = height < player.pos.y - 0.1;
             input.sneak = self.gait == Gait::Sneak && goes_down;
             input.sprint = false;
+            if input.jump && !self.jump_climbs {
+                self.press_to_wall(&mut input, feet);
+            }
         } else if player.on_ground {
             input.jump = self.gait == Gait::Hop && distance > 1.0 || self.rises(player, progress);
+            input.y_rot += self.turning.stray();
         }
         input
+    }
+
+    /// @agent gemini-4-neon
+    fn past_panel(&self, player: &Player, step: &Step) -> Option<DVec3> {
+        if step.to.x != step.from.x && step.to.z != step.from.z {
+            return None;
+        }
+        let region = self.terrain.region();
+        let cells = [step.to, step.to + BlockPos::Y];
+        if !cells
+            .iter()
+            .any(|&pos| region.block_state(pos).is(BlockFlag::Open))
+        {
+            return None;
+        }
+        let on_z = step.to.x != step.from.x;
+        let body = player.bounds(self.motion);
+        let (body_min, body_max) = if on_z {
+            (body.min.z, body.max.z)
+        } else {
+            (body.min.x, body.max.x)
+        };
+        let center = f64::from(if on_z { step.to.z } else { step.to.x }) + 0.5;
+        for pos in cells {
+            if !region.block_state(pos).is(BlockFlag::Open) {
+                continue;
+            }
+            let offset = pos.as_dvec3();
+            for part in region.collision_shape(pos).boxes() {
+                let part = part.moved(offset);
+                let (min, max) = if on_z {
+                    (part.min.z, part.max.z)
+                } else {
+                    (part.min.x, part.max.x)
+                };
+                if max - min < 0.5 && max > body_min && min < body_max {
+                    let aside = if (min + max) * 0.5 < center {
+                        1.0
+                    } else {
+                        -1.0
+                    };
+                    let mut way = (step.to - step.from).as_dvec3().with_y(0.0);
+                    if on_z {
+                        way.z = aside;
+                    } else {
+                        way.x = aside;
+                    }
+                    return Some(way);
+                }
+            }
+        }
+        None
+    }
+
+    /// @agent claude-opus-5-6
+    /// @agent gemini-4-neon
+    fn press_to_wall(&self, input: &mut Input, feet: BlockPos) {
+        let Some(side) = self.terrain.climb_side(feet) else {
+            return;
+        };
+        press_towards(input, side.step().as_dvec3());
     }
 
     fn is_low(&self, pos: DVec3, progress: Progress) -> bool {

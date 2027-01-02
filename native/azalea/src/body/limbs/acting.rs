@@ -20,7 +20,7 @@
 use super::{Deed, Limbs};
 use crate::body::digging::DESTROY_DELAY;
 use crate::body::hands::{can_start_using, item_in};
-use crate::body::{catalog, stacks, tools};
+use crate::body::{catalog, spending_catalog, stacks, tools};
 use crate::vec::vec3;
 use azalea::BlockPos;
 use azalea::core::direction::Direction;
@@ -28,19 +28,38 @@ use azalea::core::entity_id::MinecraftEntityId;
 use azalea::protocol::packets::game::s_interact::InteractionHand;
 use azalea::protocol::packets::game::{
     ServerboundAttack, ServerboundContainerClose, ServerboundGamePacket, ServerboundInteract,
-    ServerboundPlayerAction, ServerboundPlayerCommand, ServerboundPunch, ServerboundSelectTrade,
-    ServerboundUseItem,
+    ServerboundPlayerAction, ServerboundPlayerCommand, ServerboundSelectTrade, ServerboundUseItem,
 };
 use azalea::protocol::packets::game::{s_player_action, s_player_command};
 use azalea::registry::builtin::EntityKind;
 use minecraft_agent::item::{self, Catalog, Click, Offer};
 use minecraft_agent::math::DVec3;
-use minecraft_agent::skills::{Body, Entity as Seen, Hand, Vitals};
+use minecraft_agent::skills::{Body, Entity as Seen, Hand, Screen, Vitals};
 use std::sync::Arc;
 
 impl Body for Limbs {
+    fn known_movement(&self) -> DVec3 {
+        self.known_movement
+    }
+
+    fn eye_step(&self) -> DVec3 {
+        self.known_movement
+    }
+
     fn catalog(&self) -> &Arc<Catalog> {
-        catalog()
+        if self.spends_materials {
+            spending_catalog()
+        } else {
+            catalog()
+        }
+    }
+
+    fn id(&self) -> i32 {
+        self.id.0
+    }
+
+    fn screen(&self) -> &Screen {
+        &self.screen
     }
 
     fn vitals(&self) -> &Vitals {
@@ -91,7 +110,11 @@ impl Body for Limbs {
     }
 
     fn placeable_blocks(&self) -> u32 {
-        tools::count_placeable(&tools::hotbar(&self.inventory))
+        tools::count_placeable(&tools::hotbar(&self.inventory), self.spends_materials)
+    }
+
+    fn spend_materials(&mut self, spends: bool) {
+        self.spends_materials = spends;
     }
 
     fn select(&mut self, slot: usize) {
@@ -136,7 +159,6 @@ impl Body for Limbs {
         self.send(ServerboundAttack {
             entity_id: MinecraftEntityId(entity),
         });
-        self.send(ServerboundPunch);
         let seen = self.entities.iter().find(|seen| seen.id == entity);
         let is_player = seen.is_some_and(|seen| seen.kind == EntityKind::Player as u16);
         self.orders.is_slowed |=
@@ -144,8 +166,7 @@ impl Body for Limbs {
         if self.is_creative {
             self.digging.wait(DESTROY_DELAY);
         }
-        self.orders.has_attacked = true;
-        self.attack_strength = 0.0;
+        self.punch();
     }
 
     fn interact(&mut self, entity: i32, point: DVec3) {
@@ -204,7 +225,7 @@ impl Body for Limbs {
     }
 
     fn swing(&mut self) {
-        self.send(ServerboundPunch);
+        self.punch();
     }
 
     fn leave_bed(&mut self) {

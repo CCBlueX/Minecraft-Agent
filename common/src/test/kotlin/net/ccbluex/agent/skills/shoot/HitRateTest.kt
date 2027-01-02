@@ -22,6 +22,8 @@ package net.ccbluex.agent.skills.shoot
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
+import net.ccbluex.agent.natives.NativeLibrary
+import net.ccbluex.agent.natives.copyAtOnce
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.simulation.SimulatedArrow
@@ -32,9 +34,11 @@ import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.Input
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.TestInstance
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
 import java.util.Random
+import kotlin.io.path.Path
 import kotlin.test.assertNotNull
 
 /**
@@ -109,7 +113,7 @@ class HitRateTest {
         }
     }
 
-    private fun isHit(doing: Doing, distance: Int, random: Random): Boolean {
+    private fun isHit(doing: Doing, distance: Int, random: Random, isNative: Boolean): Boolean {
         val world = if (doing == Doing.BRIDGES) TestWorld().fill(-40, 0, distance, 40, 0, distance) else OPEN
         val level = TestLevel(world)
         val shooter = level.player(TestWorld.feet(0, 1, 0))
@@ -117,7 +121,9 @@ class HitRateTest {
         val target = player.toAgent()
         val simulation = SimulatedPlayer.fromPlayer(player, SimulatedInput(Input.EMPTY), continuesTick = false)
         val script = Script(doing, random, simulation)
-        val aimControl = AimControl(TestAgentBody(shooter))
+        val body = TestAgentBody(shooter)
+        if (isNative) level.toAgent().copyAtOnce()
+        val aimControl = AimControl(if (isNative) body else KotlinBody(body))
         fun move(tick: Int) {
             script.press(tick)
             simulation.tick()
@@ -153,14 +159,24 @@ class HitRateTest {
         return false
     }
 
-    @ParameterizedTest
-    @EnumSource
-    fun `arrows hit who`(doing: Doing) {
+    private fun measure(doing: Doing, isNative: Boolean) {
         val hits = DISTANCES.map { distance ->
             val random = Random(distance.toLong())
-            100 * (1..SHOTS).count { isHit(doing, distance, random) } / SHOTS
+            100 * (1..SHOTS).count { isHit(doing, distance, random, isNative) } / SHOTS
         }
-        println("$doing at $DISTANCES blocks: $hits % of $SHOTS arrows each")
+        val by = if (isNative) "natively" else "in Kotlin"
+        println("$doing at $DISTANCES blocks: $hits % of $SHOTS arrows each, aimed $by")
         assertTrue(hits.indices.all { hits[it] >= doing.leastHits[it] }, "$hits % hit")
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    fun `arrows hit who`(doing: Doing) = measure(doing, isNative = false)
+
+    @ParameterizedTest
+    @EnumSource
+    fun `arrows aimed by the library hit who`(doing: Doing) {
+        assumeTrue(NativeLibrary.load(Path("")), "the native library is not built")
+        measure(doing, isNative = true)
     }
 }

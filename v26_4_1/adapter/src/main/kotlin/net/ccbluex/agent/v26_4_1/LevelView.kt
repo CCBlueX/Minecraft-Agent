@@ -23,6 +23,8 @@ import com.google.common.collect.MapMaker
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.natives.LiveBlocks
+import net.ccbluex.agent.natives.SharedLevel
 import net.ccbluex.agent.pathfinder.level.BlockRegion
 import net.ccbluex.agent.pathfinder.level.SectionCache
 import net.ccbluex.agent.pathfinder.terrain.Terrain
@@ -66,7 +68,7 @@ import net.minecraft.world.phys.BlockHitResult as McBlockHitResult
  *
  * @agent claude-opus-5-5
  */
-internal class LevelView(val handle: McLevel) : Level, GameBlocks {
+internal class LevelView(val handle: McLevel) : Level, GameBlocks, SharedLevel {
     override val blocks: BlockGetter get() = handle
 
     override fun getBlockState(pos: BlockPos): BlockState = handle.getBlockState(pos.toMinecraft()).toAgent()
@@ -247,6 +249,8 @@ internal class LevelView(val handle: McLevel) : Level, GameBlocks {
 
     override fun snapshot(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): LevelBlocks =
         SectionCache.capture(handle, BlockRegion(minX, minY, minZ, maxX, maxY, maxZ))
+
+    override val liveBlocks: LiveBlocks? get() = SectionCache.live(handle)
 
     override fun toString(): String = handle.toString()
 }

@@ -50,6 +50,8 @@ internal class FollowerRoute(
     val isFinished: Boolean
         get() = path != null && step == null
 
+    private var breaks = Ahead(emptyList(), Step::breaks)
+    private var places = Ahead(emptyList(), Step::places)
     var remainingBreaks = emptyList<BlockPos>()
         private set
     var remainingPlaces = emptyList<BlockPos>()
@@ -62,8 +64,10 @@ internal class FollowerRoute(
 
     val nextBlock: BlockPos?
         get() {
-            val steps = path?.steps ?: return null
-            for (step in steps.subList(min(index, steps.size), min(index + 2, steps.size))) {
+            val steps = path?.steps
+            if (steps == null || remainingBreaks.isEmpty() && remainingPlaces.isEmpty()) return null
+            for (next in index until min(index + 2, steps.size)) {
+                val step = steps[next]
                 val pending = step.breaks.firstOrNull { !check.isCleared(it) }
                     ?: step.places.firstOrNull { !check.isPlaced(it) }
                 if (pending != null) {
@@ -100,12 +104,16 @@ internal class FollowerRoute(
     fun follow(path: Route, startIndex: Int) {
         this.path = path
         index = startIndex
+        breaks = Ahead(path.steps, Step::breaks)
+        places = Ahead(path.steps, Step::places)
         stepChanged()
     }
 
     fun clear() {
         path = null
         index = 0
+        breaks = Ahead(emptyList(), Step::breaks)
+        places = Ahead(emptyList(), Step::places)
         stepChanged()
     }
 
@@ -145,6 +153,20 @@ internal class FollowerRoute(
         }
     }
 
+    /**
+     * Goes on from step [to].
+     *
+     * @agent claude-opus-5-6
+     */
+    fun skipTo(to: Int) {
+        val steps = path?.steps ?: return
+        if (to == index) return
+        val start = index
+        index = to
+        reached(steps, start)
+        stepChanged()
+    }
+
     fun reached(steps: List<Step>, start: Int) {
         for (i in start until min(index, steps.size)) {
             context.listener.stepReached(i, steps[i].to)
@@ -153,9 +175,25 @@ internal class FollowerRoute(
 
     fun stepChanged() {
         progress = StepProgress()
-        val remaining = path?.steps.orEmpty().drop(index)
-        remainingBreaks = remaining.flatMap(Step::breaks)
-        remainingPlaces = remaining.flatMap(Step::places)
+        remainingBreaks = breaks.from(index)
+        remainingPlaces = places.from(index)
+    }
+
+    /**
+     * The [blocks] of each of the [steps], in their order.
+     *
+     * @agent claude-opus-5-6
+     */
+    private class Ahead(steps: List<Step>, blocks: (Step) -> List<BlockPos>) {
+        private val all = steps.flatMap(blocks)
+        private val starts = if (all.isEmpty()) {
+            IntArray(0)
+        } else {
+            steps.runningFold(0) { start, step -> start + blocks(step).size }.toIntArray()
+        }
+
+        fun from(step: Int): List<BlockPos> =
+            if (all.isEmpty()) all else all.subList(starts[min(step, starts.lastIndex)], all.size)
     }
 
     fun lookAhead(target: Vec3, position: Vec3, distance: Double): Vec3? =

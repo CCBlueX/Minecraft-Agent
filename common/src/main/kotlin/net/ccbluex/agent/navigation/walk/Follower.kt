@@ -24,6 +24,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.math.getDirectionalInputTowards
 import net.ccbluex.agent.math.horizontalDistanceTo
+import net.ccbluex.agent.natives.WalkStatus
 import net.ccbluex.agent.navigation.FollowState
 import net.ccbluex.agent.navigation.MovementKeys
 import net.ccbluex.agent.navigation.NavigationContext
@@ -60,6 +61,7 @@ internal class Follower(
     private val overshoot = Overshoot(context)
     private val crossing = Crossing(context, actions, check, stride)
     private val route = FollowerRoute(context, check)
+    private val native = NativeWalk(context, actions)
 
     val path: Route? get() = route.path
     val isFinished: Boolean get() = route.isFinished
@@ -71,15 +73,22 @@ internal class Follower(
         private set
 
     private var movement = Movement.NONE
+    private var isClear = true
 
     val target get() = movement.target
     val sprint get() = movement.sprint
     val dive get() = movement.dive
     val isPlainWalk get() = movement.isPlainWalk
     val safeWalk get() = movement.safeWalk
+    val isJumping: Boolean get() = route.step?.jump != null
     val building: Boolean get() = route.building
     val nextBlock: BlockPos? get() = route.nextBlock
     val view: ViewRotation? get() = crossing.view
+
+    /**
+     * Where to look for the keys of the next tick, as the library planned them.
+     */
+    val look: ViewRotation? get() = movement.look
     val bridgeAhead: Int get() = route.bridgeAhead
     val swimAhead: List<Step> get() = route.swimAhead
 
@@ -96,6 +105,7 @@ internal class Follower(
      */
     fun follow(path: Route, startIndex: Int) {
         stuckAt = null
+        isClear = false
         route.follow(path, startIndex)
     }
 
@@ -104,16 +114,26 @@ internal class Follower(
      * @agent gemini-4-neon
      */
     fun clear() {
+        if (isClear) return
+        isClear = true
         movement = Movement.NONE
         stuckAt = null
+        stride.resetSample()
         hops.clear()
         bridgeLine = null
         crossing.clear()
+        native.clear()
         route.clear()
     }
 
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
     fun positionCorrected() {
+        stride.reset()
         hops.clear()
+        native.clear()
         route.resetProgress()
     }
 
@@ -125,9 +145,47 @@ internal class Follower(
      * @agent claude-opus-5-6
      */
     fun tick(keys: MovementKeys, frameYRot: Float): FollowState {
-        stride.tick(player, pressedSprint = movement.sprint)
+        if (native.isWalking) stride.skip(player) else stride.tick(player, pressedSprint = movement.sprint)
         movement = Movement.NONE
-        return tickStep(keys, frameYRot)
+        return walkNatively(keys, frameYRot) ?: tickStep(keys, frameYRot)
+    }
+
+    /**
+     * A tick of the steps the library walks; null for one that is left to the rest of this class.
+     *
+     * @agent claude-opus-5-6
+     */
+    private fun walkNatively(keys: MovementKeys, frameYRot: Float): FollowState? {
+        if (!native.isWalking) route.advance()
+        val step = route.step
+        val needsAir = water.breathes() || step?.isUnderWater == true && water.isShortOfAir()
+        val isTaken = actions.isActive && !actions.isGuided || step != null && actions.awaitsAnswer(step)
+        if (step == null || isTaken || needsAir) return null
+        val status = route.path?.let { native.tick(keys, frameYRot, it, route.index) }
+        if (status != null && status != WalkStatus.CUT) route.skipTo(native.index)
+        return when (status) {
+            WalkStatus.MOVING, WalkStatus.ARRIVED -> {
+                val aim = native.aim
+                if (aim == null) actions.idle() else actions.guide(step.to, aim)
+                bridgeLine = null
+                hops.clear()
+                movement = native.movement
+                when {
+                    status == WalkStatus.ARRIVED -> FollowState.FINISHED
+                    aim != null -> FollowState.ACTING
+                    else -> FollowState.WALKING
+                }
+            }
+            WalkStatus.STUCK -> {
+                standStill(keys)
+                giveUp(route.step ?: step)
+            }
+            WalkStatus.CUT -> {
+                tickStep(keys, frameYRot)
+                giveUp(native.cut ?: step)
+            }
+            WalkStatus.BLOCKED, WalkStatus.LOST, null -> null
+        }
     }
 
     /**
@@ -339,6 +397,7 @@ internal class Follower(
         return when {
             step.isUnderWater -> water.swim(keys, frameYRot, step)
             step.move == Move.CLIMB_UP -> context.climbUp(keys, frameYRot, step)
+            step.move == Move.CLIMB_DOWN -> context.climbDown(keys, frameYRot, step)
             jump != null && abilities != null -> {
                 context.leap(keys, frameYRot, step, jump, abilities, route.progress.leap, stride)
             }
@@ -349,6 +408,7 @@ internal class Follower(
     /**
      * @agent claude-opus-5-5
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     private fun walkStep(keys: MovementKeys, frameYRot: Float, step: Step): Movement {
         val position = player.position()
@@ -363,7 +423,9 @@ internal class Follower(
             ?: centerInput(position, aim, frameYRot)
         keys.sneak = step.shift
         val hopping = aim !== step.feet && !leadsOntoStairs(step, level) && hops.starts(position, aim)
-        keys.jump = shouldJump(step, player, hopping)
+        val next = path?.steps?.getOrNull(route.index + 1)
+        keys.jump = hopping || shouldJump(step, player) ||
+            next != null && shouldJumpAhead(step, next, player, context.body.movementYRot)
         return Movement(aim, sprint = !step.shift, isPlainWalk = step.isLevelWalk, safeWalk = step.edge)
     }
 

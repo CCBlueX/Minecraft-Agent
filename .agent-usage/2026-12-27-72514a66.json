@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-27",
+  "change": "fix(navigation): stabilize parkour takeoffs, air yaw and stride",
+  "tool": "antigravity",
+  "models": [
+    {
+      "model": "gemini-4-neon",
+      "provider": "google",
+      "tokens": { "input": 2048507, "cachedInput": 90868086, "cacheWrite": 0, "output": 343492 },
+      "usd": 26.39
+    }
+  ]
+}

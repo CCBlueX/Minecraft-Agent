@@ -19,9 +19,12 @@
 
 package net.ccbluex.agent.navigation
 
+import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.entity.Inventory
 import org.slf4j.Logger
 import java.util.Random
+import java.util.concurrent.Executor
+import java.util.concurrent.ForkJoinPool
 
 /**
  * What the parts of a [Navigator] share. [body] holds back the keys pressed in a tick, so the navigator adds
@@ -29,6 +32,7 @@ import java.util.Random
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 internal class NavigationContext(
     val body: Body,
@@ -36,6 +40,7 @@ internal class NavigationContext(
     val options: () -> Options,
     val listener: Listener,
     val logger: Logger,
+    val executor: Executor = ForkJoinPool.commonPool(),
 ) {
 
     /**
@@ -49,6 +54,16 @@ internal class NavigationContext(
     var safeBridges = false
 
     /**
+     * As [Navigator.guard].
+     */
+    var guard: ((Input) -> Input)? = null
+
+    /**
+     * As [Navigator.canSearch].
+     */
+    var canSearch: () -> Boolean = { true }
+
+    /**
      * Set by a part waiting for [canClickInventory]: the navigator presses no key this tick.
      */
     var shouldStand = false
@@ -56,7 +71,7 @@ internal class NavigationContext(
     /**
      * The stray of the look from the way walked, ticked once per navigator tick.
      */
-    val gaze = Gaze(Random())
+    val gaze by lazy { Gaze(Random(body.player.uuid.leastSignificantBits)) }
 
     /**
      * Whether the player stands still enough for a click in its inventory; moving or sprinting at the click is what

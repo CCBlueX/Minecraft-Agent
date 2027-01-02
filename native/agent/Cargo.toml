@@ -10,9 +10,11 @@ gpu = ["dep:bytemuck", "dep:pollster", "dep:wgpu"]
 testing = []
 
 [dependencies]
+fastrand = "2"
 glam = { version = "0.34", default-features = false, features = ["std", "f64", "i32"] }
 rustc-hash = "2"
 libm = "0.2"
+rayon = "1"
 smallvec = "1"
 strum = { version = "0.28", default-features = false, features = ["derive"] }
 thiserror = "2"
@@ -29,12 +31,15 @@ wgpu = { version = "31", default-features = false, features = ["std", "wgsl", "m
 minecraft-agent = { path = ".", features = ["testing"] }
 allocation-counter = "0.8"
 divan = "0.1"
-fastrand = "2"
 proptest = { version = "1", default-features = false, features = ["std"] }
 rstest = { version = "0.29", default-features = false }
 
 [[bench]]
 name = "player"
+harness = false
+
+[[bench]]
+name = "run"
 harness = false
 
 [[bench]]
@@ -46,7 +51,15 @@ name = "walk"
 harness = false
 
 [[bench]]
+name = "fight"
+harness = false
+
+[[bench]]
 name = "flight"
+harness = false
+
+[[bench]]
+name = "follow"
 harness = false
 
 [[example]]

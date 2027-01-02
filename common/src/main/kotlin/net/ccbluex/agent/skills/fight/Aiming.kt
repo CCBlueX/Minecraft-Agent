@@ -29,8 +29,7 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.sign
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -102,16 +101,35 @@ internal object Aiming {
     fun horizontal(a: Vec3, b: Vec3): Double = hypot(a.x - b.x, a.z - b.z)
 
     /**
-     * The rotation that throws a projectile of [speed] and [gravity] (blocks a tick) from [eye] onto [point], led by
-     * the target's [motion] a tick over the flight; the low arc when it reaches, a straight line when not.
+     * Iterative ballistic lead for moving targets, accounting for projectile drag per tick.
+     *
+     * @agent gemini-4-neon
      */
-    fun throwAt(eye: Vec3, point: Vec3, motion: Vec3, speed: Double, gravity: Double): ViewRotation {
-        val flight = hypot(point.x - eye.x, point.z - eye.z) / speed
-        val aimed = Vec3(point.x + motion.x * flight, point.y, point.z + motion.z * flight)
+    fun leadThrow(
+        eye: Vec3,
+        point: Vec3,
+        motion: Vec3,
+        speed: Double,
+        gravity: Double,
+        drag: Double = 0.99,
+    ): ViewRotation {
+        var flight = hypot(point.x - eye.x, point.z - eye.z) / max(0.2, speed)
+        var aimed = point
+        repeat(3) {
+            aimed = Vec3(
+                point.x + motion.x * flight,
+                point.y + motion.y * flight * 0.5,
+                point.z + motion.z * flight,
+            )
+            val dist = hypot(aimed.x - eye.x, aimed.z - eye.z)
+            val effSpeed = max(0.2, speed * drag.pow(flight * 0.5))
+            flight = dist / effSpeed
+        }
         val straight = rotation(eye, aimed)
         val x = hypot(aimed.x - eye.x, aimed.z - eye.z)
         val y = aimed.y - eye.y
-        val v2 = speed * speed
+        val effSpeed = max(0.2, speed * drag.pow(flight * 0.5))
+        val v2 = effSpeed * effSpeed
         val root = v2 * v2 - gravity * (gravity * x * x + 2 * y * v2)
         if (root < 0 || x <= 0.5) return straight
         val xRot = -Math.toDegrees(atan((v2 - sqrt(root)) / (gravity * x)))

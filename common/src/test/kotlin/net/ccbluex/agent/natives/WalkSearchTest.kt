@@ -110,7 +110,8 @@ class WalkSearchTest {
 
     @Test
     fun `goes on for the time of a slice`() {
-        val search = search(Limits(64.0, visitedNodesPerSlice = 1), sliceNanos = Long.MAX_VALUE)
+        val limits = Limits(64.0, maxComputeNanos = Long.MAX_VALUE, visitedNodesPerSlice = 1)
+        val search = search(limits, sliceNanos = Long.MAX_VALUE)
         assertTrue(assertIs<Outcome.Found<Route>>(search.advance()).value.canReach)
     }
 

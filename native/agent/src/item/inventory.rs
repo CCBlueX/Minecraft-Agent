@@ -73,6 +73,7 @@ impl Inventory {
             count: 0,
             damage: 0,
             enchantments: None,
+            potion: None,
         };
         self.slots.get(slot).unwrap_or(&EMPTY)
     }

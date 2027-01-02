@@ -82,6 +82,7 @@ public enum class BlockFlag {
     MAX_AGE,
     DRAGS_DOWN,
     UNSTABLE,
+    STALAGMITE,
 }
 
 /**
@@ -96,6 +97,7 @@ public class BlockEntry(
     public val jumpFactor: Float,
     public val bounceRestitution: Float,
     public val fallDistanceReduction: Float,
+    public val id: String,
 )
 
 /**
@@ -117,12 +119,18 @@ public class BlockStateEntry(
 )
 
 /**
- * Every block state of a game version by its id, pushed to the library once. State 0 is air.
+ * Every block state of a game version by its id, pushed to the library once. State 0 is air. [entityTypes] are the ids
+ * [net.ccbluex.agent.world.entity.Entity.typeId] gives.
  *
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public class BlockRegistry(mechanics: MovementRules, blocks: List<BlockEntry>, states: List<BlockStateEntry>) {
+public class BlockRegistry(
+    mechanics: MovementRules,
+    blocks: List<BlockEntry>,
+    states: List<BlockStateEntry>,
+    entityTypes: List<String>,
+) {
 
     internal val stateCount: Int = states.size
 
@@ -145,29 +153,49 @@ public class BlockRegistry(mechanics: MovementRules, blocks: List<BlockEntry>, s
     /**
      * What the game itself lets a player enter, break and place into.
      */
-    internal val rules: MemorySegment by lazy {
-        create(Arena.ofAuto(), FREE_RULES) { out ->
-            val none = MemorySegment.NULL
-            NEW_RULES.invoke(segment, none, 0, none, 0, none, 0, out)
-        }
+    internal val rules: BlockUseRules by lazy { BlockUseRules(this) }
+
+    /**
+     * Makes ahead what the first player of the library would wait for; on any thread.
+     */
+    public fun prepare() {
+        catalog
+        rehearse(this)
     }
 
-    private companion object {
-        const val BLOCK = 32L
-        const val STATE = 20L
-        const val NO_FACING = -1
+    private val blockNames = blocks.map { it.id }
 
-        val NEW = NativeLibrary.function(
+    /**
+     * The items, blocks and entity types of the game, whose items have to be defined by then.
+     */
+    internal val catalog: Catalog by lazy { Catalog(blockNames, entityTypes) }
+
+    internal companion object {
+        private const val BLOCK = 32L
+        private const val STATE = 20L
+        private const val NO_FACING = -1
+
+        private val NEW = NativeLibrary.function(
             "ma_registry_new", JAVA_BYTE, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT,
             ADDRESS,
         )
-        val FREE = NativeLibrary.function("ma_registry_free", ADDRESS)
-        val NEW_RULES = NativeLibrary.function(
+        private val FREE = NativeLibrary.function("ma_registry_free", ADDRESS)
+        private val NEW_RULES = NativeLibrary.function(
             "ma_rules_new", ADDRESS, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS,
         )
-        val FREE_RULES = NativeLibrary.function("ma_rules_free", ADDRESS)
+        private val FREE_RULES = NativeLibrary.function("ma_rules_free", ADDRESS)
 
-        fun write(block: BlockEntry, to: MemorySegment) {
+        fun rules(
+            registry: MemorySegment,
+            blocks: MemorySegment,
+            blockCount: Int,
+            areas: MemorySegment,
+            areaCount: Int,
+        ): MemorySegment = create(Arena.ofAuto(), FREE_RULES) { out ->
+            NEW_RULES.invoke(registry, blocks, blockCount, areas, areaCount, MemorySegment.NULL, 0, out)
+        }
+
+        private fun write(block: BlockEntry, to: MemorySegment) {
             val kinds = block.kinds.fold(0L) { bits, kind -> bits or (1L shl kind.ordinal) }
             val all = block.movementKinds.fold(kinds) { bits, kind ->
                 bits or (1L shl BlockKind.entries.size + kind.ordinal)
@@ -180,7 +208,7 @@ public class BlockRegistry(mechanics: MovementRules, blocks: List<BlockEntry>, s
             to.set(JAVA_FLOAT, 24, block.fallDistanceReduction)
         }
 
-        fun write(state: BlockStateEntry, shapes: ShapeTable, to: MemorySegment) {
+        private fun write(state: BlockStateEntry, shapes: ShapeTable, to: MemorySegment) {
             to.set(JAVA_FLOAT, 0, state.destroySpeed)
             to.set(JAVA_SHORT, 4, state.block.toShort())
             to.set(JAVA_SHORT, 6, shapes.indexOf(state.collisionShape).toShort())
@@ -205,8 +233,15 @@ public class BlockRegistry(mechanics: MovementRules, blocks: List<BlockEntry>, s
 public class BlockRegistries(private val make: () -> BlockRegistry) {
 
     private var tags: Any? = null
-    private var registry: BlockRegistry? = null
     private var failure: Exception? = null
+
+    @Volatile
+    private var registry: BlockRegistry? = null
+
+    /**
+     * The registry made last, without waiting for one in the making.
+     */
+    public val last: BlockRegistry? get() = registry
 
     /**
      * The registry for [tags], which decide some of it.

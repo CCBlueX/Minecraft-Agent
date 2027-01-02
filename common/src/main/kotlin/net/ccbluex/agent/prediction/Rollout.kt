@@ -19,12 +19,12 @@
 
 package net.ccbluex.agent.prediction
 
-import net.ccbluex.agent.math.Vec3
-import net.ccbluex.agent.simulation.PlayerMotion
-import net.ccbluex.agent.world.entity.LivingEntity
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.hypot
+import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.simulation.PlayerMotion
+import net.ccbluex.agent.world.entity.LivingEntity
 
 /**
  * Follows a player tick by tick as it goes on in one [mode], by the game's own drag and push.
@@ -127,8 +127,8 @@ internal class Rollout(val ground: Ground, val kinematics: Kinematics, private v
     private fun leap() {
         jump()
         if (kinematics.sample.isSprinting && keys.dot(look) > 0.5) {
-            vx += look.x * PlayerMotion.SPRINT_JUMP_BOOST
-            vz += look.z * PlayerMotion.SPRINT_JUMP_BOOST
+            vx += look.x * 0.2
+            vz += look.z * 0.2
         }
     }
 

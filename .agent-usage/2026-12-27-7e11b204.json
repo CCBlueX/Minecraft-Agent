@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-27",
+  "change": "fix(navigation): stabilize risky Telly bridging and yield LookAhead during crossings",
+  "tool": "antigravity",
+  "models": [
+    {
+      "model": "gemini-4-neon",
+      "provider": "google",
+      "tokens": { "input": 600959, "cachedInput": 20251036, "cacheWrite": 0, "output": 70429 },
+      "usd": 6.1
+    }
+  ]
+}

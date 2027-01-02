@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.v1_8_8.spigot
 
+import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.world.entity.AbstractArrow
 import net.ccbluex.agent.world.entity.AbstractBoat
 import net.ccbluex.agent.world.entity.AbstractCow
@@ -73,6 +74,7 @@ import net.minecraft.server.v1_8_R3.EntitySpider
 import net.minecraft.server.v1_8_R3.EntityZombie
 import net.minecraft.server.v1_8_R3.EnumColor
 import net.minecraft.server.v1_8_R3.IMonster
+import java.lang.reflect.Field
 import net.minecraft.server.v1_8_R3.Entity as McEntity
 
 private class ArmorStandView(override val handle: EntityArmorStand) : LivingEntityView(handle), ArmorStand {
@@ -92,7 +94,14 @@ private open class EnemyView(handle: EntityInsentient) : MobView(handle), Enemy
 
 private open class MonsterView(handle: EntityMonster) : EnemyView(handle), Monster
 
-private class CreeperView(handle: EntityCreeper) : MonsterView(handle), Creeper
+@OptIn(InternalAgentApi::class)
+private class CreeperView(override val handle: EntityCreeper) : MonsterView(handle), Creeper {
+    override val swell: Int get() = FUSE.getInt(handle)
+
+    private companion object {
+        val FUSE: Field = EntityCreeper::class.java.getDeclaredField("fuseTicks").apply { isAccessible = true }
+    }
+}
 
 private class EndermanView(override val handle: EntityEnderman) : MonsterView(handle), Enderman {
     override val isCreepy: Boolean get() = handle.co()

@@ -124,7 +124,10 @@ impl Site<'_> {
         if self.around.has(side, up - 1, |column| column.solid) {
             return Some(f64::from(self.from.y + up));
         }
-        if !self.around.is(side, up - 1, |special| special.shaped) {
+        if !self
+            .around
+            .is(side, up - 1, |special| special.shaped | special.climb)
+        {
             return None;
         }
         self.terrain.floor_top(self.pos(side, up))

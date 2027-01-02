@@ -18,6 +18,7 @@
  */
 
 mod body;
+mod draft;
 mod flight;
 mod follower;
 mod leap;
@@ -27,10 +28,14 @@ mod pilot;
 mod rollout;
 mod sight;
 mod track;
+mod turning;
 mod work;
 
-pub use body::{Body, Rotation};
+pub use body::{Body, LookPurpose, Rotation};
+pub use draft::Draft;
 pub use flight::{FlightSearch, Flying, Gliding};
+pub use follower::{Follower, Status};
 pub use navigator::{Ending, Event, Navigator};
 pub use options::Options;
-pub use sight::{Hit, find_visible, outline_bounds, pick};
+pub use sight::{Hit, can_hit, clip, find_visible, has_line_of_sight, outline_bounds, pick};
+pub use turning::{Pace, Turning};

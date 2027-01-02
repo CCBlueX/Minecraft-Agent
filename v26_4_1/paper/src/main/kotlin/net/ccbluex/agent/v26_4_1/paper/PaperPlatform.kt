@@ -25,6 +25,7 @@ import net.ccbluex.agent.bukkit.BotSkin
 import net.ccbluex.agent.bukkit.Bots
 import net.ccbluex.agent.bukkit.Platform
 import net.ccbluex.agent.v26_4_1.defineGameTypes
+import net.ccbluex.agent.v26_4_1.lastingRegistry
 import net.ccbluex.agent.v26_4_1.paper.body.BlockFeed
 import net.ccbluex.agent.v26_4_1.paper.body.PaperEvents
 import net.ccbluex.agent.v26_4_1.paper.body.spawnBotPlayer
@@ -54,6 +55,13 @@ internal class PaperPlatform : Platform {
         val pluginManager = plugin.server.pluginManager
         pluginManager.registerEvents(PaperEvents(bots), plugin)
         pluginManager.registerEvents(BlockFeed(bots), plugin)
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    override fun prepare() {
+        lastingRegistry().prepare()
     }
 
     override fun spawn(plugin: Plugin, location: Location, name: String, skin: BotSkin?): BotBody =

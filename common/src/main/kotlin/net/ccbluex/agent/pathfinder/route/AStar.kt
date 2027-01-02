@@ -65,6 +65,17 @@ internal class AStar<N>(
     private var nearest: Open<N>? = null
     private var nearestHeuristic = Double.POSITIVE_INFINITY
 
+    /**
+     * The cheapest goal node reached on an edge, even when its cost kept it unpolled before limits hit.
+     */
+    private var reachedGoal: Open<N>? = null
+
+    /**
+     * The reached node with the least heuristic left, used when no polled node moved closer to the goal.
+     */
+    private var nearestReached: Open<N>? = null
+    private var nearestReachedHeuristic = Double.POSITIVE_INFINITY
+
     private var found: ShortestPath<N>? = null
 
     /**
@@ -117,6 +128,31 @@ internal class AStar<N>(
         return ShortestPath(trace(entry.node), entry.cost)
     }
 
+    /**
+     * The cheapest path to a goal node discovered on an edge before limits stopped expansion, or null.
+     *
+     * @agent gemini-4-neon
+     */
+    fun reachedGoalPath(): ShortestPath<N>? =
+        reachedGoal?.let { ShortestPath(trace(it.node), it.cost) }
+
+    /**
+     * The way to the discovered node with the least heuristic, null while that is the start.
+     *
+     * @agent gemini-4-neon
+     */
+    fun closestReachedPath(): ShortestPath<N>? {
+        val entry = nearestReached ?: return null
+        if (entry.node == start) {
+            return null
+        }
+        return ShortestPath(trace(entry.node), entry.cost)
+    }
+
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
     private fun visit(entry: Open<N>) {
         if (entry.cost > maxCost || entry.cost > bestCost.getDouble(entry.node)) {
             return
@@ -142,7 +178,17 @@ internal class AStar<N>(
             }
             bestCost.put(edge.node, cost)
             cameFrom.put(edge.node, entry.node)
-            open.add(Open(edge.node, cost, cost + heuristic(edge.node)))
+            val remaining = heuristic(edge.node)
+            val next = Open(edge.node, cost, cost + remaining)
+            open.add(next)
+            val bestGoal = reachedGoal
+            if (isGoal(edge.node) && (bestGoal == null || cost < bestGoal.cost)) {
+                reachedGoal = next
+            }
+            if (remaining < nearestReachedHeuristic) {
+                nearestReachedHeuristic = remaining
+                nearestReached = next
+            }
         }
     }
 

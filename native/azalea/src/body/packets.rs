@@ -24,13 +24,14 @@ use azalea::ecs::prelude::*;
 use azalea::entity::EntityDataValue;
 use azalea::entity::indexing::EntityIdIndex;
 use azalea::entity::inventory::Inventory;
-use azalea::entity::metadata::Sheep;
+use azalea::entity::metadata::{Sheep, SwellDir};
 use azalea::packet::game::ReceiveGamePacketEvent;
 use azalea::protocol::packets::game::c_animate::AnimationAction;
 use azalea::protocol::packets::game::c_merchant_offers::MerchantOffer;
 use azalea::protocol::packets::game::{
     ClientboundCooldown, ClientboundGamePacket, ClientboundSetEquipment,
 };
+use azalea::registry::builtin::EntityKind;
 use azalea::registry::data::WorldClock;
 use azalea::registry::item::components::EquipmentSlot;
 use minecraft_agent::item::{Item, ItemStack, Offer};
@@ -77,6 +78,10 @@ impl Cooldowns {
 }
 
 /// @agent claude-opus-5-6
+#[derive(Component, Debug, Default)]
+pub(crate) struct Fallen(pub Vec<i32>);
+
+/// @agent claude-opus-5-6
 #[derive(Clone, Component, Debug, Default)]
 pub(crate) struct Offers(pub Vec<Offer>);
 
@@ -108,7 +113,11 @@ pub(crate) struct Looks {
     pub main_hand: ItemStack,
     pub off_hand: ItemStack,
     pub hurt_time: u8,
+    pub hurt_by: Option<i32>,
+    pub owner: Option<i32>,
     pub swing_time: u8,
+    pub swell: u8,
+    pub deaths: u32,
     pub wool_color: Option<u8>,
 }
 
@@ -130,11 +139,24 @@ impl Looks {
 }
 
 /// @agent claude-opus-5-6
+fn is_projectile(kind: EntityKind) -> bool {
+    matches!(
+        kind,
+        EntityKind::Arrow
+            | EntityKind::SpectralArrow
+            | EntityKind::Trident
+            | EntityKind::EnderPearl
+            | EntityKind::FishingBobber
+            | EntityKind::WindCharge
+            | EntityKind::Snowball
+    )
+}
+
+/// @agent claude-opus-5-6
 pub(crate) fn update_senses(
     mut packets: MessageReader<ReceiveGamePacketEvent>,
     mut bots: Query<(&EntityIdIndex, Option<&mut Clock>)>,
-    mut cooldowns: Query<&mut Cooldowns>,
-    mut offers: Query<&mut Offers>,
+    mut noted: Query<(&mut Cooldowns, &mut Offers, &mut Fallen)>,
     mut looks: Query<&mut Looks>,
     sheep: Query<(), With<Sheep>>,
     mut commands: Commands,
@@ -160,19 +182,19 @@ pub(crate) fn update_senses(
                 continue;
             }
             ClientboundGamePacket::Cooldown(packet) => {
-                if let Ok(mut cooldowns) = cooldowns.get_mut(event.entity) {
+                if let Ok((mut cooldowns, ..)) = noted.get_mut(event.entity) {
                     cooldowns.start(packet);
                 }
                 continue;
             }
             ClientboundGamePacket::OpenScreen(_) => {
-                if let Ok(mut offers) = offers.get_mut(event.entity) {
+                if let Ok((_, mut offers, _)) = noted.get_mut(event.entity) {
                     offers.0.clear();
                 }
                 continue;
             }
             ClientboundGamePacket::MerchantOffers(packet) => {
-                if let Ok(mut offers) = offers.get_mut(event.entity) {
+                if let Ok((_, mut offers, _)) = noted.get_mut(event.entity) {
                     offers.0 = packet.offers.iter().map(offer).collect();
                 }
                 continue;
@@ -188,7 +210,25 @@ pub(crate) fn update_senses(
                 (packet.entity_id, Box::new(move |looks| looks.wear(&packet)))
             }
             ClientboundGamePacket::DamageEvent(packet) => {
-                (packet.entity_id, Box::new(|looks| looks.hurt_time = 10))
+                let hurt_by = packet.source_cause_id.0.map(|id| id.0);
+                let hurt = move |looks: &mut Looks| {
+                    looks.hurt_time = 10;
+                    looks.hurt_by = hurt_by;
+                };
+                (packet.entity_id, Box::new(hurt))
+            }
+            ClientboundGamePacket::AddEntity(packet) if is_projectile(packet.entity_type) => {
+                let owner = Some(packet.data);
+                (packet.id, Box::new(move |looks| looks.owner = owner))
+            }
+            ClientboundGamePacket::PlayerCombatKill(packet) => {
+                (packet.player_id, Box::new(|looks| looks.deaths += 1))
+            }
+            ClientboundGamePacket::EntityEvent(packet) if packet.event_id == 3 => {
+                if let Ok((.., mut fallen)) = noted.get_mut(event.entity) {
+                    fallen.0.push(packet.entity_id.0);
+                }
+                continue;
             }
             ClientboundGamePacket::HurtAnimation(packet) => {
                 (packet.id, Box::new(|looks| looks.hurt_time = 10))
@@ -254,7 +294,16 @@ pub(crate) fn tick_senses(
     mut clocks: Query<&mut Clock>,
     mut cooldowns: Query<&mut Cooldowns>,
     mut looks: Query<&mut Looks>,
+    creepers: Query<(Entity, &SwellDir)>,
+    mut commands: Commands,
 ) {
+    for (creeper, dir) in &creepers {
+        if let Ok(mut looks) = looks.get_mut(creeper) {
+            looks.swell = (i32::from(looks.swell) + **dir).clamp(0, 30) as u8;
+        } else {
+            commands.entity(creeper).insert(Looks::default());
+        }
+    }
     for mut cooldowns in &mut cooldowns {
         cooldowns.tick();
     }

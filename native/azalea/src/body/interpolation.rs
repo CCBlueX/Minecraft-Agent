@@ -175,6 +175,10 @@ impl Interpolations {
         self.0.get(&id).map(Interpolation::pos)
     }
 
+    pub fn update_interval(&self, id: i32) -> Option<u8> {
+        self.0.get(&id).map(|seen| seen.update_interval)
+    }
+
     fn read(&mut self, packet: &ClientboundGamePacket) {
         let mut change = |id: i32, change: &dyn Fn(&mut Interpolation)| {
             if let Some(seen) = self.0.get_mut(&id) {

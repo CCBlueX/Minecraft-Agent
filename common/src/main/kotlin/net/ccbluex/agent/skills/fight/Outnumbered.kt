@@ -162,7 +162,11 @@ public class Outnumbered(private val targets: Targets) {
     }
 
     /**
-     * A spot [RETREAT_DISTANCE] away from [near], reached over ground; the way turns aside where it is not.
+     * A spot [RETREAT_DISTANCE] away from [near], reached over open ground; the way turns aside around void drops
+     * and solid walls.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     public fun retreatPoint(agent: Agent, near: List<Player>): Vec3? {
         if (near.isEmpty()) return null
@@ -176,7 +180,9 @@ public class Outnumbered(private val targets: Targets) {
             val dx = cos(angle)
             val dz = sin(angle)
             if ((1..RETREAT_DISTANCE).all { step ->
-                hasGround(self, position.x + dx * step, position.y, position.z + dz * step)
+                val sx = position.x + dx * step
+                val sz = position.z + dz * step
+                hasGround(self, sx, position.y, sz) && hasHeadroom(self, sx, position.y, sz)
             }) {
                 return Vec3(position.x + dx * RETREAT_DISTANCE, position.y, position.z + dz * RETREAT_DISTANCE)
             }
@@ -192,6 +198,16 @@ public class Outnumbered(private val targets: Targets) {
         return self.level().getBlockCollisions(self, box).iterator().hasNext()
     }
 
+    /**
+     * Open space above step-up height so retreats do not steer straight into solid walls.
+     *
+     * @agent gemini-4-neon
+     */
+    private fun hasHeadroom(self: Player, x: Double, y: Double, z: Double): Boolean {
+        val box = AABB(x - HALF_WIDTH, y + HEAD_MIN, z - HALF_WIDTH, x + HALF_WIDTH, y + HEAD_MAX, z + HALF_WIDTH)
+        return !self.level().getBlockCollisions(self, box).iterator().hasNext()
+    }
+
     private companion object {
         const val MIN_GROUP = 2
         const val GROUP_RANGE = 6.0
@@ -203,8 +219,10 @@ public class Outnumbered(private val targets: Targets) {
         const val CLEAR_RANGE = 10.0
         const val CLEAR_TICKS = 60
         const val RETREAT_DISTANCE = 8
-        val RETREAT_OFFSETS = doubleArrayOf(0.0, 45.0, -45.0, 90.0, -90.0)
+        val RETREAT_OFFSETS = doubleArrayOf(0.0, 45.0, -45.0, 90.0, -90.0, 135.0, -135.0)
         const val GROUND_DEPTH = 3.0
+        const val HEAD_MIN = 1.05
+        const val HEAD_MAX = 1.9
         const val HALF_WIDTH = 0.3
     }
 }

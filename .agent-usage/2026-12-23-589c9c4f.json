@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-23",
+  "change": "refactor(navigation): split parkour walking",
+  "tool": "claude-code",
+  "models": [
+    {
+      "model": "claude-opus-5-6",
+      "provider": "anthropic",
+      "tokens": { "input": 300, "cachedInput": 35422575, "cacheWrite": 1180655, "output": 106061 },
+      "usd": 18.65
+    }
+  ]
+}
