@@ -19,6 +19,7 @@
 package net.ccbluex.agent.pathfinder.run
 
 import net.ccbluex.agent.math.AABB
+import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
@@ -237,5 +238,22 @@ internal class RunTerrainTest {
         motion.reset(TestWorld.feet(0, 3, 0), PlayerMotion.RESTING, onGround = false)
         repeat(20) { motion.tick(0f, 0, 0, jump = false, sprint = false) }
         assertEquals(1.0, motion.y)
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a player falls once the block under it is gone`() {
+        val world = TestWorld().fill(0, 0, 0, 0, 2, 0)
+        val terrain = world.terrain()
+        val motion = PlayerMotion(MotionGrid(terrain))
+        motion.reset(TestWorld.feet(0, 3, 0), PlayerMotion.RESTING, onGround = true)
+        motion.tick(0f, 0, 0, jump = false, sprint = false)
+        assertEquals(3.0, motion.y)
+        world.set(0, 2, 0, TestWorld.AIR)
+        terrain.invalidate(BlockPos(0, 2, 0), TestWorld.AIR)
+        repeat(20) { motion.tick(0f, 0, 0, jump = false, sprint = false) }
+        assertEquals(2.0, motion.y)
     }
 }

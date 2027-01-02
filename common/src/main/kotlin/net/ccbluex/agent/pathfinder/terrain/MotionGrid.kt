@@ -28,8 +28,12 @@ import net.ccbluex.agent.world.block.VoxelShape
  * with the shape they have in the game.
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 internal class MotionGrid(private val terrain: Terrain) : BlockGrid {
+
+    override val generation: Long
+        get() = terrain.generation
 
     override fun state(x: Int, y: Int, z: Int): BlockState = terrain.state(x, y, z)
 
