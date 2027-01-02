@@ -243,13 +243,13 @@ public class Navigator @JvmOverloads constructor(
      * something else moves the player ([navigate] to another goal, [press], [halt]) pauses the walk.
      */
     public fun tick(): Boolean {
-        val walk = walk ?: return false.also { halt() }
+        val walk = walk ?: return false.also { engine.rest() }
         val destination = walk.source.destination()
         if (this.walk !== walk) {
             return false
         }
         if (destination == null) {
-            halt()
+            engine.rest()
             return false
         }
         val plainWalk = navigate(destination)

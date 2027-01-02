@@ -85,7 +85,7 @@ internal class CrossingTest {
         var sprintTrigger = 3
         var wasForward = true
         repeat(40) { tick ->
-            stride.tick(context.body.player)
+            stride.tick(context.body.player, context.body.player.isSprinting)
             assertTrue(crossing.takes(steps, 0))
             val keys = MovementKeys()
             crossing.tick(keys, player.yRot, steps, 0)

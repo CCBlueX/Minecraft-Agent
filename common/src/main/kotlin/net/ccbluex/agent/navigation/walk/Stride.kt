@@ -65,18 +65,21 @@ internal class Stride {
     private var lastTick = 0
 
     /**
-     * Measures the move [player] made since the last call; once a tick, before its movement.
+     * Measures the move [player] made since the last call, [pressedSprint] telling its sprint key; once a tick, before
+     * its movement. A server sends the sprinting it knows of back late, which ends a sprint just begun: the player has
+     * then sprinted between two calls that both see it walk, at a speed not known.
      *
      * @agent claude-opus-5-5
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
-    fun tick(player: Player) {
+    fun tick(player: Player, pressedSprint: Boolean) {
         val position = player.position()
         val last = lastPosition
         val speed = player.getAttributeValue(Attributes.MOVEMENT_SPEED)
         val isConsecutive = last != null && player.tickCount == lastTick + 1
         moved = if (isConsecutive) position.subtract(last) else Vec3.ZERO
-        if (isConsecutive && canMeasure(player, speed)) {
+        if (isConsecutive && player.isSprinting == pressedSprint && canMeasure(player, speed)) {
             val pushed = Mth.length(position.x - last.x - carried.x, position.z - last.z - carried.z)
             val vanilla = speed * INPUT_SCALE
             if (vanilla > 0.0 && pushed > vanilla * MIN_SHARE) {

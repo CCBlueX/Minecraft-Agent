@@ -52,6 +52,9 @@ internal class Airtime(
     var airTicks = 0
         private set
 
+    private var lastX = 0.0
+    private var lastZ = 0.0
+
     /**
      * The jump that lands from [motion] in the air, or null when it does not land on the target.
      */
@@ -64,37 +67,58 @@ internal class Airtime(
     }
 
     /**
-     * Flies [motion] on to the ground; the margin of its landing on the target, NaN for any other end.
+     * Flies [motion] on to the ground; the margin of its landing on the target, NaN for any other end. The game moves a
+     * player down before it moves it on, so what a landing has to spare is the footing it had the tick before.
+     *
+     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
      */
     fun land(): Double {
-        val floor = min(course.targetHeight, course.fromY) - MAX_BELOW
-        val catches = course.catches
-        airTicks = 1
-        while (!motion.onGround && motion.y > floor && airTicks < MAX_AIR_TICKS) {
-            if (catches && course.isInTarget(motion.x, motion.y, motion.z)) {
-                return course.margin(motion.x, motion.z)
-            }
-            val back = !catches && overshoots()
-            // Moving away from the middle of the target, a player that holds its yaw faces away and pulls back, which
-            // does not sprint.
-            val pullsBack = holdsYRot &&
-                motion.deltaX * (course.targetX - motion.x) + motion.deltaZ * (course.targetZ - motion.z) < 0.0
-            val sprint = abilities.canSprint && !back && !pullsBack
-            motion.tick(yRotToTarget(), if (back) -1 else 1, 0, jump = false, sprint = sprint)
-            noteObstruction()
-            airTicks++
+        if (fall()) {
+            return course.margin(motion.x, motion.z)
         }
-
-        if (catches || !motion.onGround || motion.landingFall > maxFall) {
+        if (course.catches || !motion.onGround || motion.landingFall > maxFall) {
             return Double.NaN
         }
+        val spare = footing(lastX, lastZ)
         val touchdown = footing()
         // A landing on the lip of a block is followed by a few careful steps onto it, as into a hole between walls.
         repeat(SETTLE_TICKS) {
             motion.tick(yRotToTarget(), 1, 0, jump = false, sprint = false, sneak = true)
         }
         val settled = footing()
-        return if (touchdown.isNaN() || settled > touchdown) settled else touchdown
+        val margin = if (touchdown.isNaN() || settled > touchdown) settled else touchdown
+        return if (spare.isNaN()) margin else min(margin, spare * SPARE_WEIGHT)
+    }
+
+    /**
+     * Steers [motion] through the air until it stands or fell past the target; true once the target catches it.
+     *
+     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
+     */
+    private fun fall(): Boolean {
+        val floor = min(course.targetHeight, course.fromY) - MAX_BELOW
+        airTicks = 1
+        lastX = motion.x
+        lastZ = motion.z
+        while (!motion.onGround && motion.y > floor && airTicks < MAX_AIR_TICKS) {
+            if (course.catches && course.isInTarget(motion.x, motion.y, motion.z)) {
+                return true
+            }
+            val back = !course.catches && overshoots()
+            // Moving away from the middle of the target, a player that holds its yaw faces away and pulls back, which
+            // does not sprint.
+            val pullsBack = holdsYRot &&
+                motion.deltaX * (course.targetX - motion.x) + motion.deltaZ * (course.targetZ - motion.z) < 0.0
+            val sprint = abilities.canSprint && !back && !pullsBack
+            lastX = motion.x
+            lastZ = motion.z
+            motion.tick(yRotToTarget(), if (back) -1 else 1, 0, jump = false, sprint = sprint)
+            noteObstruction()
+            airTicks++
+        }
+        return false
     }
 
     /**
@@ -114,12 +138,13 @@ internal class Airtime(
     fun yRotTo(x: Double, z: Double): Float =
         (atan2(z - motion.z, x - motion.x) * Mth.RAD_TO_DEG - QUARTER_TURN).toFloat()
 
-    private fun footing(): Double {
+    private fun footing(x: Double = motion.x, z: Double = motion.z): Double {
         val target = course.target
         return when {
             !motion.onGround || abs(motion.y - course.targetHeight) > HEIGHT_TOLERANCE -> Double.NaN
-            motion.standsOn(target.x, target.y, target.z) -> motion.footing(target.x, target.y, target.z)
-            motion.standsOn(target.x, target.y - 1, target.z) -> motion.footing(target.x, target.y - 1, target.z)
+            motion.standsOn(target.x, target.y, target.z) -> motion.footingAt(x, z, target.x, target.y, target.z)
+            motion.standsOn(target.x, target.y - 1, target.z) ->
+                motion.footingAt(x, z, target.x, target.y - 1, target.z)
             else -> Double.NaN
         }
     }
@@ -138,6 +163,7 @@ internal class Airtime(
     private companion object {
         const val HEIGHT_TOLERANCE = 1.0E-3
         const val SETTLE_TICKS = 3
+        const val SPARE_WEIGHT = 3.0
         const val QUARTER_TURN = 90.0
         const val RISKY_EXTRA_FALL = 4.5
 
