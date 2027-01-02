@@ -106,13 +106,16 @@ public class Anvil @JvmOverloads constructor(
             }.map { it to book.index }
         }
 
+    /** @agent gemini-4-neon */
     private fun repairs(inventory: Inventory): Sequence<Pair<Int, Int>> = GEAR_SLOTS.asSequence().mapNotNull { slot ->
         val gear = inventory.getItem(slot)
         if (!gear.isDamageableItem || gear.durabilityRatio >= repairDurabilityThreshold) return@mapNotNull null
         val stacks = inventory.stacks
-        val twin = stacks.indices.firstOrNull { it != slot && stacks[it].`is`(gear.item) }
         val material = MATERIALS.entries.firstOrNull { (tier, _) -> gear.item.id.startsWith("minecraft:$tier") }?.value
-        val addition = twin ?: stacks.indices.firstOrNull { material != null && stacks[it].`is`(material) }
+        val addition = stacks.indices.firstOrNull { material != null && stacks[it].`is`(material) }
+            ?: stacks.indices.firstOrNull {
+                it != slot && stacks[it].`is`(gear.item) && stacks[it].enchantments.isEmpty()
+            }
         addition?.let { slot to it }
     }
 
@@ -145,13 +148,28 @@ public class Anvil @JvmOverloads constructor(
             2 to setOf("fire_aspect", "knockback"),
         )
 
+        private val EXCLUSIVE = listOf(
+            setOf("protection", "fire_protection", "blast_protection", "projectile_protection"),
+            setOf("frost_walker", "depth_strider"),
+            setOf("infinity", "mending"),
+            setOf("sharpness", "smite", "bane_of_arthropods", "impaling", "density", "breach"),
+            setOf("fortune", "silk_touch"),
+        )
+
         private fun maxLevel(enchantment: Enchantment): Int =
             LEVELS.firstOrNull { (_, names) -> enchantment.id.removePrefix("minecraft:") in names }?.first ?: 1
 
+        /** @agent gemini-4-neon */
         internal fun isCompatible(gear: ItemStack, enchantment: Enchantment): Boolean {
             if (gear.isEmpty || !gear.isDamageableItem) return false
+            val id = enchantment.id.removePrefix("minecraft:")
+            val conflicts = gear.enchantments.keys.any { existing ->
+                val other = existing.id.removePrefix("minecraft:")
+                other != id && EXCLUSIVE.any { id in it && other in it }
+            }
+            if (conflicts) return false
             val kind = gear.item.id.substringAfterLast('_')
-            return when (enchantment.id.removePrefix("minecraft:")) {
+            return when (id) {
                 "mending", "unbreaking" -> true
                 "protection", "fire_protection", "blast_protection", "projectile_protection", "thorns" ->
                     GearScore.armorSlot(gear) != null

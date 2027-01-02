@@ -38,9 +38,11 @@ import net.ccbluex.agent.tick.TickScope
 import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.item.Enchantment
+import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.Items
 import net.ccbluex.agent.world.item.durabilityRatio
+import net.minecraft.core.registries.Registries
 import net.minecraft.resources.ResourceKey
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -155,7 +157,85 @@ class AnvilTest {
         }
 
         assertTrue(tookOff, "never took the chestplate off")
-        assertTrue(server.worn(EquipmentSlot.CHEST).`is`(Items.DIAMOND_CHESTPLATE), "left the chestplate off after cancel")
+        assertTrue(
+            server.worn(EquipmentSlot.CHEST).`is`(Items.DIAMOND_CHESTPLATE),
+            "left the chestplate off after cancel",
+        )
+    }
+
+    /** @agent gemini-4-neon */
+    @Test
+    fun `prefers raw material and never sacrifices an enchanted twin`() {
+        val server = homeServer()
+        server.place(McBlocks.ANVIL, BlockPos(301, 10, 300))
+        server.mcPlayer.experienceLevel = 30
+        val main = server.enchanted(Items.DIAMOND_PICKAXE, McEnchantments.EFFICIENCY to 5)
+            .apply { damageValue = (maxDamage * 0.75).toInt() }
+        server.mcPlayer.inventory.add(main)
+        server.mcPlayer.inventory.add(server.enchanted(Items.DIAMOND_PICKAXE, McEnchantments.SILK_TOUCH to 1))
+        server.giveItem(Items.DIAMOND, 2)
+
+        val anvil = Anvil(repairDurabilityThreshold = 0.55)
+        val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(anvil))
+        server.runFor(smp, 120)
+
+        val repaired = server.carried.single { it.`is`(Items.DIAMOND_PICKAXE) && it.levelOf("efficiency") == 5 }
+        assertTrue(repaired.durabilityRatio >= 0.55, "did not repair main pickaxe: ${repaired.durabilityRatio}")
+        assertTrue(
+            server.carried.any { it.`is`(Items.DIAMOND_PICKAXE) && it.levelOf("silk_touch") == 1 },
+            "sacrificed the enchanted spare pickaxe",
+        )
+        assertTrue(server.carried.sumOf { if (it.`is`(Items.DIAMOND)) it.count else 0 } < 2, "did not use diamonds")
+
+        val noDiamonds = homeServer()
+        noDiamonds.place(McBlocks.ANVIL, BlockPos(301, 10, 300))
+        noDiamonds.mcPlayer.experienceLevel = 30
+        val damaged = McItemStack(Items.DIAMOND_PICKAXE.toMinecraft(), 1).apply {
+            damageValue = (maxDamage * 0.75).toInt()
+        }
+        noDiamonds.mcPlayer.inventory.add(damaged)
+        noDiamonds.mcPlayer.inventory.add(
+            noDiamonds.enchanted(Items.DIAMOND_PICKAXE, McEnchantments.SILK_TOUCH to 1),
+        )
+        assertFalse(Anvil().canUse(noDiamonds.agent, HOME), "offered to sacrifice enchanted twin without material")
+
+        noDiamonds.giveItem(Items.DIAMOND_PICKAXE, 1)
+        assertTrue(Anvil().canUse(noDiamonds.agent, HOME), "refused an unenchanted twin when out of material")
+    }
+
+    /** @agent gemini-4-neon */
+    @Test
+    fun `skips mutually exclusive enchantments instead of retrying them`() {
+        val server = homeServer()
+        server.place(McBlocks.ANVIL, BlockPos(301, 10, 300))
+        server.mcPlayer.experienceLevel = 10
+        server.mcPlayer.setItemSlot(
+            McEquipmentSlot.CHEST,
+            server.enchanted(Items.DIAMOND_CHESTPLATE, McEnchantments.PROTECTION to 4),
+        )
+        server.giveBook(McEnchantments.FIRE_PROTECTION, 4)
+
+        val anvil = Anvil()
+        assertFalse(anvil.canUse(server.agent, HOME), "planned fire protection on protection armor")
+
+        val swordServer = homeServer()
+        swordServer.place(McBlocks.ANVIL, BlockPos(301, 10, 300))
+        swordServer.mcPlayer.experienceLevel = 10
+        swordServer.mcPlayer.inventory.add(swordServer.enchanted(Items.DIAMOND_SWORD, McEnchantments.SHARPNESS to 5))
+        swordServer.giveBook(McEnchantments.SMITE, 5)
+        val swordAnvil = Anvil()
+        val smp = smpOf(swordServer.senses, quickOptions(), StashState(HOME), stations = listOf(swordAnvil))
+        swordServer.runFor(smp, 60)
+        swordServer.mcPlayer.experienceLevel = 15
+        assertFalse(swordAnvil.canUse(swordServer.agent, HOME), "retried incompatible sharpness and smite")
+    }
+
+    private fun MockSmpServer.enchanted(
+        item: Item,
+        vararg enchantments: Pair<ResourceKey<McEnchantment>, Int>,
+    ): McItemStack = McItemStack(item.toMinecraft(), 1).apply {
+        val lookup = level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT)
+        for ((key, level) in enchantments) enchant(lookup.getOrThrow(key), level)
     }
 
     private fun MockSmpServer.giveBook(enchantment: ResourceKey<McEnchantment>, level: Int) {

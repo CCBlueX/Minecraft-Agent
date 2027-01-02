@@ -42,6 +42,7 @@ import net.minecraft.core.component.DataComponents
 import net.minecraft.core.registries.Registries
 import net.minecraft.world.item.enchantment.ItemEnchantments
 import net.minecraft.world.item.ItemStack as McItemStack
+import net.minecraft.world.item.enchantment.Enchantment as McEnchantment
 import net.minecraft.world.item.enchantment.Enchantments as McEnchantments
 
 /**
@@ -111,6 +112,7 @@ private class MockAnvil(
         cost = if (result == null) 0 else if (isBook && input.isDamageableItem) 4 else 3
     }
 
+    /** @agent gemini-4-neon */
     private fun merged(
         input: McItemStack,
         book: McItemStack,
@@ -121,6 +123,7 @@ private class MockAnvil(
         for (entry in book.getOrDefault(DataComponents.STORED_ENCHANTMENTS, ItemEnchantments.EMPTY).entrySet()) {
             val enchantment = Enchantment.of(entry.key.registeredName)
             if (input.isDamageableItem && !Anvil.isCompatible(input.toAgent(), enchantment)) continue
+            if (present.keySet().any { it != entry.key && !McEnchantment.areCompatible(it, entry.key) }) continue
             val level = present.getLevel(entry.key)
             val isSameLevel = level == entry.intValue
             val next = if (isSameLevel) minOf(level + 1, entry.key.value().maxLevel) else maxOf(level, entry.intValue)
