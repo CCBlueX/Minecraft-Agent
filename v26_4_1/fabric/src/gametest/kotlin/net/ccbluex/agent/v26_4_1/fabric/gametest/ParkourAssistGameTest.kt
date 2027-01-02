@@ -218,6 +218,7 @@ private fun GameTestScope.runCourse(
  * From LiquidBounce: [ParkourAssistGameTest.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/gametest/kotlin/net/ccbluex/liquidbounce/gametest/navigation/ParkourAssistGameTest.kt#L153-L219)
  *
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
 private fun GameTestScope.runAlongWall(origin: BlockPos): String? {
     val path = WALL_COURSE.map(origin::offset)
@@ -236,7 +237,8 @@ private fun GameTestScope.runAlongWall(origin: BlockPos): String? {
                 player.position() to player.onGround()
             }
             if (position.y < lowest) {
-                return "fell at $position after $tick ticks"
+                val unknown = context.fromClient { mc -> path.filter { checkNotNull(mc.level).getBlockState(it).isAir } }
+                return "fell at $position after $tick ticks, the client has no block at $unknown"
             }
 
             val over = path.indexOfFirst {
