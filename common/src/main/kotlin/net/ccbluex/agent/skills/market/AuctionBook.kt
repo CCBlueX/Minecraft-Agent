@@ -145,7 +145,7 @@ public class AuctionBook @JvmOverloads constructor(
         val price = options.undercut(minOf(auction.price, (rival ?: auction.unitPrice) * auction.quantity))
         val instant = Trading.instantSale(economy, auction.item, auction.quantity).revenue
         val isWorthIt = price >= options.minAuctionPrice && price * (1.0 - options.auctionTaxRate) > instant
-        Repricing(auction, price.takeIf { isWorthIt }, isExpired && !isUndercut)
+        Repricing(auction, price.takeIf { isWorthIt }, auction.isExpired || isExpired && !isUndercut)
     }
 
     public fun remaining(order: BuyOrder): Int = minOf(state.owed[order.id] ?: Int.MAX_VALUE, order.remaining)

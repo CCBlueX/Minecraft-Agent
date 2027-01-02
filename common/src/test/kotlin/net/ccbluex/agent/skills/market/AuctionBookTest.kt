@@ -157,4 +157,21 @@ class AuctionBookTest {
         override val buyOrders: List<BuyOrder> = buyOrders
         override val sellQuotes: List<SellQuote> = sellQuotes
     }
+
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun `an auction the server expired stays expired when a rival is cheaper`() {
+        val book = AuctionBook(EconomyOptions(listingTtlTicks = 500L), "TraderBot")
+        book.list(Items.DRIED_KELP_BLOCK, 16, 1600.0, nowTicks = 0L)
+        book.expireOldest()
+        assertTrue(book.repricings(kelpBlockAuction(1400.0, "RivalSeller"), nowTicks = 60L).single().isExpired)
+    }
+
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun `an auction past our own guess is still open when a rival undercut it`() {
+        val book = AuctionBook(EconomyOptions(listingTtlTicks = 500L), "TraderBot")
+        book.list(Items.DRIED_KELP_BLOCK, 16, 1600.0, nowTicks = 0L)
+        assertFalse(book.repricings(kelpBlockAuction(1400.0, "RivalSeller"), nowTicks = 600L).single().isExpired)
+    }
 }
