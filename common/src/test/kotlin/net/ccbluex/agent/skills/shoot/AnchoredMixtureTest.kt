@@ -103,8 +103,10 @@ class AnchoredMixtureTest {
 
     @Test
     fun `who was right before decides where to aim`() {
-        fun aside(ownTrust: Double) =
-            HitMap.likeliestFeet(target(ownTrust = ownTrust).placesAfter(5.0), 1.8, HALF_WIDTH).x - START.x
+        fun aside(ownTrust: Double): Double {
+            val places = target(ownTrust = ownTrust).placesAfter(5.0)
+            return assertNotNull(HitMap.likeliestFeet(places, 1.8, HALF_WIDTH)).x - START.x
+        }
         assertTrue(aside(ownTrust = 0.9) > 0.8, "${aside(ownTrust = 0.9)}")
         assertTrue(aside(ownTrust = 0.1) < -0.8, "${aside(ownTrust = 0.1)}")
     }
@@ -117,5 +119,15 @@ class AnchoredMixtureTest {
         }
         assertEquals(1.0, visibleShare(ground()), 0.1)
         assertEquals(0.0, visibleShare(ground().fill(-20, 0, -5, 20, 4, -5)), 1.0E-9)
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `a mixture without modes or weight has no places`() {
+        assertTrue(Ways(START).anchored().placesAfter(5.0).isEmpty())
+        assertTrue(Ways(START, Way(0.0, EAST)).anchored().placesAfter(5.0).isEmpty())
+        assertTrue(Ways(START, Way(0.0, EAST), Way(0.0, WEST)).anchored().placesAfter(5.0).isEmpty())
     }
 }

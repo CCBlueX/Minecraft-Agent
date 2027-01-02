@@ -49,10 +49,18 @@ internal class AnchoredMixture(
 ) {
     private val height = player.bbHeight.toDouble()
     private val age = mixture.age.toDouble()
-    private val anchors = List(mixture.modeCount) { pos.subtract(mixture.offsetAt(it, age)) }
+    private val anchors = List(mixture.modeCount.coerceAtLeast(0)) { pos.subtract(mixture.offsetAt(it, age)) }
     private val weights = weights()
 
+    val isEmpty: Boolean get() = weights.isEmpty()
+
+    /**
+     * @agent gemini-4-neon
+     */
     fun placesAfter(ticks: Double): List<Place> {
+        if (weights.isEmpty()) {
+            return emptyList()
+        }
         val places = anchors.indices.map { mode ->
             Place(
                 weight = weights[mode],
@@ -62,6 +70,9 @@ internal class AnchoredMixture(
             ).amongBlocks()
         }
         val sum = places.sumOf { it.weight }
+        if (!sum.isFinite() || sum <= 0.0) {
+            return emptyList()
+        }
         return places.map { it.weighed(1.0 / sum) }
     }
 
@@ -115,11 +126,26 @@ internal class AnchoredMixture(
         return (odds / (1.0 + odds)).coerceIn(0.08, 0.90)
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     private fun weights(): DoubleArray {
+        if (anchors.isEmpty()) {
+            return DoubleArray(0)
+        }
         val moved = pos.subtract(mixture.origin)
         val hasNews = mixture.age > 0 && (moved.lengthSqr() > 1.0E-6 || isAtRest)
-        val weights = DoubleArray(mixture.modeCount) { mixture.weight(it) * if (hasNews) fit(it, moved) else 1.0 }
+        val weights = DoubleArray(anchors.size) {
+            val weight = mixture.weight(it)
+            if (!weight.isFinite() || weight < 0.0) {
+                return DoubleArray(0)
+            }
+            weight * if (hasNews) fit(it, moved) else 1.0
+        }
         val sum = weights.sum()
+        if (!sum.isFinite() || sum <= 0.0) {
+            return DoubleArray(0)
+        }
         return DoubleArray(weights.size) { weights[it] / sum }
     }
 

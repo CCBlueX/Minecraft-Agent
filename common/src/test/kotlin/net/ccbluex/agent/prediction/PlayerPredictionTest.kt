@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.math.abs
+import kotlin.test.assertNotNull
 
 /**
  * Where players are expected some ticks ahead, by how they move. The floor's top is at y 0.
@@ -46,7 +47,7 @@ class PlayerPredictionTest {
     private fun hitChance(ticks: Double, movement: Movement): Double {
         val places = movement.prediction(ground()).placesAfter(ticks)
         val hitMap = HitMap(Vec3(0.0, 0.0, 1.0), places, height = 1.8, HALF_WIDTH, margin = 0.3, spread = 0.0)
-        return hitMap.hitChance(hitMap.bestPoint())
+        return hitMap.hitChance(assertNotNull(hitMap.bestPoint()))
     }
 
     @Test

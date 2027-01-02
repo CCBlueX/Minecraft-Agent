@@ -25,6 +25,7 @@ import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.HALF_WIDTH
 import net.ccbluex.agent.skills.shoot.HitMap
 import net.ccbluex.agent.v26_4_1.toAgent
+import kotlin.test.assertNotNull
 
 /**
  * Open ground whose top is at y 0, which is where a [Movement] starts.
@@ -77,7 +78,7 @@ internal class Movement {
     fun prediction(world: TestWorld) = PlayerPrediction.of(TestLevel(world).toAgent(), null, kinematics())
 
     fun positionAfter(ticks: Double, world: TestWorld = ground()): Vec3 =
-        HitMap.likeliestFeet(prediction(world).placesAfter(ticks), height = 1.8, HALF_WIDTH)
+        assertNotNull(HitMap.likeliestFeet(prediction(world).placesAfter(ticks), height = 1.8, HALF_WIDTH))
 
     companion object {
         /**

@@ -444,4 +444,30 @@ class ArcherTest {
         assertTrue(asides.first() > 10f, "$asides")
         assertEquals(0f, asides.last(), 1f, "$asides")
     }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `a mixture without modes or weight counts as no prediction`() {
+        val unseen = Range()
+        unseen.watch(ticks = 1)
+        val pos = unseen.target.position()
+        val empty = Ways(pos)
+        val zero = Ways(pos, Way(0.0, SPRINT))
+        for (bad in listOf(empty, zero)) {
+            assertNull(unseen.aim(Clearance.ANY, bad))
+            assertFalse(unseen.archer.shouldShoot(unseen.target, DRAWN, overdrawnTicks = 20, bad))
+        }
+
+        val seen = Range(feet = TestWorld.feet(0, 1, 10))
+        seen.watch(ticks = 40, step = Vec3.ZERO)
+        val seenPos = seen.target.position()
+        val own = assertNotNull(seen.aim(Clearance.ANY))
+        for (bad in listOf(Ways(seenPos), Ways(seenPos, Way(0.0, Vec3.ZERO)))) {
+            assertEquals(own.rotation, assertNotNull(seen.aim(Clearance.ANY, bad)).rotation)
+            seen.look(own.rotation)
+            assertFalse(seen.archer.shouldShoot(seen.target, DRAWN, overdrawnTicks = 0, bad))
+        }
+    }
 }

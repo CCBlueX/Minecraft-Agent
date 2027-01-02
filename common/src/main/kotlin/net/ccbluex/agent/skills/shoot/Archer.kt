@@ -27,6 +27,7 @@ import net.ccbluex.agent.prediction.Place
 import net.ccbluex.agent.prediction.PlayerPrediction
 import net.ccbluex.agent.prediction.Trail
 import net.ccbluex.agent.prediction.Trails
+import net.ccbluex.agent.prediction.hasModes
 import net.ccbluex.agent.simulation.Shot
 import net.ccbluex.agent.skills.AgentBody
 import net.ccbluex.agent.world.entity.Player
@@ -109,6 +110,8 @@ public class Archer @JvmOverloads constructor(
 
     /**
      * As for a bow, for anything else that flies as [shot] says: a crossbow, a trident, a pearl.
+     *
+     * @agent gemini-4-neon
      */
     @JvmOverloads
     public fun aimAt(
@@ -118,11 +121,12 @@ public class Archer @JvmOverloads constructor(
         delay: Int = 1,
         mixture: Mixture? = null,
     ): Aim? {
-        val aim = find(target, shot, clearance, delay, mixture) ?: return null
+        val usable = mixture?.takeIf(Mixture::hasModes)
+        val aim = find(target, shot, clearance, delay, usable) ?: return null
         if (delay == 1) {
-            mixture?.let { remember(target, it) }
+            usable?.let { remember(target, it) }
             release.expect(target.uuid, tick, ahead = 1, aim.rotation)
-            find(target, shot, Clearance.ANY, delay = 2, mixture)?.let {
+            find(target, shot, Clearance.ANY, delay = 2, usable)?.let {
                 release.expect(target.uuid, tick, ahead = 2, it.rotation)
             }
         }
@@ -144,13 +148,15 @@ public class Archer @JvmOverloads constructor(
 
     /**
      * As for a bow, for anything else that flies as [shot] says and could have left [overdrawnTicks] ago.
+     *
+     * @agent gemini-4-neon
      */
     @JvmOverloads
     public fun shouldShoot(target: Player, shot: Shot, overdrawnTicks: Int, mixture: Mixture? = null): Boolean {
         if (overdrawnTicks < 0) {
             return false
         }
-        val aim = find(target, shot, Clearance.ANY, delay = 0, mixture) ?: return false
+        val aim = find(target, shot, Clearance.ANY, delay = 0, mixture?.takeIf(Mixture::hasModes)) ?: return false
         return release.isDue(target.uuid, tick, aim, view = body.sentRotation, overdrawnTicks = overdrawnTicks)
     }
 
@@ -160,9 +166,13 @@ public class Archer @JvmOverloads constructor(
         return release.isSteady(target.uuid, tick, aim, view = view, overdrawnTicks = overdrawnTicks)
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     private fun find(target: Player, shot: Shot, clearance: Clearance, delay: Int, mixture: Mixture?): Aim? {
         val prediction = prediction(target)
-        if (prediction == null && mixture == null) {
+        val anchored = mixture?.let { anchored(target, it) }
+        if (prediction == null && anchored == null) {
             return null
         }
         val lead = prediction?.let(::lead) ?: (latencyTicks + (mixture?.staleTicks ?: 0))
@@ -173,21 +183,24 @@ public class Archer @JvmOverloads constructor(
                 halfWidth = target.bbWidth / 2.0,
                 lead = lead + delay + HALF_A_TICK,
                 prediction = prediction,
-                mixture = mixture?.let { anchored(target, it) },
+                mixture = anchored,
             ),
             launch = launch(target, shot, delay),
             aimHeight = options.aimHeight,
         ).find(clearance)
     }
 
-    private fun anchored(target: Player, mixture: Mixture) = AnchoredMixture(
+    /**
+     * @agent gemini-4-neon
+     */
+    private fun anchored(target: Player, mixture: Mixture): AnchoredMixture? = AnchoredMixture(
         mixture = mixture,
         level = body.level,
         player = target,
         pos = target.serverPosition,
         ownTrust = sources[target.uuid]?.first() ?: 0.5,
         isAtRest = (trails[target.uuid]?.staleTicks ?: 0) >= Trail.REST_TICKS,
-    )
+    ).takeUnless { it.isEmpty }
 
     private fun launch(target: Player, shot: Shot, delay: Int): Launch {
         val eye = body.eyePositionInTicks(delay)
@@ -210,13 +223,13 @@ public class Archer @JvmOverloads constructor(
         sources.record(target.uuid, tick) { ticks ->
             val ahead = ticks.toDouble()
             arrayOf(
-                expected(target, prediction.placesAfter(ahead)),
+                expected(target, prediction.placesAfter(ahead)) ?: target.serverPosition,
                 origin.add(mixture.offsetAt(mixture.age + ahead)),
             )
         }
     }
 
-    private fun expected(target: Player, places: List<Place>): Vec3 =
+    private fun expected(target: Player, places: List<Place>): Vec3? =
         HitMap.likeliestFeet(places, target.bbHeight.toDouble(), target.bbWidth / 2.0)
 
     private fun prediction(target: Player): PlayerPrediction? {

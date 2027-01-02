@@ -33,11 +33,15 @@ import kotlin.math.abs
  */
 internal class AimSearch(private val target: Target, private val launch: Launch, private val aimHeight: Double?) {
 
+    /**
+     * @agent gemini-4-neon
+     */
     fun find(clearance: Clearance): Aim? {
         var flight = launch.flightTo(target.pos.add(0.0, 0.5 * target.height, 0.0)) ?: return null
         repeat(3) {
             val hitMap = launch.hitMap(target, flight)
-            val best = hitMap.bestPoint().add(0.0, aimHeight?.let { (it - 0.5) * target.height } ?: 0.0, 0.0)
+            val best = (hitMap.bestPoint() ?: return null)
+                .add(0.0, aimHeight?.let { (it - 0.5) * target.height } ?: 0.0, 0.0)
             val ticks = flight.ticks
             flight = launch.flightTo(best) ?: return null
             if (abs(flight.ticks - ticks) < 0.3 || it == 2) {
