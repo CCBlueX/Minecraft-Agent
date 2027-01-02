@@ -40,9 +40,9 @@ import kotlin.math.hypot
  */
 internal object Throws {
 
-    private const val PEARL_SPEED = 1.5
-    private const val PEARL_DRAG = 0.99
-    private const val PEARL_GRAVITY = 0.03
+    const val SPEED = 1.5
+    const val DRAG = 0.99
+    const val GRAVITY = 0.03
     private const val SPAWN_BELOW_EYES = 0.1
     private const val MAX_FLIGHT_TICKS = 200
     private const val MIN_X_ROT = -80
@@ -209,9 +209,9 @@ internal object Throws {
         obstacles: List<AABB> = emptyList(),
     ): Landing? {
         var position = Vec3(eye.x, eye.y - SPAWN_BELOW_EYES, eye.z)
-        var velocity = rotation.viewVector.scale(PEARL_SPEED).add(motion)
+        var velocity = rotation.viewVector.scale(SPEED).add(motion)
         for (tick in 1..MAX_FLIGHT_TICKS) {
-            velocity = Vec3(velocity.x, velocity.y - PEARL_GRAVITY, velocity.z).scale(PEARL_DRAG)
+            velocity = Vec3(velocity.x, velocity.y - GRAVITY, velocity.z).scale(DRAG)
             val next = position.add(velocity)
             val context = ClipContext(position, next, ClipContext.Block.COLLIDER, null)
             val hit = world.clip(context)

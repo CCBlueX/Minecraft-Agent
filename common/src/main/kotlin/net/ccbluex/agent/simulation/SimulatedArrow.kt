@@ -110,9 +110,9 @@ public class SimulatedArrow(
 
     private fun canHit(entity: Entity): Boolean = !entity.isSpectator && entity.isAlive && entity.isPickable
 
-    private companion object {
+    internal companion object {
         const val DRAG = 0.99
         const val GRAVITY = 0.05000000074505806
-        const val SEARCH_SIZE = 0.45
+        private const val SEARCH_SIZE = 0.45
     }
 }

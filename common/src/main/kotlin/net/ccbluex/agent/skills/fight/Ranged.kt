@@ -19,6 +19,8 @@
 
 package net.ccbluex.agent.skills.fight
 
+import net.ccbluex.agent.simulation.SimulatedArrow
+import net.ccbluex.agent.skills.Throws
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.entity.LivingEntity
@@ -86,7 +88,7 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
         val speed = bowSpeed(elapsed)
         val rotation = Aiming.leadThrow(
             eye = fight.player.eyePosition, point = target.position().add(0.0, AIM_HEIGHT, 0.0),
-            motion = fight.targetMotion(), speed = speed, gravity = GRAVITY, drag = 0.99,
+            motion = fight.targetMotion(), speed = speed, gravity = SimulatedArrow.GRAVITY, drag = SimulatedArrow.DRAG,
         )
         fight.lookAt(rotation, BuiltInFight.FLICK)
         if (distance < ABORT_RANGE || flankerClose) {
@@ -132,7 +134,6 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
          * A fully drawn arrow, blocks a tick.
          */
         const val SPEED = 3.0
-        const val GRAVITY = 0.05
     }
 }
 
@@ -269,8 +270,9 @@ internal class Throw : Technique(Skill.THROW, 25, 15) {
         val isWindCharge = fight.hands.mainHand.isOf(Items.WIND_CHARGE)
         val rotation = Aiming.leadThrow(
             eye = fight.player.eyePosition, point = target.position().add(0.0, 1.0, 0.0),
-            motion = fight.targetMotion(), speed = SPEED,
-            gravity = if (isWindCharge) WIND_GRAVITY else GRAVITY, drag = if (isWindCharge) 1.0 else 0.99,
+            motion = fight.targetMotion(), speed = Throws.SPEED,
+            gravity = if (isWindCharge) WIND_GRAVITY else Throws.GRAVITY,
+            drag = if (isWindCharge) 1.0 else Throws.DRAG,
         )
         fight.lookAt(rotation, BuiltInFight.FLICK)
         val aiming = fight.tick - since < aim && !fight.aimed(rotation, 3.0)
@@ -286,8 +288,6 @@ internal class Throw : Technique(Skill.THROW, 25, 15) {
         const val ABORT_MARGIN = 0.55
         const val MAX_RANGE = 24.0
         const val WIND_RANGE = 12.0
-        const val SPEED = 1.5
-        const val GRAVITY = 0.03
         const val WIND_GRAVITY = 0.001
     }
 }
