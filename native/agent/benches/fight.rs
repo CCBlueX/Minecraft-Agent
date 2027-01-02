@@ -19,7 +19,10 @@
 
 use divan::{AllocProfiler, Bencher};
 use fastrand::Rng;
-use minecraft_agent::testing::arena::{Arena, Scenario};
+use minecraft_agent::simulation::Shot;
+use minecraft_agent::skills::Body;
+use minecraft_agent::skills::shoot::{AimControl, Clearance};
+use minecraft_agent::testing::arena::{Arena, Fighter, Scenario};
 
 #[global_allocator]
 static ALLOCATOR: AllocProfiler = AllocProfiler::system();
@@ -54,5 +57,35 @@ fn tick(bencher: Bencher, name: &str) {
         .with_inputs(|| in_a_fight(name, &mut random))
         .bench_local_refs(|arena| {
             arena.agents()[0].tick(arena.terrain(), |_, search| Some(search.run()))
+        });
+}
+
+/// @agent claude-opus-5-6
+#[divan::bench(
+    sample_count = 400,
+    sample_size = 1,
+    args = ["sword_1v1", "sword_1v3", "blocks_1v2_island"]
+)]
+fn aim(bencher: Bencher, name: &str) {
+    let mut random = Rng::with_seed(5);
+    let watched = || {
+        let mut arena = in_a_fight(name, &mut random);
+        let mut aim_control = AimControl::default();
+        for _ in 0..20 {
+            arena.step();
+            let region = arena.terrain().region();
+            arena.agents()[0].body(|body: &mut Fighter| aim_control.tick(body, region));
+        }
+        (arena, aim_control)
+    };
+    bencher
+        .with_inputs(watched)
+        .bench_local_refs(|(arena, aim_control)| {
+            let region = arena.terrain().region();
+            arena.agents()[0].body(|body: &mut Fighter| {
+                aim_control.tick(body, region);
+                let target = body.entities().first()?.id;
+                aim_control.aim_at(body, region, target, Shot::CROSSBOW, Clearance::Any)
+            })
         });
 }
