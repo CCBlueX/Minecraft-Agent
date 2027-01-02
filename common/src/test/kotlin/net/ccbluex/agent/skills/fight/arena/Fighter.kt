@@ -44,6 +44,7 @@ import net.ccbluex.agent.skills.fight.BuiltInFight
 import net.ccbluex.agent.skills.fight.NativeFight
 import net.ccbluex.agent.skills.fight.isSword
 import net.ccbluex.agent.skills.voidrescue.VoidRescue
+import net.ccbluex.agent.skills.voidrescue.VoidSafety
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.agent.world.BlockHitResult
@@ -93,6 +94,13 @@ internal class Fighter(
     private var softLanding = false
     var diedInVoid = false
         private set
+    private var hasLetGo = false
+
+    /**
+     * Clicks in a tick in which an item was let go of, which the game's client never makes.
+     */
+    var clashes = 0
+        private set
 
     val isAlive: Boolean get() = handle.isAlive && !handle.isRemoved
 
@@ -117,14 +125,12 @@ internal class Fighter(
                 fight = if (side.isScripted) {
                     Sparring(arena, this, side.skillLevel, Random(random.nextLong()))
                 } else {
-                    NativeFight(
-                        BuiltInFight(
-                            this, side.skillLevel, personality, rules, Random(random.nextLong()),
-                            { arena.tick * 50L },
-                        ),
+                    val builtIn = BuiltInFight(
+                        this, side.skillLevel, personality, rules, Random(random.nextLong()), { arena.tick * 50L },
                     )
+                    if (arena.isNative) NativeFight(builtIn) else builtIn
                 },
-                voidRescue = VoidRescue.builtIn(),
+                voidRescue = if (arena.isNative) VoidRescue.builtIn() else VoidSafety(),
             ),
             personality = personality,
             skillLevel = side.skillLevel,
@@ -133,6 +139,7 @@ internal class Fighter(
     }
 
     fun think() {
+        hasLetGo = false
         turn()
         if (lastHeld.item !== handle.mainHandItem.item) handle.resetAttackStrengthTicker()
         lastHeld = handle.mainHandItem.copy()
@@ -272,9 +279,17 @@ internal class Fighter(
     override fun drop(inventorySlot: Int, wholeStack: Boolean) =
         handle.inventory.setItem(inventorySlot, ItemStack.EMPTY)
 
-    override fun swing(hand: InteractionHand) = handle.resetAttackStrengthTicker()
+    private fun click() {
+        if (hasLetGo) clashes++
+    }
+
+    override fun swing(hand: InteractionHand) {
+        click()
+        handle.resetAttackStrengthTicker()
+    }
 
     override fun attack(target: Entity) {
+        click()
         arena.attack(this, target)
         handle.resetAttackStrengthTicker()
     }
@@ -282,6 +297,7 @@ internal class Fighter(
     override fun startUsingItem(hand: InteractionHand): Boolean {
         val stack = player.getItemInHand(hand).toMinecraft()
         if (stack.isEmpty || isUsingItem || handle.cooldowns.isOnCooldown(stack)) return false
+        click()
         if (isCombat1_8 && hand == InteractionHand.MAIN_HAND && player.mainHandItem.isSword) {
             blocksWithSword = true
         } else {
@@ -291,6 +307,7 @@ internal class Fighter(
     }
 
     override fun releaseUsingItem() {
+        hasLetGo = hasLetGo || isUsingItem
         blocksWithSword = false
         if (!handle.isUsingItem) return
         val drawn = handle.useItem.getUseDuration(handle) - handle.ticksLeft
@@ -312,6 +329,7 @@ internal class Fighter(
     override fun useItem(hand: InteractionHand): Boolean {
         val stack = player.getItemInHand(hand).toMinecraft()
         if (stack.isEmpty || handle.cooldowns.isOnCooldown(stack)) return false
+        click()
         if (stack.`is`(Items.MUSHROOM_STEW)) {
             handle.health += 7f
             handle.inventory.setItem(handle.inventory.selectedSlot, ItemStack(Items.BOWL))
@@ -321,6 +339,7 @@ internal class Fighter(
     }
 
     override fun useItemOn(hand: InteractionHand, hit: BlockHitResult): Boolean {
+        click()
         val stack = player.getItemInHand(hand).toMinecraft()
         if (arena.useBlock(this, stack, hit.blockPos)) return true
         val item = stack.item as? BlockItem ?: return arena.placeCrystal(stack, hit)

@@ -175,10 +175,11 @@ internal class Guard(private val always: Boolean) : Technique(Skill.GUARD, 40, i
             Shielding.incomingArrow(fight) ||
             Shielding.closeBowThreat(fight)
 
+    /** @agent claude-opus-5-6 */
     private fun wanted(fight: BuiltInFight): Boolean {
         if (always) return fight.tick >= fight.stunUntil
         val target = fight.target ?: return false
-        val readyToHit = fight.cpsMode || fight.body.attackStrength >= fight.striking.threshold - DROP_MARGIN
+        val readyToHit = fight.cpsMode || fight.striking.isCharged(inTick = true)
         val hitBack = fight.tick <= fight.striking.hitBackUntil &&
             (fight.cpsMode || fight.body.attackStrength >= Striking.SPRINT_HIT)
         if (hitBack || fight.inReach(target) && readyToHit) return false
@@ -218,7 +219,7 @@ internal class Guard(private val always: Boolean) : Technique(Skill.GUARD, 40, i
     }
 
     override fun end(fight: BuiltInFight) {
-        fight.body.releaseUsingItem()
+        fight.releaseItem()
         fight.hands.holdPrimary()
     }
 
@@ -226,7 +227,6 @@ internal class Guard(private val always: Boolean) : Technique(Skill.GUARD, 40, i
         const val MELEE_RANGE = 6.0
         const val MELEE_START_RANGE = 5.5
         const val MELEE_START_MAX_CHARGE = 0.60f
-        const val DROP_MARGIN = 0.04
         const val FACING = 55.0
     }
 }
@@ -251,7 +251,6 @@ internal class ShieldBreak : Technique(Skill.SHIELD_BREAK, 80, 6) {
 
     /** @agent gemini-4-neon */
     override fun begin(fight: BuiltInFight) {
-        if (fight.body.isUsingItem) fight.body.releaseUsingItem()
         Shielding.holdAxe(fight)
         struck = false
         confirmTicks = 0

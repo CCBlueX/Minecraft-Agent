@@ -85,11 +85,22 @@ internal class Striking(private val fight: BuiltInFight) {
             return
         }
         if (waitingForFall(target, strength, cpsMode)) return
-        val ready = if (cpsMode) tick >= nextAttack else strength >= threshold
+        val isUsing = body.isUsingItem
+        val ready = if (cpsMode) tick + (if (isUsing) 1 else 0) >= nextAttack else isCharged(isUsing)
         if (!ready || tick < swingAfter || isInvulnerable(target, cpsMode) || !canHit(target)) return
+        if (isUsing) return fight.releaseItem()
         if (wantAirCrit || critJump && !cpsMode) fight.sprint = false
-        fight.footwork.releaseBlockHit()
         swingOrMiss(target)
+    }
+
+    /**
+     * Whether the charge is what the next hit waits for, now or [inTick] with the one the next tick adds.
+     *
+     * @agent claude-opus-5-6
+     */
+    fun isCharged(inTick: Boolean): Boolean {
+        val gain = if (inTick) fight.hands.mainHand.attackSpeed / 20 else 0.0
+        return body.attackStrength + gain >= threshold
     }
 
     /**

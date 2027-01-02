@@ -107,8 +107,16 @@ internal val ItemStack.damagePerSecond: Double
         val sharpness = enchantLevel(Enchantments.SHARPNESS)
         val damage = computeAttribute(Attributes.ATTACK_DAMAGE, BASE_ATTACK_DAMAGE, EquipmentSlot.MAINHAND) +
             if (sharpness > 0) 0.5 + 0.5 * sharpness else 0.0
-        return damage * computeAttribute(Attributes.ATTACK_SPEED, BASE_ATTACK_SPEED, EquipmentSlot.MAINHAND)
+        return damage * attackSpeed
     }
+
+/**
+ * Full-charge hits per second with this item under 1.9 rules.
+ *
+ * @agent claude-opus-5-6
+ */
+internal val ItemStack.attackSpeed: Double
+    get() = computeAttribute(Attributes.ATTACK_SPEED, BASE_ATTACK_SPEED, EquipmentSlot.MAINHAND)
 
 private const val BASE_ATTACK_DAMAGE = 1.0
 private const val BASE_ATTACK_SPEED = 4.0

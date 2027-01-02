@@ -109,6 +109,7 @@ internal class SpearCharge : Technique(Skill.SPEAR_CHARGE, 30, 40) {
         return true
     }
 
+    /** @agent claude-opus-5-6 */
     private fun tickClose(fight: BuiltInFight, target: LivingEntity): Boolean {
         if (!skilled || fight.distance() > CLOSE_RANGE || fight.tick - since > CLOSE_TICKS ||
             !fight.hasLineOfSight(target)
@@ -117,8 +118,8 @@ internal class SpearCharge : Technique(Skill.SPEAR_CHARGE, 30, 40) {
         }
         val body = fight.body
         fight.hands.hold { it.isSpear }
-        if (body.attackStrength >= fight.skillLevel.strength) {
-            if (body.isUsingItem) body.releaseUsingItem()
+        if (fight.striking.isCharged(inTick = body.isUsingItem)) {
+            fight.releaseItem()
         } else {
             fight.attackHeld = true
             if (!body.isUsingItem) body.startUsingItem(InteractionHand.MAIN_HAND)
@@ -127,7 +128,7 @@ internal class SpearCharge : Technique(Skill.SPEAR_CHARGE, 30, 40) {
     }
 
     override fun end(fight: BuiltInFight) {
-        if (fight.body.isUsingItem) fight.body.releaseUsingItem()
+        fight.releaseItem()
         fight.hands.holdPrimary()
         if (phase != Phase.LUNGE) readyAt = minOf(readyAt, fight.tick + RHYTHM_TICKS)
     }

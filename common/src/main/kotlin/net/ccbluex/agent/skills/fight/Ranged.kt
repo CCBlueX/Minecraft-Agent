@@ -114,7 +114,7 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
         view = wanted
         fight.lookAt(wanted, 2.0)
         if (isWaiting) return true
-        fight.body.releaseUsingItem()
+        fight.releaseItem()
         shot = true
         return false
     }
@@ -126,7 +126,7 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
         val wanted = lead(fight, target, elapsed)
         fight.lookAt(wanted, BuiltInFight.FLICK)
         if (elapsed < 10 || !fight.aimed(wanted, 9.0)) return
-        fight.body.releaseUsingItem()
+        fight.releaseItem()
         shot = true
     }
 
@@ -158,7 +158,7 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
 
     override fun end(fight: BuiltInFight) {
         fight.hands.holdPrimary()
-        if (!shot && fight.body.isUsingItem && fight.hands.mainHand.isOf(Items.BOW)) fight.body.releaseUsingItem()
+        if (!shot && fight.body.isUsingItem && fight.hands.mainHand.isOf(Items.BOW)) fight.releaseItem()
     }
 
     private companion object {

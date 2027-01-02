@@ -149,6 +149,7 @@ internal class VoidSafety : VoidRescue {
      * that way comes down on; throws once the sent rotation lands one.
      *
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     private fun throwPearlBack(agent: Agent) {
         val body = agent.body
@@ -168,8 +169,9 @@ internal class VoidSafety : VoidRescue {
             ?: return
         val players = body.players()
         val aim = Throws.pearlToGround(body.level, player, place, players) ?: return
-        body.hold(slot)
         body.look(aim, LookPurpose.STEER)
+        if (body.isUsingItem) return body.releaseUsingItem()
+        body.hold(slot)
         val lands = Throws.pearlLands(body.level, player, body.sentRotation, players)
         if (lands && body.useItem(InteractionHand.MAIN_HAND)) {
             pearlAt = agent.ticks + PEARL_TICKS

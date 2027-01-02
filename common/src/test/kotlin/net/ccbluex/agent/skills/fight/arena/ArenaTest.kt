@@ -43,4 +43,13 @@ class ArenaTest {
         val duel = Scenario.ALL.first { it.name == "sword_1v1" }
         assertTrue((1L..10L).count { Arena(duel, it).fight().won } >= 9)
     }
+
+    @Test
+    fun `hands click a tick after they let go`() {
+        for (scenario in Scenario.ALL) for (seed in 1L..4L) {
+            val arena = Arena(scenario, seed, isNative = false).also(Arena::fight)
+            val clashes = arena.fighters.filterNot { it.side.isScripted }.sumOf(Fighter::clashes)
+            assertEquals(0, clashes, "${scenario.name} $seed")
+        }
+    }
 }
