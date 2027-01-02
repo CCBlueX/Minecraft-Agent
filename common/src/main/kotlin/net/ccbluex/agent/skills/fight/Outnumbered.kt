@@ -204,7 +204,7 @@ public class Outnumbered(private val targets: Targets) {
      * @agent gemini-4-neon
      */
     private fun hasHeadroom(self: Player, x: Double, y: Double, z: Double): Boolean {
-        val box = AABB(x - HALF_WIDTH, y + HEAD_MIN, z - HALF_WIDTH, x + HALF_WIDTH, y + HEAD_MAX, z + HALF_WIDTH)
+        val box = AABB(x - HALF_WIDTH, y + 1.05, z - HALF_WIDTH, x + HALF_WIDTH, y + 1.9, z + HALF_WIDTH)
         return !self.level().getBlockCollisions(self, box).iterator().hasNext()
     }
 
@@ -221,8 +221,6 @@ public class Outnumbered(private val targets: Targets) {
         const val RETREAT_DISTANCE = 8
         val RETREAT_OFFSETS = doubleArrayOf(0.0, 45.0, -45.0, 90.0, -90.0, 135.0, -135.0)
         const val GROUND_DEPTH = 3.0
-        const val HEAD_MIN = 1.05
-        const val HEAD_MAX = 1.9
         const val HALF_WIDTH = 0.3
     }
 }

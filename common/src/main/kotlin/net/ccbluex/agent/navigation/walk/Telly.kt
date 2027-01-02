@@ -95,8 +95,8 @@ internal class Telly(
     fun tick(keys: MovementKeys, frameYRot: Float, steps: List<Step>, bridge: Bridge, xRot: Float): Movement {
         val geom = geometry(steps, bridge, xRot)
         val lateral = player.position().subtract(geom.center).dot(geom.perp) +
-            player.deltaMovement.dot(geom.perp) * LATERAL_LEAD
-        val pull = (lateral * LATERAL_GAIN).coerceIn(-MAX_LATERAL_PULL, MAX_LATERAL_PULL)
+            player.deltaMovement.dot(geom.perp) * 2.5
+        val pull = (lateral * 2.8).coerceIn(-MAX_LATERAL_PULL, MAX_LATERAL_PULL)
         keys.directionalInput = getDirectionalInputTowards(geom.way.subtract(geom.perp.scale(pull)), frameYRot)
         keys.jump = false
         keys.sneak = false
@@ -162,8 +162,8 @@ internal class Telly(
 
     private fun finishLeg(keys: MovementKeys, geom: Geometry, remaining: Double): Movement {
         turn(geom.forward)
-        val braking = geom.stopsAtEnd && remaining < CORNER_STOP &&
-            (!player.onGround() || player.deltaMovement.horizontalDistance() > STILL)
+        val braking = geom.stopsAtEnd && remaining < 1.2 &&
+            (!player.onGround() || player.deltaMovement.horizontalDistance() > 0.12)
         if (braking) {
             keys.sneak = player.onGround()
             keys.directionalInput = Input.EMPTY
@@ -183,7 +183,7 @@ internal class Telly(
         val nearStop = geom.stopsAtEnd && geom.endAlong - along <= CORNER_BRAKE
         if (nearStop && nearEdge) {
             keys.sneak = true
-            if (along > edge + CORNER_PLACE_MARGIN) {
+            if (along > edge + 0.1) {
                 keys.directionalInput = Input.EMPTY
             }
             place(keys, pending, geom, edge)
@@ -209,8 +209,8 @@ internal class Telly(
         along: Double,
     ): Movement {
         val droppingLate = player.deltaMovement.y < 0.0 &&
-            player.y < geom.floorY + RECOVERY_HEIGHT &&
-            along > edge + LATE_EDGE_MARGIN
+            player.y < geom.floorY + 0.55 &&
+            along > edge + 0.1
         if (droppingLate) {
             keys.directionalInput = getDirectionalInputTowards(geom.way.scale(-1.0), frameYRot)
         }
@@ -222,7 +222,7 @@ internal class Telly(
         val minY = geom.floorY - LANDING_MARGIN
         val land = body.landingPosition(keys.toInput(sprint = true), FLIGHT_TICKS, minY) ?: return false
         val lateral = abs(land.subtract(geom.center).dot(geom.perp))
-        return land.dot(geom.way) <= edge + SAFE_LAND_OVERHANG && lateral <= SAFE_LAND_LATERAL
+        return land.dot(geom.way) <= edge + 0.08 && lateral <= 0.34
     }
 
     /**
@@ -271,17 +271,8 @@ internal class Telly(
         const val FACING = 45f
         const val FLIGHT_TICKS = 30
         const val LANDING_MARGIN = 0.01
-        const val SAFE_LAND_OVERHANG = 0.08
-        const val SAFE_LAND_LATERAL = 0.34
-        const val LATERAL_LEAD = 2.5
-        const val LATERAL_GAIN = 2.8
         const val MAX_LATERAL_PULL = 0.85
-        const val RECOVERY_HEIGHT = 0.55
-        const val LATE_EDGE_MARGIN = 0.1
         const val CORNER_BRAKE = 3.5
-        const val CORNER_PLACE_MARGIN = 0.1
-        const val CORNER_STOP = 1.2
-        const val STILL = 0.12
 
         /**
          * A flick that eases out over a few ticks, with small corrections, such as pulling down onto the next face,

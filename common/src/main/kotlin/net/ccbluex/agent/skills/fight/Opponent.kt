@@ -80,7 +80,5 @@ private fun BuiltInFight.opponent(entity: LivingEntity, primary: LivingEntity, h
 private fun BuiltInFight.threatens(agent: Agent, other: LivingEntity): Boolean =
     agent.senses?.isOpponent(other) ?: (
         rules.retaliates && (recentAttackers[other.id] ?: 0L) > tick ||
-            rules.hunts && Shielding.facesMe(this, other, FACING_DEGREES)
+            rules.hunts && Shielding.facesMe(this, other, 55.0)
         )
-
-private const val FACING_DEGREES = 55.0

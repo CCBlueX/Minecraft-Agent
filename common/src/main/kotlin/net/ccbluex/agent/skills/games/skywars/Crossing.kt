@@ -180,12 +180,11 @@ internal class Crossing(private val switch: FlightSwitch, private val options: O
     private fun carriesIntoVoid(terrain: Terrain, position: Vec3, velocity: Vec3): Boolean {
         val horiz = velocity.horizontal()
         if (horiz.lengthSqr() < 1e-4) return false
-        val ahead = position.add(horiz.scale(MOMENTUM_LEAD))
+        val ahead = position.add(horiz.scale(2.0))
         return WayCost.isVoidBelow(terrain, ahead.x, position.y, ahead.z)
     }
 
     private companion object {
-        const val MOMENTUM_LEAD = 2.0
         const val TICKS_PER_SECOND = 20
         const val CHECK_TICKS = 10
 

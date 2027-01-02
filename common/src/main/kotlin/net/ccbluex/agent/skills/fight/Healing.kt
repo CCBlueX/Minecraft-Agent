@@ -55,11 +55,11 @@ internal class Gapple : Technique(Skill.GAPPLE, 70, 60) {
         val flankerNear = hasCloseFlanker(fight)
         if (!canStartEatingSafely(fight, popped, flankerNear)) return false
         val effective = Striking.life(fight.player) / fight.player.maxHealth.coerceAtLeast(1f)
-        if (effective < LOW * fight.style.heal && fight.player.absorptionAmount <= 0f || effective < CRITICAL_LOW) {
+        if (effective < LOW * fight.style.heal && fight.player.absorptionAmount <= 0f || effective < 0.25) {
             return true
         }
         return fight.carriesTotems() && (popped || fight.player.absorptionAmount <= 0 &&
-            !flankerNear && isTargetClear(fight, ABSORB_SAFE_DISTANCE))
+            !flankerNear && isTargetClear(fight, 11.0))
     }
 
     private fun hasCloseFlanker(fight: BuiltInFight): Boolean =
@@ -74,7 +74,7 @@ internal class Gapple : Technique(Skill.GAPPLE, 70, 60) {
         if (flankerNear) return false
         if (isTargetClear(fight, SAFE_DISTANCE)) return true
         val canWall = fight.hands.has { it.isBuildingBlock }
-        return popped && (canWall || isTargetClear(fight, POP_SAFE_DISTANCE))
+        return popped && (canWall || isTargetClear(fight, 5.0))
     }
 
     override fun begin(fight: BuiltInFight) {
@@ -116,8 +116,8 @@ internal class Gapple : Technique(Skill.GAPPLE, 70, 60) {
         if (!fight.hasLineOfSight(target)) return false
         val dist = fight.distance()
         val critical = fight.player.health <= 4f && elapsed >= 14
-        return fight.player.health >= ABORT_HP && dist < ABORT_DISTANCE ||
-            !critical && dist < URGENT_ABORT_DISTANCE && elapsed < EAT_FINISH_COMMIT
+        return fight.player.health >= 14f && dist < 4.2 ||
+            !critical && dist < 3.2 && elapsed < EAT_FINISH_COMMIT
     }
 
     override fun end(fight: BuiltInFight) {
@@ -127,14 +127,8 @@ internal class Gapple : Technique(Skill.GAPPLE, 70, 60) {
 
     private companion object {
         const val LOW = 0.4
-        const val CRITICAL_LOW = 0.25
         const val POP_TICKS = 20
         const val SAFE_DISTANCE = 6.0
-        const val POP_SAFE_DISTANCE = 5.0
-        const val ABSORB_SAFE_DISTANCE = 11.0
-        const val ABORT_HP = 14f
-        const val ABORT_DISTANCE = 4.2
-        const val URGENT_ABORT_DISTANCE = 3.2
         const val EAT_FINISH_COMMIT = 22
         const val WALL_DISTANCE = 4.0
         const val WALL_TICKS = 10
@@ -231,7 +225,7 @@ internal class PotHeal : Splash(Skill.POT_HEAL, 75, 10) {
         }
 
     private fun lowThreshold(fight: BuiltInFight): Double =
-        if (healCount(fight) >= STOCKED_POTS) LOW_STOCKED else LOW
+        if (healCount(fight) >= 3) 0.56 else LOW
 
     private fun safeRunAway(fight: BuiltInFight): Vec3? {
         val target = fight.target ?: return null
@@ -247,7 +241,7 @@ internal class PotHeal : Splash(Skill.POT_HEAL, 75, 10) {
 
     override fun targetRotation(fight: BuiltInFight): ViewRotation {
         val away = runAwayDir
-        return if (away != null) ViewRotation(away.yRot, FORWARD_DOWN_X_ROT) else ViewRotation(fight.yRot, DOWN_X_ROT)
+        return if (away != null) ViewRotation(away.yRot, 83f) else ViewRotation(fight.yRot, DOWN_X_ROT)
     }
 
     override fun can(fight: BuiltInFight): Boolean =
@@ -296,10 +290,7 @@ internal class PotHeal : Splash(Skill.POT_HEAL, 75, 10) {
 
     private companion object {
         const val LOW = 0.5
-        const val LOW_STOCKED = 0.56
-        const val STOCKED_POTS = 3
         const val DOWN_X_ROT = 89f
-        const val FORWARD_DOWN_X_ROT = 83f
     }
 }
 

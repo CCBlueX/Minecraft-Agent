@@ -88,7 +88,7 @@ internal object Shielding {
             val along = toMe.dot(dir)
             if (along <= 0.0) return@any false
             val missSq = toMe.lengthSqr() - along * along
-            missSq <= ARROW_MISS_RADIUS_SQ && dir.dot(toMe.scale(1.0 / dist)) > 0.75
+            missSq <= 3.24 && dir.dot(toMe.scale(1.0 / dist)) > 0.75
         }
     }
 
@@ -105,10 +105,10 @@ internal object Shielding {
     }
 
     private fun isCloseBowDraw(fight: BuiltInFight, entity: LivingEntity, distance: Double): Boolean =
-        distance in BOW_PRE_GUARD_MIN..BOW_PRE_GUARD_MAX &&
+        distance in 4.0..15.0 &&
             entity.isUsingItem &&
             entity.useItem.isOf(Items.BOW) &&
-            facesMe(fight, entity, BOW_FACING) &&
+            facesMe(fight, entity, 40.0) &&
             fight.hasLineOfSight(entity)
 
     fun holdsAxe(fight: BuiltInFight): Boolean = fight.hands.mainHand.isAxe || fight.hands.has { it.isAxe }
@@ -116,10 +116,6 @@ internal object Shielding {
     fun holdAxe(fight: BuiltInFight): Boolean = fight.hands.hold { it.isAxe }
 
     private const val ARROW_RANGE = 32.0
-    private const val ARROW_MISS_RADIUS_SQ = 3.24
-    private const val BOW_PRE_GUARD_MIN = 4.0
-    private const val BOW_PRE_GUARD_MAX = 15.0
-    private const val BOW_FACING = 40.0
 }
 
 /**
@@ -178,7 +174,7 @@ internal class Guard(private val always: Boolean) : Technique(Skill.GUARD, 40, i
     private fun wanted(fight: BuiltInFight): Boolean {
         if (always) return fight.tick >= fight.stunUntil
         val target = fight.target ?: return false
-        val readyToHit = fight.cpsMode || fight.body.attackStrength >= fight.striking.threshold - DROP_MARGIN
+        val readyToHit = fight.cpsMode || fight.body.attackStrength >= fight.striking.threshold - 0.04
         val hitBack = fight.tick <= fight.striking.hitBackUntil &&
             (fight.cpsMode || fight.body.attackStrength >= Striking.SPRINT_HIT)
         if (hitBack || fight.inReach(target) && readyToHit) return false
@@ -192,9 +188,9 @@ internal class Guard(private val always: Boolean) : Technique(Skill.GUARD, 40, i
         // and only starts while enough recharge remains for the 5-tick shield warmup to activate.
         if (readyToHit || !fight.hands.offHand.isOf(Items.SHIELD)) return false
         val starting = !fight.body.isUsingItem
-        val tooCharged = starting && !fight.cpsMode && fight.body.attackStrength >= MELEE_START_MAX_CHARGE
+        val tooCharged = starting && !fight.cpsMode && fight.body.attackStrength >= 0.60f
         if (tooCharged) return false
-        val maxRange = if (starting) MELEE_START_RANGE else MELEE_RANGE
+        val maxRange = if (starting) 5.5 else MELEE_RANGE
         return threatFrom(fight, target, fight.distance(), maxRange) ||
             fight.flankers.any { threatFrom(fight, it, fight.reachDistance(it), maxRange) }
     }
@@ -224,9 +220,6 @@ internal class Guard(private val always: Boolean) : Technique(Skill.GUARD, 40, i
 
     private companion object {
         const val MELEE_RANGE = 6.0
-        const val MELEE_START_RANGE = 5.5
-        const val MELEE_START_MAX_CHARGE = 0.60f
-        const val DROP_MARGIN = 0.04
         const val FACING = 55.0
     }
 }
@@ -267,7 +260,7 @@ internal class ShieldBreak : Technique(Skill.SHIELD_BREAK, 80, 6) {
             fight.stunUntil = fight.tick + Shielding.STUN_TICKS
             return false
         }
-        return ++confirmTicks < CONFIRM_TICKS
+        return ++confirmTicks < 2
     }
 
     private fun strikeWithAxe(fight: BuiltInFight, target: LivingEntity): Boolean {
@@ -280,8 +273,4 @@ internal class ShieldBreak : Technique(Skill.SHIELD_BREAK, 80, 6) {
     }
 
     override fun end(fight: BuiltInFight) = fight.hands.holdPrimary()
-
-    private companion object {
-        const val CONFIRM_TICKS = 2
-    }
 }

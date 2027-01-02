@@ -34,7 +34,6 @@ import kotlin.math.min
  */
 internal const val REACH_HORIZONTAL = 0.35
 private const val REACH_VERTICAL = 0.6
-private const val TOP_CLIMB_SLACK = 0.01
 
 /**
  * Whether the steps of a path are done: their blocks changed and the player where they lead.
@@ -63,7 +62,7 @@ internal class StepCheck(private val context: NavigationContext, private val act
 
         if (position.horizontalDistanceTo(step.feet) < REACH_HORIZONTAL) {
             if (isTopClimb(step, next)) {
-                return position.y >= step.feet.y - TOP_CLIMB_SLACK
+                return position.y >= step.feet.y - 0.01
             }
             if (abs(position.y - step.feet.y) < REACH_VERTICAL) {
                 return true

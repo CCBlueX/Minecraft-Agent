@@ -158,7 +158,7 @@ internal class Rod : Technique(Skill.ROD, 30, 24) {
         val flankerClose = fight.flankers.any {
             Aiming.horizontal(fight.player.position(), it.position()) < fight.swingReach() + ABORT_MARGIN
         }
-        val maxRange = if (fight.cpsMode) CPS_MAX_RANGE else MAX_RANGE
+        val maxRange = if (fight.cpsMode) 7.4 else MAX_RANGE
         return !flankerClose && distance in MIN_RANGE..maxRange &&
             fight.hands.has { it.isOf(Items.FISHING_ROD) } && fight.hasLineOfSight(target)
     }
@@ -212,7 +212,6 @@ internal class Rod : Technique(Skill.ROD, 30, 24) {
         const val MIN_RANGE = 4.4
         const val MODERN_MIN_RANGE = 5.8
         const val MAX_RANGE = 8.5
-        const val CPS_MAX_RANGE = 7.4
         const val ABORT_MARGIN = 0.6
 
         /**

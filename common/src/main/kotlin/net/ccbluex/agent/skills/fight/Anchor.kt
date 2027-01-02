@@ -60,17 +60,17 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
         if (dist > RANGE || fight.body.level.dimension() == Level.NETHER || !fight.player.onGround()) return false
         val hasMelee = fight.hands.mainHand.isBlade || fight.hands.has { it.isBlade }
         val targetTotem = target.offhandItem.isOf(Items.TOTEM_OF_UNDYING)
-        val lethalMelee = hasMelee && !targetTotem && Striking.life(target) <= LETHAL_MELEE_HP
-        val closeReady = dist < PLACE_MIN_DIST && target.hurtTime == 0 && fight.body.attackStrength >= 0.65f
+        val lethalMelee = hasMelee && !targetTotem && Striking.life(target) <= 8.0
+        val closeReady = dist < 3.2 && target.hurtTime == 0 && fight.body.attackStrength >= 0.65f
         if (lethalMelee || closeReady || !fight.hands.has { it.isOf(Items.GLOWSTONE) }) return false
         val spot = spot(fight) ?: return false
-        return safeUncovered(fight) || Striking.life(fight.player) > COVERED_MIN_HP && coverSide(fight, spot) != null
+        return safeUncovered(fight) || Striking.life(fight.player) > 6.0 && coverSide(fight, spot) != null
     }
 
     /** @agent gemini-4-neon */
     private fun safeUncovered(fight: BuiltInFight): Boolean {
         val hp = Striking.life(fight.player)
-        return hp > SELF_BLAST_MIN_HP || fight.hands.offHand.isOf(Items.TOTEM_OF_UNDYING) && hp > 5.0
+        return hp > 10.0 || fight.hands.offHand.isOf(Items.TOTEM_OF_UNDYING) && hp > 5.0
     }
 
     private fun isAnchor(fight: BuiltInFight, pos: BlockPos) =
@@ -110,7 +110,7 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
         if (fight.tick - since > MAX_TICKS || !placing && !isAnchor(fight, anchor)) return false
         val reach = fight.player.blockInteractionRange() + 0.8
         if (Vec3.atCenterOf(anchor).distanceTo(fight.player.eyePosition) > reach) return false
-        if (fight.distance() < KEEP_BLAST_DIST) {
+        if (fight.distance() < 3.6) {
             fight.moveControlled = true
             fight.backOff()
         }
@@ -202,11 +202,6 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
 
     companion object {
         private const val RANGE = 5.5
-        private const val PLACE_MIN_DIST = 3.2
-        private const val KEEP_BLAST_DIST = 3.6
-        private const val SELF_BLAST_MIN_HP = 10.0
-        private const val COVERED_MIN_HP = 6.0
-        private const val LETHAL_MELEE_HP = 8.0
         private const val MAX_TICKS = 40
 
         /**

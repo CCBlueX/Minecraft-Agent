@@ -64,11 +64,8 @@ public class Situation internal constructor(
 /** @agent claude-opus-5-6 */
 internal object Moves {
 
-    private const val CROWD_RANGE = 3.8
     const val KNOCKBACK = 6.0
-    private const val CROWD_KNOCKBACK = 3.0
     private const val VOID_MARGIN = 2.0
-    private const val BLAST_RANGE = 5.0
 
     val DEFAULT: List<Score<Move>> = listOf(
         Score("range", 1.0, ::range),
@@ -81,7 +78,7 @@ internal object Moves {
             move.situation.rules.ringCentre?.let { -Aiming.horizontal(move.position, it) } ?: 0.0
         },
         Score("blast", 2.0) { move ->
-            move.situation.blasts.sumOf { (Aiming.horizontal(move.position, it) - BLAST_RANGE).coerceAtMost(0.0) }
+            move.situation.blasts.sumOf { (Aiming.horizontal(move.position, it) - 5.0).coerceAtMost(0.0) }
         },
         Score("weave", 2.0) { move -> if (move.isWeaving) 1.0 else 0.0 },
     )
@@ -93,7 +90,7 @@ internal object Moves {
 
     private fun crowd(move: Move): Double {
         val nearest = move.situation.others.minOfOrNull(move::distanceTo) ?: return 0.0
-        return (nearest - CROWD_RANGE).coerceAtMost(0.0)
+        return (nearest - 3.8).coerceAtMost(0.0)
     }
 
     private fun edge(move: Move): Double =
@@ -115,7 +112,7 @@ internal object Moves {
     private fun drop(situation: Situation, from: Vec3, at: Vec3): Double {
         val way = at.subtract(from).multiply(1.0, 0.0, 1.0)
         if (!situation.rules.guardsEdges || way.lengthSqr() < 1e-4) return 0.0
-        val carry = if (situation.others.isEmpty()) KNOCKBACK else CROWD_KNOCKBACK
+        val carry = if (situation.others.isEmpty()) KNOCKBACK else 3.0
         return carry - EdgeGuard.voidEdgeDistance(
             here = at,
             direction = way.normalize(),

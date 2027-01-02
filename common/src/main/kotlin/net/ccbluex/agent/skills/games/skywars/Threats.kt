@@ -142,7 +142,7 @@ internal class Threats(private val round: Round) {
 
     private fun canTakeShot(enemy: Player, distance: Double, now: Long, lootingUnequipped: Boolean): Boolean {
         if (now < shootingPausedUntil || distance <= MELEE || distance > RANGED) return false
-        if (lootingUnequipped && (!round.approaches.isApproaching(enemy.id) || distance > LOOT_SHOT_RANGE)) {
+        if (lootingUnequipped && (!round.approaches.isApproaching(enemy.id) || distance > 10.0)) {
             return false
         }
         if (!round.player.hasLineOfSight(enemy)) return false
@@ -219,7 +219,6 @@ internal class Threats(private val round: Round) {
         const val CLOSE_HEIGHT = 3.0
         const val RANGED = 28.0
         const val RANGED_ISLAND = 18.0
-        const val LOOT_SHOT_RANGE = 10.0
         const val HELP_RANGE = 18.0
         const val HELP_NEAR = 6.0
         const val FOCUS_RANGE = 8.0

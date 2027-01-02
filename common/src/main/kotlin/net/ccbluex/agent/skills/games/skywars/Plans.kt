@@ -222,7 +222,7 @@ internal object Plans {
         return when {
             s.middleChests.isNotEmpty() && isReadyForMiddle(s) -> {
                 val needs = ((20 - s.gear) * 1.5).coerceIn(-15.0, 15.0)
-                val unarmoredRisk = if (!s.hasArmor || !s.hasWeapon) danger * UNARMORED_MIDDLE_PENALTY else 0.0
+                val unarmoredRisk = if (!s.hasArmor || !s.hasWeapon) danger * 25.0 else 0.0
                 val score = 45 + 50 * p.greed + needs - danger * (10 + 15 * p.caution) -
                     unarmoredRisk - cautionPenalty(s, p)
                 Plan(Activity.MIDDLE, score, point = middle.point, chests = s.middleChests, reason = "chests")
@@ -324,7 +324,6 @@ internal object Plans {
     const val LOOT_SCORE = 100.0
     const val RUSH_BLOCKS = 24
     const val READY_BLOCKS = 8
-    const val UNARMORED_MIDDLE_PENALTY = 25.0
     const val EARLY_CAUTION_SECONDS = 90.0
     const val EARLY_CAUTION = 30.0
     const val REFILL_WAIT = 15

@@ -114,8 +114,8 @@ internal class Leads(private val switches: Switches = Switches.CHUNKS) {
             val from = record.from ?: return@removeIf false
             val target = record.target ?: return@removeIf false
             record.unreachable && (
-                abs(position.y - from.y) >= FLOOR_CHANGE ||
-                    position.distanceTo(target) <= from.distanceTo(target) - CLOSER_RETRY
+                abs(position.y - from.y) >= 4.0 ||
+                    position.distanceTo(target) <= from.distanceTo(target) - 8.0
                 )
         }
     }
@@ -341,7 +341,6 @@ internal class Leads(private val switches: Switches = Switches.CHUNKS) {
     }
 
     companion object {
-
         fun typeOf(entity: Entity): String = entity.typeId
 
         /**
@@ -385,8 +384,6 @@ internal class Leads(private val switches: Switches = Switches.CHUNKS) {
         private const val WALK_UP_COST = 30.0
         private const val AVOID_COST = 80.0
         private const val GO_BONUS = 40.0
-        private const val FLOOR_CHANGE = 4.0
-        private const val CLOSER_RETRY = 8.0
 
         private val AVOID = listOf(
             "toggle", "caption", "music", "voice", "test", "setting", "credits", "reset", "speedrun", "advert",

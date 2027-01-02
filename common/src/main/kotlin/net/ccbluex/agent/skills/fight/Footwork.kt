@@ -118,7 +118,7 @@ internal class Footwork(private val fight: BuiltInFight) {
         val here = player.position()
         val distance = Aiming.horizontal(here, target.position())
         isCornered = fight.rules.guardsEdges && (fight.flankers + target).any {
-            Aiming.horizontal(here, it.position()) <= CORNER_RANGE &&
+            Aiming.horizontal(here, it.position()) <= 5.5 &&
                 EdgeGuard.canKnockOffTarget(level, it.position(), here)
         }
         if (shouldChase(here, target, distance)) {
@@ -163,7 +163,7 @@ internal class Footwork(private val fight: BuiltInFight) {
                     .filter { it.strafe != 0 }
                     .associateWith { fight.tactics.moves.of(it) }
                 val best = sides.maxBy { it.value }
-                val isClear = best.value - sides.values.min() > CLEAR_SIDE
+                val isClear = best.value - sides.values.min() > 0.1
                 if (isClear) best.key.strafe else if (fight.random.nextBoolean()) 1 else -1
             }
         }
@@ -174,7 +174,7 @@ internal class Footwork(private val fight: BuiltInFight) {
     /** @agent claude-opus-5-6 */
     private fun explain(agent: Agent, best: Move, moves: List<Move>) {
         if (fight.tick < explainAt) return
-        explainAt = fight.tick + EXPLAIN_TICKS
+        explainAt = fight.tick + 20
         val reason = fight.tactics.moves.reason(best, moves)
         if (reason != explained) agent.decide("move", fight.tactics.moves.of(best), reason)
         explained = reason
@@ -214,8 +214,8 @@ internal class Footwork(private val fight: BuiltInFight) {
         val ahead = heading(fight.yRot.toDouble())
         val keys = Vec3(ahead.x * forward + ahead.z * side, 0.0, ahead.z * forward - ahead.x * side)
         val way = if (keys.lengthSqr() < 1e-4) Vec3.ZERO else keys.normalize()
-        val stride = if (!player.onGround()) AIR_STRIDE else if (forward > 0) SPRINT_STRIDE else WALK_STRIDE
-        val coast = if (player.onGround()) Vec3.ZERO else player.deltaMovement.horizontal().scale(AIR_TICKS)
+        val stride = if (!player.onGround()) 0.7 else if (forward > 0) 1.4 else 1.0
+        val coast = if (player.onGround()) Vec3.ZERO else player.deltaMovement.horizontal().scale(4.0)
         val isWeaving = strafing && side == strafeDir && (player.onGround() || player.hurtTime == 0)
         val danger = chasers.danger(way, isSprinting = forward > 0)
         return Move(forward, side, here.add(coast).add(way.scale(stride)), isWeaving, situation, danger)
@@ -230,9 +230,9 @@ internal class Footwork(private val fight: BuiltInFight) {
             fight.minReach() > 0 -> fight.minReach() + 0.5
             fight.tick < feintUntil -> KEEP_CHARGING
             keep > 0 -> keep
-            waiting -> fight.maxReach() + WAIT
-            fight.flankers.isEmpty() -> PRESSING
-            else -> fight.swingReach() - if (fight.rules.ringCentre != null) RING_CLOSE else CLOSE
+            waiting -> fight.maxReach() + 0.1
+            fight.flankers.isEmpty() -> 0.6
+            else -> fight.swingReach() - if (fight.rules.ringCentre != null) 1.3 else 0.3
         }
     }
 
@@ -343,19 +343,8 @@ internal class Footwork(private val fight: BuiltInFight) {
 
     companion object {
         private const val HIT_BACK_TICKS = 3
-        private const val EXPLAIN_TICKS = 20
         private const val KEEP_CHARGING = 3.5
-        private const val CORNER_RANGE = 5.5
-        private const val RING_CLOSE = 1.3
-        private const val PRESSING = 0.6
         private const val RIM = 5.0
-        private const val CLEAR_SIDE = 0.1
-        private const val CLOSE = 0.3
-        private const val WAIT = 0.1
-        private const val SPRINT_STRIDE = 1.4
-        private const val WALK_STRIDE = 1.0
-        private const val AIR_STRIDE = 0.7
-        private const val AIR_TICKS = 4.0
 
         /**
          * Beyond this the navigator walks to the target; within it the fighter steers itself.

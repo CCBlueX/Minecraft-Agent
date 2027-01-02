@@ -56,8 +56,8 @@ internal class MaceSmash(private val min: Double, private val max: Double) : Tec
     override fun can(fight: BuiltInFight): Boolean {
         val target = fight.target ?: return false
         if (!fight.player.onGround() || fight.player.cooldowns.isOnCooldown(Items.WIND_CHARGE)) return false
-        if (fight.low(MIN_HP_SHARE)) return false
-        if (Striking.life(target) <= SWORD_FINISH_HP && fight.horizontalDistance() < SWORD_FINISH_RANGE) return false
+        if (fight.low(0.45)) return false
+        if (Striking.life(target) <= 8.0 && fight.horizontalDistance() < 4.5) return false
         return fight.horizontalDistance() in min..max && target.y - fight.player.y < 2 &&
             fight.hands.has { it.isOf(Items.WIND_CHARGE) } && fight.hands.has { it.isOf(Items.MACE) }
     }
@@ -150,8 +150,8 @@ internal class MaceSmash(private val min: Double, private val max: Double) : Tec
         fight.forward = if (fight.horizontalDistance() > 0.8) 1f else 0f
         fight.sprint = fight.forward > 0f
         if (player.onGround()) return false
-        val ready = fight.body.attackStrength >= SMASH_CHARGE ||
-            player.fallDistance >= COMMIT_FALL ||
+        val ready = fight.body.attackStrength >= 0.6f ||
+            player.fallDistance >= 3.5 ||
             landing(fight)
         val canSmash = player.fallDistance > SMASH_FALL && fight.inReach(target) && fight.aimedAt(target) && ready
         if (!canSmash) return true
@@ -176,11 +176,6 @@ internal class MaceSmash(private val min: Double, private val max: Double) : Tec
     private companion object {
         const val MAX_TICKS = 100
         const val SMASH_FALL = 1.5
-        const val COMMIT_FALL = 3.5
-        const val SMASH_CHARGE = 0.6f
-        const val MIN_HP_SHARE = 0.45
-        const val SWORD_FINISH_HP = 8.0
-        const val SWORD_FINISH_RANGE = 4.5
         const val BURST_FALL = 6f
         const val DENSITY_FALL = 5f
     }

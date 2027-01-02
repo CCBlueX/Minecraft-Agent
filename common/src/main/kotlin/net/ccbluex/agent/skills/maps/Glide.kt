@@ -121,9 +121,9 @@ internal class Glide(private val changes: Changes) {
         val points = course.points.map { it.toVec3() }
         if (points.isEmpty()) return null
         val start = courseIndex.coerceIn(0, points.lastIndex)
-        val end = minOf(points.lastIndex, start + COURSE_WINDOW)
+        val end = minOf(points.lastIndex, start + 8)
         val windowNearest = (start..end).minBy { points[it].distanceTo(position) }
-        val nearest = if (points[windowNearest].distanceTo(position) <= COURSE_DRIFT) {
+        val nearest = if (points[windowNearest].distanceTo(position) <= 40.0) {
             windowNearest
         } else {
             points.indices.minBy { points[it].distanceTo(position) }
@@ -209,8 +209,8 @@ internal class Glide(private val changes: Changes) {
                 val free = clearances[yi][pi]
                 val sideMargin = minOf(clearances[prevY][pi], clearances[nextY][pi])
                 val xRot = PITCHES[pi]
-                val pitchCost = if (xRot < 0) UP_COST else 0.0
-                val score = free + sideMargin * CENTER_WEIGHT - abs(dYaw) * TURN_COST - pitchCost
+                val pitchCost = if (xRot < 0) 4.0 else 0.0
+                val score = free + sideMargin * 0.35 - abs(dYaw) * TURN_COST - pitchCost
                 if (score > bestScore) {
                     bestScore = score
                     bestDirection = ViewRotation(yaw + dYaw, xRot.toFloat()).viewVector
@@ -233,7 +233,7 @@ internal class Glide(private val changes: Changes) {
         if (horizontal.lengthSqr() < 1e-4) return raw
         val forward = horizontal.normalize()
         val left = Vec3(forward.z, 0.0, -forward.x)
-        val probe = eye.add(direction.scale((free * 0.5).coerceIn(CENTER_PROBE_MIN, CENTER_PROBE_MAX)))
+        val probe = eye.add(direction.scale((free * 0.5).coerceIn(4.0, 24.0)))
         val leftSpace = rayClearance(player, probe, left, CENTER_PROBE)
         val rightSpace = rayClearance(player, probe, left.scale(-1.0), CENTER_PROBE)
         val shift = ((leftSpace - rightSpace) * 0.5).coerceIn(-CENTER_SHIFT, CENTER_SHIFT)
@@ -288,14 +288,8 @@ internal class Glide(private val changes: Changes) {
         val YAWS = (-135..135 step YAW_STEP).toList()
         val PITCHES = (MIN_X_ROT..MAX_X_ROT step X_ROT_STEP).toList()
         const val TURN_COST = 0.2
-        const val UP_COST = 4.0
-        const val CENTER_WEIGHT = 0.35
         const val CENTER_PROBE = 8.0
-        const val CENTER_PROBE_MIN = 4.0
-        const val CENTER_PROBE_MAX = 24.0
         const val CENTER_SHIFT = 4.0
-        const val COURSE_WINDOW = 8
-        const val COURSE_DRIFT = 40.0
         val LAND = Regex("""safe to land|landing gear|land now""")
     }
 }

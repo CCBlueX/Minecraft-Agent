@@ -114,8 +114,8 @@ internal class Striking(private val fight: BuiltInFight) {
         ) {
             return false
         }
-        val fallingSoon = player.deltaMovement.y < CRIT_SPRINT_DROP_VY
-        val almostCharged = strength >= threshold - CRIT_SPRINT_DROP_MARGIN
+        val fallingSoon = player.deltaMovement.y < 0.14
+        val almostCharged = strength >= threshold - 0.22
         val enclosed = isEnclosedArena()
         val worthCrit = critJump || fight.flankers.isNotEmpty() && enclosed && fallingSoon
         return worthCrit && almostCharged && distance <= fight.swingReach() + 1.2
@@ -161,16 +161,16 @@ internal class Striking(private val fight: BuiltInFight) {
         val grounded = player.onGround() && !fight.sneak && !fight.footwork.isCornered
         val mainHand = fight.hands.mainHand
         val enclosed = isEnclosedArena()
-        val flanked = fight.flankers.any { Aiming.horizontal(player.position(), it.position()) < FLANK_CRIT_RANGE }
+        val flanked = fight.flankers.any { Aiming.horizontal(player.position(), it.position()) < 4.3 }
         val edgeRisk = fight.rules.guardsEdges && !enclosed && (
             !mainHand.isBlade ||
-                EdgeGuard.nearestVoidDistance(fight.body.level, player.position(), EDGE_CRIT_SCAN) < EDGE_CRIT_MIN ||
+                EdgeGuard.nearestVoidDistance(fight.body.level, player.position(), 5.5) < 4.5 ||
                 EdgeGuard.canKnockOffTarget(fight.body.level, player.position(), target.position())
             )
         val safeWindow = cpsMode ||
-            target.hurtTime >= CRIT_SAFE_HURT ||
+            target.hurtTime >= 3 ||
             !Shielding.facesMe(fight, target, CRIT_FACE_DEGREES)
-        val critRange = if (cpsMode) fight.maxReach() + 1.5 else fight.swingReach() + MODERN_CRIT_MARGIN
+        val critRange = if (cpsMode) fight.maxReach() + 1.5 else fight.swingReach() + 0.95
         val ready = fight.rules.crits && !critJump && grounded && distance < critRange
         return ready && !flanked && !edgeRisk && safeWindow
     }
@@ -181,7 +181,7 @@ internal class Striking(private val fight: BuiltInFight) {
         if (strength >= threshold && canHit(target)) {
             val contested = target.hurtTime == 0 &&
                 Shielding.facesMe(fight, target, CRIT_FACE_DEGREES) &&
-                player.deltaMovement.y > CRIT_RISE_ABORT
+                player.deltaMovement.y > 0.08
             if (contested) return false
         }
         return player.deltaMovement.y >= 0 || player.fallDistance <= 0
@@ -278,21 +278,13 @@ internal class Striking(private val fight: BuiltInFight) {
          */
         const val SPRINT_HIT = 0.848
         private const val CRIT_EARLY = 0.25
-        private const val CRIT_SPRINT_DROP_VY = 0.14
-        private const val CRIT_SPRINT_DROP_MARGIN = 0.22
-        private const val MODERN_CRIT_MARGIN = 0.95
         private const val CRIT_LAND_TICKS = 3
         private const val CPS_CRIT_SHARE = 0.08
         private const val MISS_COOLDOWN = 10
         private const val THRESHOLD_NOISE = 0.03
         private const val CHARGING_MARGIN = 0.3
-        private const val FLANK_CRIT_RANGE = 4.3
         private const val ENCLOSED_SCAN = 16.0
-        private const val EDGE_CRIT_SCAN = 5.5
-        private const val EDGE_CRIT_MIN = 4.5
-        private const val CRIT_SAFE_HURT = 3
         private const val CRIT_FACE_DEGREES = 65.0
-        private const val CRIT_RISE_ABORT = 0.08
         private const val LANDING_TICKS = 10
         private const val INTERVAL_NOISE = 0.2
 

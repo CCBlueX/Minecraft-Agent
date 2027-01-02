@@ -101,7 +101,7 @@ internal class Marooned {
         var bestScore = Double.MAX_VALUE
         for (dir in EdgeGuard.DIRECTIONS) {
             val dropDist = openDropDistance(level, terrain, here, dir) ?: continue
-            val score = dropDist - dir.dot(fallback) * AWAY_TIE_BIAS
+            val score = dropDist - dir.dot(fallback) * 0.5
             if (score < bestScore) {
                 bestScore = score
                 bestDir = dir
@@ -111,7 +111,7 @@ internal class Marooned {
     }
 
     private fun openDropDistance(level: Level, terrain: Terrain, here: Vec3, dir: Vec3): Double? {
-        for (step in 1..VOID_SCAN) {
+        for (step in 1..10) {
             val probe = here.add(dir.scale(step.toDouble()))
             if (EdgeGuard.isWallAt(level, probe)) return null
             if (WayCost.isVoidBelow(terrain, probe.x, probe.y + 0.5, probe.z)) return step.toDouble()
@@ -130,7 +130,5 @@ internal class Marooned {
         const val STUCK_TICKS = 300
         const val LET_GO_TIMEOUT = 60L
         private const val BELOW_ISLAND = 8.0
-        private const val VOID_SCAN = 10
-        private const val AWAY_TIE_BIAS = 0.5
     }
 }

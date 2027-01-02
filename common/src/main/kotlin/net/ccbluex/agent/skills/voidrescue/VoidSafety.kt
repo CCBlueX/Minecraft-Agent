@@ -121,7 +121,7 @@ internal class VoidSafety : VoidRescue {
 
     private fun inwardRecovery(body: AgentBody, position: Vec3): Input? {
         val vel = body.player.deltaMovement
-        val target = safeGround?.takeIf { it.horizontalDistanceTo(position) > RECOVERY_MIN_DIST }
+        val target = safeGround?.takeIf { it.horizontalDistanceTo(position) > 0.4 }
             ?: vel.takeIf { it.horizontalDistanceSqr() >= AT_REST }
                 ?.let { position.subtract(it.x * RECOVERY_BRAKE_SCALE, 0.0, it.z * RECOVERY_BRAKE_SCALE) }
             ?: return null
@@ -202,7 +202,6 @@ internal class VoidSafety : VoidRescue {
          */
         private const val PEARL_DROP = 1.0
         private const val AIR_RECOVER_DROP = 0.1
-        private const val RECOVERY_MIN_DIST = 0.4
         private const val RECOVERY_BRAKE_SCALE = 8.0
         private val PEARL = ItemMatch.of(Items.ENDER_PEARL)
 

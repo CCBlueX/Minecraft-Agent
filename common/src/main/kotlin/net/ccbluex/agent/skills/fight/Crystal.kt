@@ -64,14 +64,14 @@ internal class Crystal : Technique(Skill.CRYSTAL, 45, 16) {
         val dist = fight.distance()
         if (dist > RANGE) return false
         val safeHp = fight.hands.offHand.isOf(Items.TOTEM_OF_UNDYING) ||
-            Striking.life(fight.player) > SELF_BLAST_MIN_HP
+            Striking.life(fight.player) > 10.0
         if (!safeHp) return false
         if (existing(fight) != null) return true
         if (!fight.player.onGround()) return false
         val lethalMelee = (fight.hands.mainHand.isBlade ||
-            fight.hands.has { it.isBlade }) && Striking.life(target) <= LETHAL_MELEE_HP
+            fight.hands.has { it.isBlade }) && Striking.life(target) <= 8.0
         if (lethalMelee) return false
-        if (dist < PLACE_MIN_DIST && target.hurtTime == 0 && fight.body.attackStrength >= 0.8f) return false
+        if (dist < 2.7 && target.hurtTime == 0 && fight.body.attackStrength >= 0.8f) return false
         return fight.hands.has { it.isOf(Items.END_CRYSTAL) } && spot(fight) != null
     }
 
@@ -99,7 +99,7 @@ internal class Crystal : Technique(Skill.CRYSTAL, 45, 16) {
         val target = fight.target ?: return null
         val feet = Building.landing(fight, target)
         val obsidian = fight.hands.has { it.isOf(Items.OBSIDIAN) }
-        val busy = fight.distance() < FLAT_MELEE_SKIP_DIST
+        val busy = fight.distance() < 3.9
         val isCharged = fight.body.attackStrength >= 0.7f
         val cells = (Blasts.around(feet.below()) + Blasts.around(feet)).filter { block ->
             val hasBase = crystalBase(fight, block)
@@ -146,7 +146,7 @@ internal class Crystal : Technique(Skill.CRYSTAL, 45, 16) {
         fight.attackHeld = true
         val target = fight.target ?: return false
         if (fight.tick - since > (if (axing) 24 else 12) + arm) return false
-        if (fight.distance() < KEEP_BLAST_DIST) {
+        if (fight.distance() < 3.5) {
             fight.moveControlled = true
             fight.backOff()
         }
@@ -198,11 +198,11 @@ internal class Crystal : Technique(Skill.CRYSTAL, 45, 16) {
     ): Boolean {
         val selfDist = crystal.position().distanceTo(fight.player.position())
         val targetDist = crystal.position().distanceTo(target.position())
-        if (!isBelow(fight, crystal.position()) && (selfDist < BACK_OFF_DIST || selfDist < targetDist + 0.25)) {
+        if (!isBelow(fight, crystal.position()) && (selfDist < 3.1 || selfDist < targetDist + 0.25)) {
             fight.moveControlled = true
             fight.backOff()
             fight.lookAt(point, 4.0)
-            if (selfDist < SAFE_DETONATE_DIST && fight.tick - phaseAt < arm + 4) return true
+            if (selfDist < 2.8 && fight.tick - phaseAt < arm + 4) return true
         }
         if (fight.tick - phaseAt < arm) {
             fight.lookAt(point, 4.0)
@@ -246,12 +246,5 @@ internal class Crystal : Technique(Skill.CRYSTAL, 45, 16) {
 
     private companion object {
         const val RANGE = 5.5
-        const val PLACE_MIN_DIST = 2.7
-        const val FLAT_MELEE_SKIP_DIST = 3.9
-        const val SAFE_DETONATE_DIST = 2.8
-        const val BACK_OFF_DIST = 3.1
-        const val KEEP_BLAST_DIST = 3.5
-        const val SELF_BLAST_MIN_HP = 10.0
-        const val LETHAL_MELEE_HP = 8.0
     }
 }
