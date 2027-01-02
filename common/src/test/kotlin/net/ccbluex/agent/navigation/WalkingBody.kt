@@ -46,9 +46,15 @@ import net.minecraft.world.level.block.Blocks
 internal class WalkingBody private constructor(
     private val world: TestWorld,
     private val base: TestBody,
+    options: Options,
 ) : Body by base {
 
-    constructor(world: TestWorld, feet: Vec3) : this(world, TestBody(TestLevel(world).player(feet)))
+    @JvmOverloads
+    constructor(
+        world: TestWorld,
+        feet: Vec3,
+        options: Options = Options(canBreak = true, canPlace = true),
+    ) : this(world, TestBody(TestLevel(world).player(feet)), options)
 
     val handle = base.handle
     private val motion = PlayerMotion(object : BlockGrid {
@@ -63,6 +69,12 @@ internal class WalkingBody private constructor(
      */
     var canMove = true
 
+    /**
+     * After how many ticks the server answers for a block placed.
+     */
+    var answerTicks = 0
+    private val unanswered = ArrayDeque<Pair<Int, BlockPos>>()
+
     private val looks = HashMap<LookPurpose, ViewRotation>()
     private var digging: BlockPos? = null
     private var digTicks = 0
@@ -71,7 +83,7 @@ internal class WalkingBody private constructor(
         override fun snapshot(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int) = world
     }
 
-    val navigator = Navigator(this, Options(canBreak = true, canPlace = true))
+    val navigator = Navigator(this, options)
 
     override val sentRotation: ViewRotation
         get() = ViewRotation(handle.yRot, handle.xRot)
@@ -110,11 +122,20 @@ internal class WalkingBody private constructor(
         world.set(cell.x, cell.y, cell.z, block.defaultBlockState())
         handle.mainHandItem.shrink(1)
         navigator.blockChanged(cell)
-        navigator.blockConfirmed(cell, world.getBlockState(cell))
+        unanswered += handle.tickCount + answerTicks to cell
+        answer()
         return true
     }
 
+    private fun answer() {
+        while (unanswered.isNotEmpty() && unanswered.first().first <= handle.tickCount) {
+            val (_, pos) = unanswered.removeFirst()
+            navigator.blockConfirmed(pos, world.getBlockState(pos))
+        }
+    }
+
     fun tick() {
+        answer()
         base.press(Input.EMPTY, exact = true)
         navigator.tick()
         STRONGEST_FIRST.firstNotNullOfOrNull(looks::get)?.let {

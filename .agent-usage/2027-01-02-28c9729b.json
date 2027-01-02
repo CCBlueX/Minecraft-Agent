@@ -1,0 +1,13 @@
+{
+  "date": "2027-01-02",
+  "change": "test(fabric): wait until the land ticks",
+  "tool": "claude-code",
+  "models": [
+    {
+      "model": "claude-opus-5-6",
+      "provider": "anthropic",
+      "tokens": { "input": 22, "cachedInput": 7089150, "cacheWrite": 27708, "output": 12900 },
+      "usd": 1.90
+    }
+  ]
+}

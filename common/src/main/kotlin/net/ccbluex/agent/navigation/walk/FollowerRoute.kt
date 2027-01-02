@@ -121,9 +121,23 @@ internal class FollowerRoute(
         progress = StepProgress()
     }
 
+    /**
+     * Whether the player left the path. Blocks it placed carry it ahead of [index] until the server confirmed them.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
     fun isOffPath(): Boolean {
         val path = path ?: return false
-        return step != null && player.isStable && path.isOffPath(index, player.position())
+        if (step == null || !player.isStable) return false
+        var at = index
+        while (path.isOffPath(at, player.position())) {
+            val places = path.steps[at].places
+            val isBuilt = places.isNotEmpty() && places.all(check::isPlaced)
+            if (!isBuilt || ++at == path.steps.size) return true
+        }
+        return false
     }
 
     fun advance() {
