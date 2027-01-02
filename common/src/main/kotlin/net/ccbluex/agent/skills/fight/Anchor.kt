@@ -101,7 +101,10 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
         fight.attackHeld = true
     }
 
-    /** @agent gemini-4-neon */
+    /**
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
     override fun tick(fight: BuiltInFight): Boolean {
         fight.attackHeld = true
         if (fight.tick - since > MAX_TICKS || !placing && !isAnchor(fight, anchor)) return false

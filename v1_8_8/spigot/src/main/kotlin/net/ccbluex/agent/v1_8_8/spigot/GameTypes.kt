@@ -172,6 +172,7 @@ internal object GameTypes {
         if (isInteractive(block)) add(BlockKind.INTERACTIVE)
     }
 
+    /** @agent claude-opus-5-6 */
     private fun blockTags(block: McBlock): Set<TagKey<Block>> = buildSet {
         if (block is BlockLogAbstract) add(BlockTags.LOGS)
         if (block is BlockWood) add(BlockTags.PLANKS)

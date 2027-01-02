@@ -155,6 +155,7 @@ internal class Crystal : Technique(Skill.CRYSTAL, 45, 16) {
         }
     }
 
+    /** @agent claude-opus-5-6 */
     private fun tickObsidian(fight: BuiltInFight): Boolean {
         if (!fight.hands.hold { it.isOf(Items.OBSIDIAN) }) return false
         if (!canReachTop(fight, base.below())) return false
@@ -162,6 +163,7 @@ internal class Crystal : Technique(Skill.CRYSTAL, 45, 16) {
         return true
     }
 
+    /** @agent claude-opus-5-6 */
     private fun tickPlace(fight: BuiltInFight): Boolean {
         if (!fight.hands.hold { it.isOf(Items.END_CRYSTAL) }) return false
         if (!canReachTop(fight, base)) return false
@@ -169,6 +171,7 @@ internal class Crystal : Technique(Skill.CRYSTAL, 45, 16) {
         return true
     }
 
+    /** @agent claude-opus-5-6 */
     private fun canReachTop(fight: BuiltInFight, pos: BlockPos): Boolean =
         Building.top(pos).distanceTo(fight.player.eyePosition) <= fight.player.blockInteractionRange() + 0.7
 
