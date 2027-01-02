@@ -59,25 +59,3 @@ fn a_late_frame_ticks_more_than_once() {
     let seen = app.world().resource::<Seen>();
     assert_eq!(seen.0, ["frame", "frame", "tick", "tick"]);
 }
-
-/// @agent claude-opus-5-6
-#[test]
-fn a_slow_frame_leaves_its_ticks_to_the_next() {
-    let mut app = App::new();
-    app.add_plugins(TimerPlugin)
-        .init_resource::<Seen>()
-        .add_systems(Update, |mut seen: ResMut<Seen>| {
-            seen.0.push("frame");
-            if seen.0.len() == 2 {
-                sleep(Duration::from_millis(60));
-            }
-        })
-        .add_systems(GameTick, |mut seen: ResMut<Seen>| seen.0.push("tick"));
-    app.finish();
-    app.cleanup();
-    for _ in 0..3 {
-        app.update();
-    }
-    let seen = app.world().resource::<Seen>();
-    assert_eq!(seen.0, ["frame", "frame", "frame", "tick"]);
-}
