@@ -283,6 +283,20 @@ class SmpCombatTest {
         assertTrue(server.holdsTotem())
     }
 
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun `hits only what the held item reaches`() {
+        val server = MockSmpServer().livingAt(HOME)
+        server.mcPlayer.snapTo(300.5, 10.0, 300.5, 0f, 0f)
+        server.giveItem(Items.DIAMOND_SWORD, 1)
+        val target = server.spawnOpponent("Hunter", Vec3(303.95, 10.0, 300.5), Items.NETHERITE_SWORD)
+        val combat = Session(server.agent, server.senses, SmpConfig()).defense.combat
+
+        assertFalse(combat.strike(target.toAgent(), slot = 0), "hit a hitbox more than three blocks away")
+        target.snapTo(303.0, 10.0, 300.5, 0f, 0f)
+        assertTrue(combat.strike(target.toAgent(), slot = 0))
+    }
+
     private fun MockSmpServer.spawnCrystal(pos: Vec3): McEndCrystal =
         McEndCrystal(level, pos.x, pos.y, pos.z).also(level::add)
 }

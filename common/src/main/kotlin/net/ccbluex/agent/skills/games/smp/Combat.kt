@@ -21,6 +21,7 @@ package net.ccbluex.agent.skills.games.smp
 
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.navigation.LookPurpose
+import net.ccbluex.agent.navigation.picks
 import net.ccbluex.agent.skills.bestSlot
 import net.ccbluex.agent.skills.gear.GearScore
 import net.ccbluex.agent.skills.hold
@@ -185,15 +186,16 @@ internal class Combat(
     }
 
     /**
-     * Hits [target] with the item in [slot], if it is in reach and nothing stands between.
+     * Hits [target] with the item in [slot] once the look the server has meets it in reach, with nothing between.
+     *
+     * @agent claude-opus-5-6
      */
     fun strike(target: Player, slot: Int): Boolean {
         val body = agent.body
         val chest = target.position().add(0.0, target.eyeHeight * 0.65, 0.0)
         body.hold(slot)
         body.look(player.eyePosition.rotationTo(chest), LookPurpose.STEER)
-        val isInReach = player.distanceTo(target) <= maxOf(body.maxAttackReach, 3.0) + 0.5
-        if (!isInReach || !agent.navigator.canHit(target)) return false
+        if (!body.picks(target, body.maxAttackReach) || !agent.navigator.canHit(target)) return false
         body.attack(target)
         body.swing(InteractionHand.MAIN_HAND)
         return true

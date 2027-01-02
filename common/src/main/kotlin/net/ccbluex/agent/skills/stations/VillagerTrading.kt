@@ -214,7 +214,7 @@ private class Trade(
 private suspend fun Agent.openMerchant(villager: Entity, abort: BooleanSupplier): MerchantMenu? {
     fun distance() = body.player.position().distanceTo(villager.position())
     if (distance() > 2.8) goTo(villager.position(), 2.6)
-    if (distance() > 4.2) return null
+    if (distance() > body.player.entityInteractionRange()) return null
     standStill()
     if (body.containerMenu != null) body.closeContainer()
     body.look(ViewRotation.fromVector(villager.eyePosition.subtract(body.player.eyePosition)), LookPurpose.AIM)
