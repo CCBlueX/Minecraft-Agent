@@ -142,7 +142,7 @@ internal class NavigatorEngine(
      * @agent claude-opus-5-6
      */
     fun rest() {
-        val left = if (course.isBridging) BRAKE_TICKS else brakeTicks
+        val left = if (course.isBridging) 10 else brakeTicks
         halt()
         brakeTicks = max(0, left - 1)
         if (brakeTicks > 0 && course.isOverEdge) {
@@ -267,7 +267,6 @@ internal class NavigatorEngine(
     private companion object {
         const val LOGGER = "Agent/Navigator"
         const val SHARP_TURN = 45f
-        const val BRAKE_TICKS = 10
         const val TURN_LOOK = 4.0
         const val APPROACH_DISTANCE = 4.0
     }
