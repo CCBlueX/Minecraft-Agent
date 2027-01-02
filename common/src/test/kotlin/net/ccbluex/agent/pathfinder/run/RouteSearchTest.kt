@@ -34,6 +34,7 @@ import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -231,5 +232,15 @@ internal class RouteSearchTest {
         val beside = PlayerMotion(world.terrain())
         beside.reset(TestWorld.feet(20, 1, 12), PlayerMotion.RESTING, onGround = true)
         assertNotNull(field.spotOf(beside))
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @ParameterizedTest
+    @CsvSource("3, 3", "4, 1")
+    fun `a run drops off a corner onto the only floor`(x: Int, z: Int) {
+        val world = TestWorld().fill(-5, 3, -5, 0, 3, 0).fill(x, 0, z, x + 5, 0, z + 5)
+        found(search(world, TestWorld.feet(-5, 4, 0), TestWorld.feet(x + 3, 1, z + 3)))
     }
 }
