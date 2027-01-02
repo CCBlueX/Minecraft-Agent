@@ -35,8 +35,6 @@ public data class Arbitrage(
     public val profitPerMinute: Double,
 ) {
     public companion object {
-        private const val BUY_TICKS = 25
-
         /**
          * Every deal that earns enough, the most profitable per minute first.
          */
@@ -103,7 +101,7 @@ public data class Arbitrage(
                 val left = (listing.stack.count - plan.consumed) * Trading.directUnitPrice(economy, item)
                 val profit = plan.netProfit + left - listing.price
                 if (profit < options.minProfit || profit < capital * options.minMargin) return null
-                val perMinute = profit * TICKS_PER_MINUTE / (BUY_TICKS + plan.ticks)
+                val perMinute = profit * TICKS_PER_MINUTE / (25 + plan.ticks)
                 return Arbitrage(listing, plan, profit, perMinute * velocity)
             }
 

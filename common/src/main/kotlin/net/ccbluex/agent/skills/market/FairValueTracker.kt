@@ -180,7 +180,7 @@ public class FairValueTracker @JvmOverloads constructor(
             .filter { it.source == ListingSource.SHOP && it.isBuyable && it.stack.item == listing.stack.item }
             .minOfOrNull { it.unitPrice } ?: Double.MAX_VALUE
         val isBait = if (known.isConfident) {
-            unit > minOf(known.upper, known.fairValue * BAIT_RATIO) || unit >= shop
+            unit > minOf(known.upper, known.fairValue * 1.15) || unit >= shop
         } else {
             book.isSuspicious(listing)
         }
@@ -210,8 +210,4 @@ public class FairValueTracker @JvmOverloads constructor(
     }
 
     private fun book(item: Item) = books.getOrPut(item) { FairValueBook(options) }
-
-    private companion object {
-        const val BAIT_RATIO = 1.15
-    }
 }

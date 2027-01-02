@@ -143,7 +143,7 @@ public object ProfitChains {
             sales(output, produced).mapTo(plans) {
                 ChainPlan(item, path, output, consumed, produced, it, cost, ticks + SALE_TICKS.getValue(it.channel))
             }
-            if (path.size == MAX_STEPS) return
+            if (path.size == 3) return
             for (step in stepsFrom[output].orEmpty()) {
                 val next = step.conversion
                 val batches = produced / next.inputCount
@@ -164,7 +164,6 @@ public object ProfitChains {
         return coal?.div(8.0) ?: (Trading.directUnitPrice(economy, Items.DRIED_KELP_BLOCK) / 20.0)
     }
 
-    private const val MAX_STEPS = 3
     private val SALE_TICKS =
         mapOf(SaleChannel.DIRECT_SELL to 20, SaleChannel.BUY_ORDER to 25, SaleChannel.AUCTION_HOUSE to 40)
 }

@@ -24,6 +24,7 @@ import net.ccbluex.agent.skills.games.smp.Role
 import net.ccbluex.agent.skills.games.smp.ShulkerKind
 import net.ccbluex.agent.skills.games.smp.Smp
 import java.util.Locale
+import net.ccbluex.agent.skills.market.TICKS_PER_MINUTE
 
 /**
  * What one SMP bot is at and what it got done.
@@ -62,8 +63,6 @@ public data class SmpBotStatus(
     ).trim()
 
     internal companion object {
-        private const val TICKS_PER_MINUTE = 1_200.0
-
         fun of(name: String, smp: Smp): SmpBotStatus {
             val session = smp.session
             val snapshot = smp.snapshot()

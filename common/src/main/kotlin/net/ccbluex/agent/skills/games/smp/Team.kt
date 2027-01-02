@@ -61,7 +61,7 @@ internal class Team(private val session: Session) {
     }
 
     private fun answerCall(caller: String) {
-        callers[caller.lowercase(Locale.ROOT)] = session.ticks + CALL_TICKS
+        callers[caller.lowercase(Locale.ROOT)] = session.ticks + 600L
         val rescue = session.config.tasks
             .firstOrNull { it is StationTask && it.station is Stasis && options.role in it.roles && it.canUse(session) }
         if (rescue == null) return evacuate("TEAM_ALERT")
@@ -127,7 +127,7 @@ internal class Team(private val session: Session) {
 
     private fun raiderNear(post: BlockPos): Player? {
         val self = agent.body.player
-        val range = maxOf(session.options.stash.raidDetectRadius, options.patrolRadius + WATCH_MARGIN)
+        val range = maxOf(session.options.stash.raidDetectRadius, options.patrolRadius + 16.0)
         return (session.strangersNear(post, range) + session.strangersNear(self.blockPosition(), range))
             .minByOrNull { it.distanceTo(self) }
     }
@@ -155,8 +155,6 @@ internal class Team(private val session: Session) {
     }
 
     private companion object {
-        const val WATCH_MARGIN = 16.0
-        const val CALL_TICKS = 600L
         const val CALL_INTERVAL_TICKS = 200L
     }
 }

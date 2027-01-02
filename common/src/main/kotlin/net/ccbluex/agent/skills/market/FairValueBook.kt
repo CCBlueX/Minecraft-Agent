@@ -124,9 +124,9 @@ internal class FairValueBook(private val options: FairValueOptions, history: His
         val capped = if (quotes.size < 2) {
             quotes
         } else {
-            quotes.map { Quote(it.price, minOf(it.weight, (total - it.weight) * MAX_SHARE)) }
+            quotes.map { Quote(it.price, minOf(it.weight, (total - it.weight) * 0.45)) }
         }
-        return Quotes(capped.sortedBy { it.price }, quotes.size, quotes.count { it.weight >= FRESH_WEIGHT })
+        return Quotes(capped.sortedBy { it.price }, quotes.size, quotes.count { it.weight >= 0.05 })
     }
 
     private fun percentile(sorted: List<Quote>, share: Double): Double {
@@ -152,7 +152,5 @@ internal class FairValueBook(private val options: FairValueOptions, history: His
 
     private companion object {
         const val MIN_SPREAD = 0.25
-        const val MAX_SHARE = 0.45
-        const val FRESH_WEIGHT = 0.05
     }
 }

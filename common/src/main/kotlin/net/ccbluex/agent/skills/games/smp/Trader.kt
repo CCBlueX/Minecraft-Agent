@@ -222,7 +222,7 @@ internal class Trader(private val session: Session) {
         if (session.ticks - furnacesCheckedAt >= FURNACE_CHECK_TICKS) {
             furnacesCheckedAt = session.ticks
             hasFurnace = agent.body.level
-                .nearestBlocks(agent.body.player.blockPosition(), FURNACE_RANGE, 3, 1) { _, state ->
+                .nearestBlocks(agent.body.player.blockPosition(), 12, 3, 1) { _, state ->
                     state.`is`(Blocks.SMOKER) || state.`is`(Blocks.FURNACE)
                 }
                 .isNotEmpty()
@@ -232,6 +232,5 @@ internal class Trader(private val session: Session) {
 
     private companion object {
         const val FURNACE_CHECK_TICKS = 20L
-        const val FURNACE_RANGE = 12
     }
 }

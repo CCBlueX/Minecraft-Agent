@@ -110,7 +110,7 @@ internal class MarketCache(private val session: Session) {
 
     fun block(id: String) {
         attempt = null
-        blockedUntil[id] = session.ticks + BLOCKED_TICKS
+        blockedUntil[id] = session.ticks + 600L
         ledger?.block(id, session.marketTicks)
     }
 
@@ -171,9 +171,5 @@ internal class MarketCache(private val session: Session) {
             return known.boosts.filterKeys { it == key || it == ServerEvent.ALL_CATEGORIES }.values
                 .fold(own ?: base.sellMultiplier(category), Double::times)
         }
-    }
-
-    private companion object {
-        const val BLOCKED_TICKS = 600L
     }
 }
