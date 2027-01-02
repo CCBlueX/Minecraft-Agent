@@ -101,7 +101,7 @@ impl Hands {
         }
         match change {
             Change::Break(pos) => self.destroy(body, course, step, pos),
-            Change::Open(pos) => self.open(body, course, step, pos),
+            Change::Open(pos) => self.open(body, course, pos),
             Change::Place(pos) => self.place(body, course, step, pos),
         }
     }
@@ -129,18 +129,16 @@ impl Hands {
         }
     }
 
-    fn open(
-        &mut self,
-        body: &mut (impl Body + ?Sized),
-        course: &Course,
-        step: &Step,
-        pos: BlockPos,
-    ) {
+    fn open(&mut self, body: &mut (impl Body + ?Sized), course: &Course, pos: BlockPos) {
         let region = course.terrain.region();
         let eye = body.player().eye(body.motion());
         let look = find_visible(region, eye, pos, &Direction::ALL, body.reach());
         let look = look.map_or(pos.as_dvec3() + 0.5, |hit| hit.point);
-        self.stand(body, standing(step), look, false);
+        press(
+            body,
+            &Rotation::towards(eye, look).still(),
+            LookPurpose::Aim,
+        );
         if let Some(hit) = hit_in_view(body, region).filter(|hit| hit.pos == pos)
             && !body.player().was_sneaking
             && self.use_delay == 0

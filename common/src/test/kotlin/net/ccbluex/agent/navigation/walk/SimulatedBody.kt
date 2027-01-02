@@ -137,7 +137,8 @@ internal class SimulatedBody(
     override fun useItemOn(hand: InteractionHand, hit: BlockHitResult): Boolean {
         val clicked = hit.blockPos.toMinecraft()
         val state = testLevel.getBlockState(clicked)
-        if (state.hasProperty(BlockStateProperties.OPEN)) {
+        val skipsBlock = handle.isShiftKeyDown && !handle.mainHandItem.isEmpty
+        if (state.hasProperty(BlockStateProperties.OPEN) && !skipsBlock) {
             val opened = state.cycle(BlockStateProperties.OPEN)
             for (pos in listOf(clicked, clicked.above(), clicked.below())) {
                 val other = testLevel.getBlockState(pos)

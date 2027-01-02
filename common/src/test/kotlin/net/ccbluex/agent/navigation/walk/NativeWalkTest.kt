@@ -20,17 +20,21 @@
 package net.ccbluex.agent.navigation.walk
 
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.math.yRot
 import net.ccbluex.agent.natives.NativeLibrary
 import net.ccbluex.agent.natives.copyAtOnce
 import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.navigation.Listener
 import net.ccbluex.agent.navigation.Navigator
 import net.ccbluex.agent.navigation.Options
+import net.ccbluex.agent.navigation.Turning
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.level.SectionCache
 import net.ccbluex.agent.pathfinder.route.BlockDestination
+import net.ccbluex.agent.v26_4_1.toAgent
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.level.block.Blocks
@@ -39,6 +43,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
 import java.nio.file.Path
+import kotlin.math.abs
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import net.minecraft.core.BlockPos as McBlockPos
@@ -72,11 +77,12 @@ internal class NativeWalkTest {
     private class Walk(
         private val course: WalkCourse,
         isNative: Boolean,
+        turning: Turning = Turning.linear(Turning.CALM_TURN),
         known: (x: Int, z: Int) -> Boolean = { _, _ -> true },
     ) {
         val level = TestLevel(course.world(known), isClientSide = true)
         val body = SimulatedBody(
-            level, Vec3.atBottomCenterOf(course.start.offset(0, WalkCourse.GROUND, 0)), isNative,
+            level, Vec3.atBottomCenterOf(course.start.offset(0, WalkCourse.GROUND, 0)), isNative, turning,
         )
         val navigator = Navigator(
             body, Options(canPlace = course.canPlace, canBreak = course.canBreak), Listener.NONE, Runnable::run,
@@ -140,6 +146,17 @@ internal class NativeWalkTest {
     }
 
     @Test
+    fun `doors are clicked without sneaking`() {
+        load()
+        Walk(course("doors"), isNative = true).run {
+            body.handle.inventory.setItem(0, ItemStack(Items.STICK))
+            val feet = BlockPos.containing(body.player.position())
+            val isAtDoor = feet.z == 4 || feet.z == 10
+            assertTrue(!isAtDoor || !body.pressed.shift, "Sneaked at $feet")
+        }
+    }
+
+    @Test
     fun `goes on after a hit`() {
         load()
         val (native, kotlin) = listOf(true, false).map { isNative ->
@@ -167,6 +184,22 @@ internal class NativeWalkTest {
         var held = 0
         Walk(bridge, isNative = true).run { if (body.safeWalk) held++ }
         assertTrue(held > 10, "held in $held ticks")
+    }
+
+    @Test
+    fun `Kotlin forgets where it hopped to before the library walked`() {
+        load()
+        var (turns, kotlinTicks) = 0 to 3
+        Walk(course("walls"), isNative = true, turning = Turning.instant()).run { tick ->
+            val player = body.handle
+            val isDue = if (turns == 0) tick > 16 else turns == 1 && player.z > 14.0
+            if (isDue && !player.onGround()) turns++
+            val isKotlin = turns == 0 || turns == 2 && kotlinTicks-- > 0
+            navigator.options = navigator.options.copy(minPressTicks = if (isKotlin) 1 else 0)
+            val away = abs(Mth.wrapDegrees(player.yRot - player.deltaMovement.toAgent().yRot))
+            assertTrue(turns < 2 || away < 90f, "$away degrees away in tick $tick at ${player.position()}")
+        }
+        assertEquals(2, turns)
     }
 
     @Test

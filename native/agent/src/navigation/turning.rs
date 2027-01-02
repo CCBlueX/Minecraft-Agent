@@ -92,8 +92,10 @@ impl Turning {
         pressed
     }
 
+    /// @agent claude-opus-5-6
+    /// @agent gemini-4-neon
     pub(super) fn y_rot(&self, view: Rotation, from: DVec3, to: DVec3) -> f32 {
-        if self.is_paced() && (to - from).with_y(0.0).length() < 0.75 {
+        if (to - from).with_y(0.0).length_squared() < 0.75 * 0.75 {
             return view.y_rot;
         }
         Rotation::towards(from, to).y_rot

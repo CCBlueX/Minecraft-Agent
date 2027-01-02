@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use crate::math::{Aabb, BlockPos, DVec3, block_pos};
+use crate::math::{Aabb, BlockPos, DVec3, block_pos, wrap_degrees};
 use crate::navigation::{Body, Ending, Event, Hit, LookPurpose, Navigator, Rotation, Turning};
 use crate::pathfinder::route::Blocks;
 use crate::pathfinder::terrain::{Rules, Terrain};
@@ -37,7 +37,9 @@ pub struct Puppet {
     input: Input,
     pub turning: Turning,
     pub drafts: bool,
+    pub slip: f32,
     view: Rotation,
+    aimed: bool,
     destroying: Option<(BlockPos, u32)>,
     is_changed: bool,
     trampled: usize,
@@ -47,6 +49,7 @@ pub struct Puppet {
 }
 
 /// @agent claude-opus-5-6
+/// @agent gemini-4-neon
 #[derive(Debug, PartialEq)]
 pub struct Walked {
     pub ticks: usize,
@@ -54,6 +57,7 @@ pub struct Walked {
     pub pos: BlockPos,
     pub trampled: usize,
     pub refused: usize,
+    pub max_away_ticks: usize,
 }
 
 const MIN: BlockPos = BlockPos::new(-32, 0, -32);
@@ -85,7 +89,9 @@ impl Puppet {
             input: Input::default(),
             turning: Turning::Instant,
             drafts: false,
+            slip: 0.0,
             view: Rotation::default(),
+            aimed: false,
             destroying: None,
             is_changed: false,
             trampled: 0,
@@ -95,28 +101,46 @@ impl Puppet {
         }
     }
 
+    /// @agent gemini-4-neon
+    pub fn reset(&mut self, pos: DVec3) {
+        self.player = Player::standing_at(pos);
+        self.input = Input::default();
+        self.view = Rotation::default();
+        self.aimed = false;
+        self.trampled = 0;
+        self.refused = 0;
+    }
+
     pub fn knows_from(mut self, y: i32) -> Self {
         let region = self.world.region(MIN.with_y(y), MAX);
         self.terrain = Arc::new(self.terrain.update(region));
         self
     }
 
+    /// @agent claude-opus-5-6
+    /// @agent gemini-4-neon
     pub fn walk(&mut self, to: BlockPos, max_ticks: usize) -> Walked {
         let mut navigator = Navigator::default();
         navigator.walk_to(Arc::new(Blocks(vec![to])));
+        let mut samples: Vec<(DVec3, f32, bool)> = Vec::new();
         for ticks in 0..max_ticks {
             let (player, abilities) = (self.player, self.abilities.clone());
             let terrain = Arc::clone(&self.terrain);
             if let Some(search) = navigator.next_search(&player, &terrain, || abilities) {
                 navigator.accept(search.run(), &terrain);
             }
+            self.aimed = false;
             navigator.tick(self, &terrain);
             if self.drafts
                 && let Some(draft) = navigator.draft(self)
             {
                 draft.run();
             }
+            let pos = self.player.pos;
+            let yaw = self.view.y_rot;
+            let aimed = self.aimed;
             self.tick();
+            samples.push((pos, yaw, aimed));
             if let Some(Event::Ended(ending)) = navigator.take_events().pop() {
                 return Walked {
                     ticks,
@@ -124,12 +148,14 @@ impl Puppet {
                     pos: block_pos(self.player.pos),
                     trampled: self.trampled,
                     refused: self.refused,
+                    max_away_ticks: max_away_ticks(&samples),
                 };
             }
         }
         panic!("still at {} after {max_ticks} ticks", self.player.pos);
     }
 
+    /// @agent claude-opus-5-6
     fn tick(&mut self) {
         self.ticks += 1;
         if self.is_changed {
@@ -138,6 +164,8 @@ impl Puppet {
         }
         let region = self.terrain.region();
         let before = self.player;
+        self.slip = -self.slip;
+        self.input.y_rot += self.slip;
         self.player.tick(region, &self.motion, &self.input);
         if before.is_refused(self.player.pos, &self.input, region, &self.motion) {
             self.refused += 1;
@@ -173,7 +201,10 @@ impl Body for Puppet {
         self.turning
     }
 
-    fn look(&mut self, rotation: Rotation, _: LookPurpose) {
+    /// @agent claude-opus-5-6
+    /// @agent gemini-4-neon
+    fn look(&mut self, rotation: Rotation, purpose: LookPurpose) {
+        self.aimed = purpose == LookPurpose::Aim;
         self.view = match self.turning {
             Turning::Instant => rotation,
             Turning::Paced(pace) => pace.turn(self.view, rotation),
@@ -214,4 +245,36 @@ impl Body for Puppet {
         self.placed.push(self.ticks);
         true
     }
+}
+
+/// @agent gemini-4-neon
+fn max_away_ticks(samples: &[(DVec3, f32, bool)]) -> usize {
+    let mut aligned = false;
+    let mut streak = 0;
+    let mut worst = 0;
+    for (index, &(pos, yaw, aimed)) in samples.iter().enumerate() {
+        if aimed {
+            aligned = false;
+            streak = 0;
+            continue;
+        }
+        let target = samples[index + 1..]
+            .iter()
+            .find(|(next, _, _)| (*next - pos).with_y(0.0).length_squared() >= 4.0)
+            .map(|(next, _, _)| *next);
+        let Some(target) = target else {
+            streak = 0;
+            continue;
+        };
+        let moving = Rotation::towards(pos, target).y_rot;
+        let off = wrap_degrees(yaw - moving).abs();
+        if off <= 90.0 {
+            aligned = true;
+            streak = 0;
+        } else if aligned {
+            streak += 1;
+            worst = worst.max(streak);
+        }
+    }
+    worst
 }

@@ -289,14 +289,11 @@ impl Follower {
         let Some(expected) = self.expected.take() else {
             return false;
         };
-        let is_moved_so = expected.pos.abs_diff_eq(player.pos, 1.0E-9)
-            && expected
-                .delta_movement
-                .abs_diff_eq(player.delta_movement, 1.0E-9);
+        let missed = expected.pos.distance(player.pos);
+        let missed = missed.max(expected.delta_movement.distance(player.delta_movement));
+        self.surprises = if missed < 0.02 { 0 } else { self.surprises + 1 };
         let turned = wrap_degrees(expected.view.y_rot - course.view.y_rot).abs();
-        let is_expected = is_moved_so && (!course.turning.is_paced() || turned < 1.0E-3);
-        self.surprises = if is_expected { 0 } else { self.surprises + 1 };
-        is_expected
+        missed < 1.0E-9 && (!course.turning.is_paced() || turned < 1.0E-3)
     }
 
     fn plan_again(&mut self, course: &Course, player: &Player) {
@@ -443,15 +440,11 @@ fn next_jump<'a>(course: &Course<'a>, progress: Progress) -> Option<(&'a Step, &
 }
 
 /// @agent claude-opus-5-6
+/// @agent gemini-4-neon
 fn run_up(body: &mut (impl Body + ?Sized), player: &Player, jump: &Jump) {
     let way = (jump.run_up - player.pos).with_y(0.0);
-    let to = if body.turning().is_paced() {
-        jump.aim
-    } else {
-        jump.run_up
-    };
     let mut input = Input {
-        y_rot: Rotation::towards(player.pos, to).y_rot,
+        y_rot: Rotation::towards(player.pos, jump.aim).y_rot,
         ..Input::default()
     };
     if way.length() > 0.04 {

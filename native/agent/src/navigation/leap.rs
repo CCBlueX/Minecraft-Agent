@@ -66,10 +66,13 @@ impl Course<'_> {
         let left = |player: &Player| (step.feet - player.pos).with_y(0.0).length();
         flights.retain(|flight| left(&flight.end) < left(player) - 1.0);
         flights.sort_by(|one, other| left(&one.end).total_cmp(&left(&other.end)));
-        flights.into_iter().take(3).find(|flight| {
-            let next = self.flights(&flight.end, step, jump);
-            next.iter().any(|next| self.has_arrived(&next.end, step))
-        })
+        let mut nearest = flights.into_iter().take(3);
+        nearest.find(|flight| self.goes_on(&flight.end, step, jump))
+    }
+
+    fn goes_on(&self, player: &Player, step: &Step, jump: &Jump) -> bool {
+        let next = self.flights(player, step, jump);
+        next.iter().any(|next| self.has_arrived(&next.end, step))
     }
 
     fn flights(&self, player: &Player, step: &Step, jump: &Jump) -> Vec<Rollout> {
@@ -91,8 +94,11 @@ impl Course<'_> {
     }
 
     pub fn land(&self, player: &Player, step: &Step) -> Option<Rollout> {
-        self.fly(player, step, step.feet, None)
-            .filter(|rollout| self.has_arrived(&rollout.end, step))
+        let flight = self.fly(player, step, step.feet, None)?;
+        let jump = step.jump.as_ref();
+        let can_go_on = self.has_arrived(&flight.end, step)
+            || jump.is_some_and(|jump| self.goes_on(&flight.end, step, jump));
+        can_go_on.then_some(flight)
     }
 
     fn fly(
@@ -140,6 +146,8 @@ impl Course<'_> {
         None
     }
 
+    /// @agent claude-opus-5-6
+    /// @agent gemini-4-neon
     fn towards(
         &self,
         player: &Player,
@@ -153,18 +161,21 @@ impl Course<'_> {
         let heading = way.normalize_or_zero();
         let ticks = ((player.pos.y - to.y).max(0.0) * 4.0).clamp(1.0, 6.0);
         let is_far = flies && speed.dot(heading) * ticks > way.length() + 0.1;
+        let holds_look = flies && (way.length_squared() < 4.0 || way.dot(speed) < 0.0);
+        let y_rot = if holds_look {
+            view.y_rot
+        } else {
+            self.turning.y_rot(view, player.pos, to)
+        };
         let mut input = Input {
-            y_rot: self.turning.y_rot(view, player.pos, to),
+            y_rot,
             forward: 1,
             jump,
             sprint: self.abilities.can_sprint && !is_far,
             ..Input::default()
         };
-        if self.turning.is_paced() {
-            press_towards(&mut input, if is_far { -way } else { way });
-        } else if is_far {
-            input.forward = -1;
-        }
+        press_towards(&mut input, if is_far { -way } else { way });
+        input.sprint &= input.forward > 0;
         input
     }
 

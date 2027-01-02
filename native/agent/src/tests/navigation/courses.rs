@@ -18,11 +18,13 @@
  */
 
 use super::puppet::Puppet;
-use crate::math::BlockPos;
+use crate::math::{BlockPos, DVec3};
 use crate::navigation::{Ending, Pace, Rotation, Turning};
 use crate::pathfinder::walk::Abilities;
 use crate::testing::{
-    AIR, FARMLAND, HONEY, ICE, LADDER, LAVA, SLAB, SLIME, SOUL_SAND, STAIRS, STONE, WATER,
+    AIR, FARMLAND, FENCE, HONEY, ICE, LADDER, LAVA, OPEN_DOOR_NORTH_LOWER, OPEN_DOOR_NORTH_UPPER,
+    OPEN_DOOR_SOUTH_LOWER, OPEN_DOOR_SOUTH_UPPER, OPEN_TRAPDOOR_NORTH, OPEN_TRAPDOOR_SOUTH, SLAB,
+    SLIME, SOUL_SAND, STAIRS, STONE, WATER,
 };
 use crate::world::Mechanics;
 use rstest::rstest;
@@ -183,6 +185,7 @@ fn lava([x, y, z]: [i32; 3]) -> u16 {
 }
 
 /// @agent claude-opus-5-6
+/// @agent gemini-4-neon
 #[rstest]
 #[case::flat(flat, [0, 10, 40], 160)]
 #[case::diagonal(flat, [30, 10, 20], 150)]
@@ -205,6 +208,7 @@ fn reaches_the_goal(
     #[values(
         Turning::Instant,
         Turning::Paced(Pace::linear(20.0)),
+        Turning::Paced(Pace::linear(180.0)),
         Turning::Paced(EASED)
     )]
     turning: Turning,
@@ -216,6 +220,7 @@ fn reaches_the_goal(
     assert_eq!(walked.pos, BlockPos::from(goal));
     assert!(walked.ticks <= max_ticks, "{} ticks", walked.ticks);
     assert_eq!(walked.refused, 0, "{walked:?}");
+    assert!(walked.max_away_ticks <= 1, "{walked:?}");
 }
 
 /// @agent claude-opus-5-6
@@ -402,6 +407,7 @@ fn hill([_, y, z]: [i32; 3]) -> u16 {
 }
 
 /// @agent claude-opus-5-6
+/// @agent gemini-4-neon
 #[rstest]
 #[case::bridge(chasm, [0, 10, 16], 500)]
 #[case::pillar(cliff, [0, 15, 8], 300)]
@@ -427,4 +433,149 @@ fn changes_blocks_on_its_way(
     assert_eq!(walked.pos, BlockPos::from(goal));
     assert!(walked.ticks <= max_ticks, "{} ticks", walked.ticks);
     assert_eq!(walked.refused, 0, "{walked:?}");
+    assert!(walked.max_away_ticks <= 1, "{walked:?}");
+}
+
+/// @agent gemini-4-neon
+fn flooded_tunnel([x, y, z]: [i32; 3]) -> u16 {
+    if (-2..=30).contains(&x) && (3..=14).contains(&y) && (-6..=6).contains(&z) {
+        let in_room = ((0..=10).contains(&x) || (16..=26).contains(&x))
+            && (10..=12).contains(&y)
+            && (-3..=3).contains(&z);
+        if in_room {
+            return AIR;
+        }
+        let in_pool = ((5..=9).contains(&x) || (17..=21).contains(&x))
+            && (6..=9).contains(&y)
+            && (-2..=2).contains(&z);
+        if in_pool || (10..=16).contains(&x) && y == 6 && z == 0 {
+            return WATER;
+        }
+        return STONE;
+    }
+    floor(y)
+}
+
+/// @agent gemini-4-neon
+fn bridge_corner([x, y, z]: [i32; 3]) -> u16 {
+    let on_bridge = y == 30
+        && ((30..=32).contains(&x) && (-1..=1).contains(&z)
+            || (33..=42).contains(&x) && z == 0
+            || x == 42 && (1..=8).contains(&z)
+            || (41..=43).contains(&x) && (9..=11).contains(&z));
+    if on_bridge { STONE } else { floor(y) }
+}
+
+/// @agent gemini-4-neon
+#[rstest]
+#[case::tunnel(flooded_tunnel, [2, 10, 0], [24, 10, 0], 400)]
+#[case::bridge_corner(bridge_corner, [31, 31, 0], [42, 31, 10], 300)]
+fn keeps_looking_forward_on_courses(
+    #[case] state_at: fn([i32; 3]) -> u16,
+    #[case] start: [i32; 3],
+    #[case] goal: [i32; 3],
+    #[case] max_ticks: usize,
+    #[values(
+        Turning::Instant,
+        Turning::Paced(Pace::linear(20.0)),
+        Turning::Paced(Pace::linear(180.0)),
+        Turning::Paced(EASED)
+    )]
+    turning: Turning,
+) {
+    let mut puppet = Puppet::new(start.into(), able(), |pos| state_at(pos.to_array()));
+    puppet.turning = turning;
+    let walked = puppet.walk(goal.into(), 1000);
+    assert_eq!(walked.ending, Ending::Arrived, "{walked:?}");
+    assert_eq!(walked.pos, BlockPos::from(goal));
+    assert!(walked.ticks <= max_ticks, "{} ticks", walked.ticks);
+    assert_eq!(walked.refused, 0, "{walked:?}");
+    assert!(walked.max_away_ticks <= 1, "{walked:?}");
+}
+
+/// @agent claude-opus-5-6
+fn fence_between([x, y, z]: [i32; 3]) -> u16 {
+    match (x, y, z) {
+        (0, 30, 3) => FENCE,
+        (0, 30, 0 | 5) => STONE,
+        _ => floor(y),
+    }
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case::gaps(gaps, START, [0, 10, 22])]
+#[case::pillars(pillars, START, [0, 10, 18])]
+#[case::platforms(platforms, START, [0, 11, 24])]
+#[case::narrow(narrow, START, [6, 10, 24])]
+#[case::pool(pool, START, [0, 10, 18])]
+#[case::fence(fence_between, BlockPos::new(0, 31, 0), [0, 31, 5])]
+#[case::tunnel(flooded_tunnel, BlockPos::new(2, 10, 0), [24, 10, 0])]
+#[case::bridge_corner(bridge_corner, BlockPos::new(31, 31, 0), [42, 31, 10])]
+fn arrives_with_turns_that_land_beside(
+    #[case] state_at: fn([i32; 3]) -> u16,
+    #[case] start: BlockPos,
+    #[case] goal: [i32; 3],
+    #[values(
+        Turning::Instant,
+        Turning::Paced(Pace::linear(180.0)),
+        Turning::Paced(EASED)
+    )]
+    turning: Turning,
+    #[values(0.0, 0.3)] slip: f32,
+) {
+    let abilities = Abilities {
+        risky_jumps: true,
+        ..able()
+    };
+    let mut puppet = Puppet::new(start, abilities, |pos| state_at(pos.to_array()));
+    (puppet.turning, puppet.slip) = (turning, slip);
+    let walked = puppet.walk(goal.into(), 400);
+    assert_eq!(walked.ending, Ending::Arrived, "{walked:?}");
+    assert!(walked.max_away_ticks <= 1, "{walked:?}");
+}
+
+/// @agent gemini-4-neon
+fn doorway(lower: u16, upper: u16) -> impl Fn(BlockPos) -> u16 {
+    move |pos| match (pos.x, pos.y, pos.z) {
+        (5, 10, 0) => lower,
+        (5, 11, 0) => upper,
+        (5, 10..=12, -20..=20) => STONE,
+        _ => floor(pos.y),
+    }
+}
+
+/// @agent gemini-4-neon
+#[rstest]
+#[case::door_north(OPEN_DOOR_NORTH_LOWER, OPEN_DOOR_NORTH_UPPER)]
+#[case::door_south(OPEN_DOOR_SOUTH_LOWER, OPEN_DOOR_SOUTH_UPPER)]
+#[case::trapdoor_north(OPEN_TRAPDOOR_NORTH, AIR)]
+#[case::trapdoor_south(OPEN_TRAPDOOR_SOUTH, AIR)]
+fn walks_through_open_doors(
+    #[case] lower: u16,
+    #[case] upper: u16,
+    #[values(
+        Turning::Instant,
+        Turning::Paced(Pace::linear(180.0)),
+        Turning::Paced(EASED)
+    )]
+    turning: Turning,
+) {
+    let mut puppet = Puppet::new(BlockPos::new(1, 10, 0), able(), doorway(lower, upper));
+    puppet.turning = turning;
+    for aside in -20..=20 {
+        let z = 0.5 + f64::from(aside) / 100.0;
+        for away in [1.0_f64, 4.0] {
+            for (start_x, goal_x) in [(5.5 - away, 9), (5.5 + away, 1)] {
+                puppet.reset(DVec3::new(start_x, 10.0, z));
+                let walked = puppet.walk(BlockPos::new(goal_x, 10, 0), 100);
+                assert_eq!(
+                    walked.ending,
+                    Ending::Arrived,
+                    "panel=({lower},{upper}) turning={turning:?} start_x={start_x} z={z}"
+                );
+                assert!(walked.max_away_ticks <= 1, "{walked:?}");
+            }
+        }
+    }
 }

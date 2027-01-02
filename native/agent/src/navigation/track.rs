@@ -20,6 +20,9 @@
 use crate::math::{BlockPos, DVec3};
 use crate::pathfinder::walk::{Move, Route, Step};
 
+const LOOK_DISTANCE: f64 = 2.0;
+const LOOK_STEPS: usize = 8;
+
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(super) struct Progress {
@@ -146,6 +149,20 @@ impl Track {
             from = to;
             to = self.steps[index].feet;
         }
+    }
+
+    /// @agent gemini-4-neon
+    pub fn look_ahead(&self, pos: DVec3, progress: Progress, to: DVec3) -> Option<DVec3> {
+        if (to - pos).with_y(0.0).length_squared() >= LOOK_DISTANCE * LOOK_DISTANCE {
+            return Some(to);
+        }
+        let end = self.steps.len().min(progress.index + LOOK_STEPS);
+        self.steps[progress.index..end]
+            .iter()
+            .map(|step| step.feet)
+            .find(|feet| {
+                (*feet - pos).with_y(0.0).length_squared() >= LOOK_DISTANCE * LOOK_DISTANCE
+            })
     }
 }
 

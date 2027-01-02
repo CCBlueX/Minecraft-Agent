@@ -155,6 +155,7 @@ impl Course<'_> {
             }
             let pilot = Pilot {
                 terrain: self.terrain,
+                motion: self.motion,
                 track: self.track,
                 limit: self.limit,
                 gait,

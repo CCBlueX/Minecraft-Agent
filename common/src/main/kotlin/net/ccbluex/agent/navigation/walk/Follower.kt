@@ -168,6 +168,7 @@ internal class Follower(
                 val aim = native.aim
                 if (aim == null) actions.idle() else actions.guide(step.to, aim)
                 bridgeLine = null
+                hops.clear()
                 movement = native.movement
                 when {
                     status == WalkStatus.ARRIVED -> FollowState.FINISHED
