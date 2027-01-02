@@ -106,6 +106,7 @@ pub async fn join<T: Send + 'static, M>(
     let (done, mut results) = unbounded_channel();
     let mut swarm = SwarmBuilder::new_without_plugins()
         .add_plugins(plugins)
+        .join_delay(Duration::from_millis(100))
         .set_handler(handle);
     for index in 0..count {
         let lane = Lane {

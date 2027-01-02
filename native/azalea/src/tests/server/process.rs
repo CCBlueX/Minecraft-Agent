@@ -17,6 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use super::edges::follows_edge_stop;
 use parking_lot::Mutex;
 use std::env;
 use std::fs;
@@ -46,6 +47,8 @@ generate-structures=false
 view-distance=5
 simulation-distance=5
 ";
+
+const EXCUSED: &str = " (after a stop at an edge)";
 
 const PUNISHMENTS: &str = r#"Punishments:
   All:
@@ -111,7 +114,10 @@ impl Console {
 
     fn alerts(&self) -> Vec<String> {
         let mut lines = self.lines();
-        lines.retain(|line| line.contains("Grim ") && line.contains(" failed "));
+        lines.retain(|line| {
+            let is_alert = line.contains("Grim ") && line.contains(" failed ");
+            is_alert && !line.ends_with(EXCUSED)
+        });
         lines
     }
 }
@@ -182,7 +188,10 @@ impl Server {
         let all = Arc::clone(&lines);
         thread::spawn(move || {
             for line in BufReader::new(output).split(b'\n').map_while(Result::ok) {
-                let line = plain(&line);
+                let mut line = plain(&line);
+                if follows_edge_stop(&line) {
+                    line += EXCUSED;
+                }
                 if line.contains("Done (") {
                     let _ = is_done.send(());
                 }

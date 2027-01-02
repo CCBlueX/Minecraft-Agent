@@ -17,6 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+mod edges;
 mod haste;
 mod process;
 mod respawn;
@@ -29,11 +30,13 @@ pub use swarm::{bot_name, join};
 
 use azalea::ClientInformation;
 use azalea::app::{App, Plugin, Update};
+use azalea::core::tick::GameTick;
 use azalea::ecs::error::{FallbackErrorHandler, warn};
 use azalea::ecs::prelude::*;
 use azalea::entity::{LocalEntity, Position};
 use azalea::packet::game::ReceiveGamePacketEvent;
 use azalea::protocol::packets::game::ClientboundGamePacket;
+use edges::note_edge_stops;
 
 pub const GROUND: i32 = -60;
 
@@ -63,6 +66,7 @@ impl Plugin for CorrectionPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(FallbackErrorHandler(warn));
         app.add_systems(Update, (add_corrections, count_corrections).chain());
+        app.add_systems(GameTick, note_edge_stops);
     }
 }
 
