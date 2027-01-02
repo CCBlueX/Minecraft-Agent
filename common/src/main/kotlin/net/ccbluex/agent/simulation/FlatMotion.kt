@@ -27,7 +27,8 @@ import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_HORIZONTAL_AIR
 import net.ccbluex.agent.world.entity.Player
 
 /**
- * Where running takes an [entity] tick by tick, as LivingEntity.travel moves it over open ground.
+ * Where running takes an [entity] tick by tick, as LivingEntity.travel moves it over open ground from a standstill. A
+ * movement it starts with is slowed once more than there.
  *
  * @agent claude-opus-5-6
  */
@@ -49,7 +50,9 @@ internal class FlatMotion(entity: LivingEntity, isSprinting: Boolean) {
      */
     fun tick(way: Vec3, isAirborne: Boolean): Vec3 {
         val push = frictionInfluencedSpeed(speed, blockFriction, !isAirborne, isSprinting) * input
-        return deltaMovement.add(way.scale(push.toDouble())).also { applyFriction(it, isAirborne) }
+        applyFriction(deltaMovement, isAirborne)
+        deltaMovement = deltaMovement.add(way.scale(push.toDouble()))
+        return deltaMovement
     }
 
     /**

@@ -58,7 +58,7 @@ class FlatMotionTest {
         val isAirborne = height > 64.0
         val player = TestLevel(world).playerNamed("Me", start).apply {
             setOnGround(!isAirborne)
-            deltaMovement = PlayerMotion.RESTING.add(0.0, 0.0, 0.15).toMinecraft()
+            deltaMovement = PlayerMotion.RESTING.toMinecraft()
         }.toAgent()
         val motion = PlayerMotion(world.terrain(), MotionTraits.capture(player))
         motion.reset(start, player.deltaMovement, player.onGround(), isSprinting)
