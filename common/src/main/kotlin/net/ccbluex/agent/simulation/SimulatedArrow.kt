@@ -64,6 +64,8 @@ public class SimulatedArrow(
 
     /**
      * Flies one tick; what it hit in that tick, else null.
+     *
+     * @agent claude-opus-5-6
      */
     public fun tick(): HitResult? {
         if (isInGround) {
@@ -71,7 +73,7 @@ public class SimulatedArrow(
         }
 
         val next = pos.add(deltaMovement)
-        deltaMovement = Vec3(deltaMovement.x * DRAG, deltaMovement.y * DRAG - GRAVITY, deltaMovement.z * DRAG)
+        deltaMovement = Shot.ARROW.slow(deltaMovement)
 
         val hit = hitBetween(pos, next)
         if (hit != null) {
@@ -111,8 +113,6 @@ public class SimulatedArrow(
     private fun canHit(entity: Entity): Boolean = !entity.isSpectator && entity.isAlive && entity.isPickable
 
     private companion object {
-        const val DRAG = 0.99
-        const val GRAVITY = 0.05000000074505806
         const val SEARCH_SIZE = 0.45
     }
 }

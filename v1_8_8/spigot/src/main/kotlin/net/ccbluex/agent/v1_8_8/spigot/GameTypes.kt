@@ -20,6 +20,7 @@
 package net.ccbluex.agent.v1_8_8.spigot
 
 import net.ccbluex.agent.InternalAgentApi
+import net.ccbluex.agent.simulation.Shot
 import net.ccbluex.agent.world.TagKey
 import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockKind
@@ -59,6 +60,7 @@ import net.minecraft.server.v1_8_R3.BlockStairs
 import net.minecraft.server.v1_8_R3.BlockStem
 import net.minecraft.server.v1_8_R3.BlockThin
 import net.minecraft.server.v1_8_R3.BlockTrapdoor
+import net.minecraft.server.v1_8_R3.BlockVine
 import net.minecraft.server.v1_8_R3.BlockWood
 import net.minecraft.server.v1_8_R3.Blocks
 import net.minecraft.server.v1_8_R3.EntityHuman
@@ -102,6 +104,19 @@ internal object GameTypes {
      * own; by block id.
      */
     private val placed = BooleanArray(BLOCK_IDS)
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @OptIn(InternalAgentApi::class)
+    private fun defineShots() = Shot.define(
+        bowPower = {
+            val drawn = it / 20f
+            minOf((drawn * drawn + drawn * 2f) / 3f, 1f)
+        },
+        pearlPower = 1.5f,
+        tridentPower = null,
+    )
 
     @OptIn(InternalAgentApi::class)
     private fun define(game: McBlock, block: Block) {
@@ -178,6 +193,7 @@ internal object GameTypes {
         if (block is BlockLeaves) add(BlockTags.LEAVES)
         if (block is BlockMinecartTrackAbstract) add(BlockTags.RAILS)
         if (block is BlockGlass || block is BlockStainedGlass) add(BlockTags.IMPERMEABLE)
+        if (block is BlockLadder || block is BlockVine) add(BlockTags.CLIMBABLE)
     }
 
     /**
@@ -290,6 +306,7 @@ internal object GameTypes {
         "minecraft:" + id.removePrefix("minecraft:").let { RENAMED_ITEMS[it] ?: it }
 
     init {
+        defineShots()
         for (block in McBlock.REGISTRY) {
             val agent = Block.of(modernBlockId(McBlock.REGISTRY.c(block).toString()))
             blocks[block] = agent
