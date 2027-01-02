@@ -206,7 +206,7 @@ internal fun PlayerMotion.canFall(dx: Double, dz: Double, depth: Double): Boolea
 /**
  * Whether no block collides with [box]: World.getCubes(...).isEmpty() of 1.8, CollisionGetter.noBlockCollision now.
  *
- * @agent claude-sonnet-5-5
+ * @agent claude-opus-5-5
  */
 internal fun PlayerMotion.isFree(box: AABB): Boolean {
     for (bx in Mth.floor(box.minX) until Mth.floor(box.maxX + 1.0)) {

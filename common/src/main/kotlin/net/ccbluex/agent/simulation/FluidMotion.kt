@@ -240,6 +240,7 @@ internal fun PlayerMotion.probeWaterHeight(): Double = scanWater().height
  * matching LivingEntity.jumpOutOfFluid's Entity.isFree check.
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 internal fun PlayerMotion.isFreeForFluidJump(dx: Double, dy: Double, dz: Double): Boolean {
     val box = boundingBox.move(dx, dy, dz)

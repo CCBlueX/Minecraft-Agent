@@ -100,6 +100,7 @@ internal class Flights(private val traits: MotionTraits) {
      * How far a non-jumping drop gets that lands [fall] blocks lower.
      *
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     fun dropReach(fall: Double): Double = EDGES + dropDistances[dropTicks(fall)]
 
@@ -139,6 +140,7 @@ internal class Flights(private val traits: MotionTraits) {
      * cannot get there.
      *
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     fun bounce(distance: Double, rise: Double, restitution: Float): Double {
         if (restitution <= 0f) return Double.POSITIVE_INFINITY

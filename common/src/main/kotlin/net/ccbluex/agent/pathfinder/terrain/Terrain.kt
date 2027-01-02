@@ -168,6 +168,10 @@ public class Terrain(
         }
     }
 
+    /**
+     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
+     */
     private fun isFloor(x: Int, y: Int, z: Int) = !state(x, y - 1, z).block.isClimbable &&
         isEmpty(x, y + 1, z) && isEmpty(x, y + 2, z)
 
@@ -180,6 +184,10 @@ public class Terrain(
 
     public fun isWater(x: Int, y: Int, z: Int): Boolean = state(x, y, z).fluidState.type.isSame(Fluids.WATER)
 
+    /**
+     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
+     */
     public fun isClimbable(x: Int, y: Int, z: Int): Boolean = state(x, y, z).block.isClimbable
 
     /**
