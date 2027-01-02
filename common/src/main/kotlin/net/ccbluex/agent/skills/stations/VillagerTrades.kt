@@ -90,7 +90,7 @@ public class VillagerTrades @JvmOverloads constructor(
                     depletedAt[villager.uuid] = villager.tickCount
                 }
             } finally {
-                station.close(inputs = 0)
+                station.close(inputs = 2)
             }
         }
         return trades
@@ -249,6 +249,7 @@ private suspend fun StationMenu<MerchantMenu>.execute(trade: Trade, inventory: I
         }
         if (!await(8) { !item(2).isEmpty }) return false
     }
-    take(2)
+    takeOnce(2)
+    clear(2)
     return inventory.countItem(offer.result.item) > before
 }

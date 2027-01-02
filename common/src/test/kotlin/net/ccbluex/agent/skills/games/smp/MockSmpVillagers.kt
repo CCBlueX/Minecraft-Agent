@@ -26,6 +26,7 @@ import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.agent.world.ContainerInput
 import net.ccbluex.agent.world.ContainerMenu
+import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.MerchantMenu
 import net.ccbluex.agent.world.MerchantOffer
 import net.ccbluex.agent.world.entity.Entity
@@ -72,6 +73,7 @@ internal class MockSmpVillagers(server: MockSmpServer) : MockStation(server, siz
     val villagerOffers = HashMap<Int, MutableList<MockOffer>>()
     var villagerOpens: Int = 0
     var villagerTradesCompleted: Int = 0
+    var droppedOnClose: Int = 0
 
     private val villagers = ArrayList<McVillager>()
     private var offers: List<MockOffer> = emptyList()
@@ -103,27 +105,54 @@ internal class MockSmpVillagers(server: MockSmpServer) : MockStation(server, siz
 
     fun select(index: Int) {
         val offer = offers.getOrNull(index) ?: return
-        close()
         selected = offer
-        if (!offer.isOutOfStock) {
-            items[0] = takeFromInventory(offer.costA)
-            items[1] = takeFromInventory(offer.costB)
+        if (server.world.mechanics != Mechanics.V1_8) {
+            returnPayments()
+            if (!offer.isOutOfStock) {
+                items[0] = takeFromInventory(offer.costA)
+                items[1] = takeFromInventory(offer.costB)
+            }
         }
         changed()
     }
 
     override fun close() {
         selected = null
+        if (server.world.mechanics == Mechanics.V1_8) {
+            for (slot in 0..1) {
+                droppedOnClose += items[slot].count
+                items[slot] = McItemStack.EMPTY
+            }
+        }
         super.close()
     }
 
     override fun takeResult(type: ContainerInput) {
         val offer = selected ?: return
-        server.mcPlayer.inventory.add(items[2])
-        items[0].shrink(offer.costA.count)
-        items[1].shrink(offer.costB.count)
-        offer.uses++
-        villagerTradesCompleted++
+        if (type == ContainerInput.PICKUP) {
+            if (!carried.isEmpty) return
+            carried = items[2].copy()
+            items[0].shrink(offer.costA.count)
+            items[1].shrink(offer.costB.count)
+            offer.uses++
+            villagerTradesCompleted++
+        } else {
+            while (!items[2].isEmpty) {
+                if (!server.mcPlayer.inventory.add(items[2].copy())) break
+                items[0].shrink(offer.costA.count)
+                items[1].shrink(offer.costB.count)
+                offer.uses++
+                villagerTradesCompleted++
+                changed()
+            }
+        }
+    }
+
+    private fun returnPayments() {
+        for (slot in 0..1) {
+            if (!items[slot].isEmpty) server.mcPlayer.inventory.add(items[slot])
+            items[slot] = McItemStack.EMPTY
+        }
     }
 
     override fun changed() {
@@ -135,13 +164,15 @@ internal class MockSmpVillagers(server: MockSmpServer) : MockStation(server, siz
         cost.isEmpty || !paid.isEmpty && paid.item == cost.item && paid.count >= cost.count
 
     private fun takeFromInventory(cost: McItemStack): McItemStack {
-        var missing = cost.count
+        if (cost.isEmpty) return McItemStack.EMPTY
+        var missing = cost.maxStackSize
         for (slot in 0 until Inventory.INVENTORY_SIZE) {
             val stack = server.mcPlayer.inventory.getItem(slot)
             if (missing <= 0 || stack.isEmpty || stack.item != cost.item) continue
             missing -= stack.split(missing).count
         }
-        return if (missing < cost.count) McItemStack(cost.item, cost.count - missing) else McItemStack.EMPTY
+        val taken = cost.maxStackSize - missing
+        return if (taken > 0) McItemStack(cost.item, taken) else McItemStack.EMPTY
     }
 
     companion object {

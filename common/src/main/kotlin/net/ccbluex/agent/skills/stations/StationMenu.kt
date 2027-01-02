@@ -27,6 +27,7 @@ import net.ccbluex.agent.skills.craft.clearCarried
 import net.ccbluex.agent.skills.craft.craft
 import net.ccbluex.agent.skills.craft.openStation
 import net.ccbluex.agent.skills.craft.putBack
+import net.ccbluex.agent.skills.craft.take
 import net.ccbluex.agent.skills.gather.nearestBlocks
 import net.ccbluex.agent.skills.gear.GearScore
 import net.ccbluex.agent.skills.stacks
@@ -150,15 +151,41 @@ internal class StationMenu<M : ContainerMenu>(
         return item(slot).isEmpty
     }
 
+    /**
+     * Takes the result of [slot] once, where a shift click takes it as often as the inputs allow.
+     *
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
+    suspend fun takeOnce(slot: Int) {
+        agent.take(menu, slot)
+        waitTicks(3)
+    }
+
+    /**
+     * Moves what is left in the first [inputs] slots back into the inventory.
+     *
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
+    suspend fun clear(inputs: Int) {
+        returnInputs(inputs)
+        waitTicks(2)
+    }
+
+    private fun returnInputs(inputs: Int) {
+        for (slot in 0 until inputs) {
+            if (!item(slot).isEmpty) agent.body.clickContainer(slot, 0, ContainerInput.QUICK_MOVE)
+        }
+    }
+
     fun press(button: Int): Unit = agent.body.clickMenuButton(button)
 
     fun select(offer: Int): Unit = agent.body.selectMerchantTrade(offer)
 
     fun close(inputs: Int) {
         if (agent.body.containerMenu === menu) {
-            for (slot in 0 until inputs) {
-                if (!item(slot).isEmpty) agent.body.clickContainer(slot, 0, ContainerInput.QUICK_MOVE)
-            }
+            returnInputs(inputs)
             agent.clearCarried(menu)
         }
         if (agent.body.containerMenu != null) agent.body.closeContainer()

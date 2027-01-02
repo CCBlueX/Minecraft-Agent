@@ -79,7 +79,7 @@ private suspend fun Agent.craftOnce(menu: CraftingMenu, recipe: GridRecipe): Boo
     if (tickConditional(10) { menu.resultSlot.item.isEmpty }) return false
     if (!lay(menu, recipe)) return false
     if (tickConditional(20) { menu.resultSlot.item.`is`(recipe.result) }) return false
-    return take(menu)
+    return take(menu, menu.resultSlot.index)
 }
 
 /**
@@ -143,8 +143,8 @@ internal fun Agent.putBack(menu: ContainerMenu, slot: Slot) {
  *
  * @agent claude-opus-5-5
  */
-private fun Agent.take(menu: CraftingMenu): Boolean {
-    body.click(menu, menu.resultSlot.index, 0, ContainerInput.PICKUP)
+internal fun Agent.take(menu: ContainerMenu, resultSlot: Int): Boolean {
+    body.click(menu, resultSlot, 0, ContainerInput.PICKUP)
     val result = menu.carried
     if (result.isEmpty) return false
     val slots = menu.slots.filter { it.isPlayerInventory && it.containerSlot < Inventory.INVENTORY_SIZE }

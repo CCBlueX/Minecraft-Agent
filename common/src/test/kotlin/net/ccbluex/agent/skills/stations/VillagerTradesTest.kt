@@ -38,6 +38,7 @@ import net.ccbluex.agent.skills.market.Listing
 import net.ccbluex.agent.skills.market.ListingSource
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.v26_4_1.toMinecraft
+import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.item.Enchantment
 import net.ccbluex.agent.world.item.Item
@@ -92,6 +93,49 @@ class VillagerTradesTest {
         assertEquals(2, smp.done("VillagerTrades"), "used up the villager that had stock")
         assertTrue(server.villagers.villagerOpens <= 4, "opened villagers ${server.villagers.villagerOpens} times")
         assertEquals(1, sticks.uses)
+    }
+
+    @Test
+    fun `buys one book at a time and keeps the emerald reserve`() {
+        val server = homeServer(5_000.0)
+        val mending = MockSmpVillagers.enchantedBook(server.level, McEnchantments.MENDING to 1)
+        server.mcPlayer.inventory.add(mending.copy())
+        server.giveItem(Items.EMERALD, 50)
+        server.giveItem(Item.of("book"), 4)
+        server.villagers.spawnVillager(
+            Vec3(302.5, 10.0, 300.5),
+            listOf(MockOffer(emeralds(12), McItemStack(Item.of("book").toMinecraft(), 1), mending.copy(), maxUses = 4)),
+        )
+
+        val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(VillagerTrades()))
+        server.runFor(smp, 120)
+
+        assertEquals(2, server.carried.count { it.`is`(ENCHANTED_BOOK) }, "bought past the reserve")
+        assertEquals(38, server.carried(Items.EMERALD), "must keep at least 32 emeralds in reserve")
+    }
+
+    @Test
+    fun `clears payment slots between trades and on close on 1_8`() {
+        val server = homeServer(5_000.0)
+        server.world.mechanics = Mechanics.V1_8
+        val mending = MockSmpVillagers.enchantedBook(server.level, McEnchantments.MENDING to 1)
+        server.giveItem(Items.STICK, 48)
+        server.giveItem(Item.of("book"), 1)
+        server.villagers.spawnVillager(
+            Vec3(302.5, 10.0, 300.5),
+            listOf(
+                MockOffer(McItemStack(Items.STICK.toMinecraft(), 32), result = emeralds(16), maxUses = 1),
+                MockOffer(emeralds(12), McItemStack(Item.of("book").toMinecraft(), 1), mending.copy(), maxUses = 1),
+            ),
+        )
+
+        val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(VillagerTrades()))
+        server.runFor(smp, 160)
+
+        assertEquals(0, server.villagers.droppedOnClose, "dropped leftover payment items on close")
+        assertTrue(server.carried.any { it.`is`(ENCHANTED_BOOK) }, "second trade failed with full payment slots")
+        assertEquals(16, server.carried(Items.STICK), "lost leftover sticks")
+        assertEquals(4, server.carried(Items.EMERALD), "lost leftover emeralds")
     }
 
     private fun stickOffer(maxUses: Int, uses: Int = 0) = MockOffer(
