@@ -327,6 +327,7 @@ internal class Surroundings private constructor(
 
         private fun isPlain(block: Block) = block.friction == Block.DEFAULT_FRICTION && block.speedFactor == 1f &&
             block.jumpFactor == 1f && block.bounceRestitution == 0f && block.fallDistanceReduction == 0f &&
-            block.fallDamageModifier == 1f && block !== Blocks.MAGMA_BLOCK && !block.isClimbable && !block.`is`(BlockKind.TRAPDOOR)
+            block.fallDamageModifier == 1f && block !== Blocks.MAGMA_BLOCK && !block.isClimbable &&
+            !block.`is`(BlockKind.TRAPDOOR)
     }
 }

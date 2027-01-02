@@ -122,6 +122,14 @@ internal fun PlayerMotion.fallScale(around: Surroundings = surroundings()): Doub
 }
 
 /**
+ * Block.fallDamageModifier of the block landed on.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun PlayerMotion.fallDamageModifier(around: Surroundings): Float =
+    if (isPlainIn(around)) 1f else onPosLegacy().fallDamageModifier
+
+/**
  * Vertical motion after hitting a floor or ceiling: none, or the rebound of a bouncy floor unless sneaking.
  *
  * @agent gemini-4-neon

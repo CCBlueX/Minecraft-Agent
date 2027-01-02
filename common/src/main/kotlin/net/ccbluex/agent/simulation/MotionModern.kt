@@ -350,7 +350,7 @@ private fun PlayerMotion.updateFallState(wasOnGround: Boolean, post: Surrounding
     if (onGround) {
         if (!wasOnGround) {
             landingFall = if (touchesWater) 0.0 else (peakY - y) * fallScale(post)
-            landingModifier = if (isPlainIn(post)) 1f else onPosLegacy().fallDamageModifier
+            landingModifier = fallDamageModifier(post)
         }
         peakY = y
     } else {
