@@ -27,7 +27,6 @@ import net.ccbluex.agent.navigation.Turning
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.gametest.harness.GameTestScope
 import net.ccbluex.gametest.harness.ServerGameTest
-import net.ccbluex.gametest.harness.action.awaitServer
 import net.ccbluex.gametest.harness.action.fill
 import net.minecraft.core.BlockPos
 import net.minecraft.util.Mth

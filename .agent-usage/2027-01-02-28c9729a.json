@@ -1,0 +1,13 @@
+{
+  "date": "2027-01-02",
+  "change": "test(fabric): patience with a busy server",
+  "tool": "claude-code",
+  "models": [
+    {
+      "model": "claude-opus-5-6",
+      "provider": "anthropic",
+      "tokens": { "input": 14, "cachedInput": 4079638, "cacheWrite": 14423, "output": 9250 },
+      "usd": 1.12
+    }
+  ]
+}
