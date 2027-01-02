@@ -73,11 +73,17 @@ internal open class EntityView(open val handle: McEntity) : Entity {
     override val y: Double get() = handle.locY
     override val z: Double get() = handle.locZ
     override fun position(): Vec3 = Vec3(handle.locX, handle.locY, handle.locZ)
-    override fun oldPosition(): Vec3 = Vec3(handle.lastX, handle.lastY, handle.lastZ)
+
+    /**
+     * Where the last world tick of the entity began; lastX follows a player's own moves at once.
+     *
+     * @agent claude-opus-5-6
+     */
+    override fun oldPosition(): Vec3 = Vec3(handle.P, handle.Q, handle.R)
     override fun getPosition(partialTick: Float): Vec3 = Vec3(
-        Mth.lerp(partialTick.toDouble(), handle.lastX, handle.locX),
-        Mth.lerp(partialTick.toDouble(), handle.lastY, handle.locY),
-        Mth.lerp(partialTick.toDouble(), handle.lastZ, handle.locZ),
+        Mth.lerp(partialTick.toDouble(), handle.P, handle.locX),
+        Mth.lerp(partialTick.toDouble(), handle.Q, handle.locY),
+        Mth.lerp(partialTick.toDouble(), handle.R, handle.locZ),
     )
     override fun blockPosition(): BlockPos = BlockPos.containing(handle.locX, handle.locY, handle.locZ)
     override val boundingBox: AABB get() = handle.boundingBox.let { AABB(it.a, it.b, it.c, it.d, it.e, it.f) }
