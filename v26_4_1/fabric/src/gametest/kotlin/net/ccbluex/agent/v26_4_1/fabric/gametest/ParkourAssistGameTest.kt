@@ -246,7 +246,9 @@ private fun GameTestScope.runAlongWall(origin: BlockPos): String? {
                 player.position() to player.onGround()
             }
             if (position.y < lowest) {
-                val unknown = context.fromClient { mc -> path.filter { checkNotNull(mc.level).getBlockState(it).isAir } }
+                val unknown = context.fromClient { client ->
+                    path.filter { checkNotNull(client.level).getBlockState(it).isAir }
+                }
                 return "fell at $position after $tick ticks, the client has no block at $unknown"
             }
 
