@@ -101,7 +101,7 @@ internal class Crystal : Technique(Skill.CRYSTAL, 45, 16) {
         val isCharged = fight.body.attackStrength >= 0.7f
         val cells = (Blasts.around(feet.below()) + Blasts.around(feet)).filter { block ->
             val hasBase = crystalBase(fight, block)
-            val isFlat = busy && (!hasBase || isCharged) && target.onGround() && target.y < Building.top(block).y - 0.25
+            val isFlat = busy && (!hasBase || isCharged) && !target.isExposedTo(Building.top(block))
             !isFlat && isSpotPlaceable(fight, block, hasBase, block.y == feet.y && obsidian)
         }
         return Blasts.best(fight, cells) { block ->
