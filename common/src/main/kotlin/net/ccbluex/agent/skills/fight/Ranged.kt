@@ -71,6 +71,7 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
     /**
      * @agent claude-opus-5-5
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     override fun tick(fight: BuiltInFight): Boolean {
         fight.attackHeld = true
@@ -83,7 +84,7 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
         val speed = bowSpeed(elapsed)
         val rotation = Aiming.leadThrow(
             eye = fight.player.eyePosition, point = target.position().add(0.0, AIM_HEIGHT, 0.0),
-            motion = fight.targetMotion(), speed = speed, gravity = GRAVITY,
+            motion = fight.targetMotion(), speed = speed, gravity = GRAVITY, drag = 0.99,
         )
         fight.lookAt(rotation, BuiltInFight.FLICK)
         if (distance < ABORT_RANGE || flankerClose) {
@@ -180,10 +181,11 @@ internal class Rod : Technique(Skill.ROD, 30, 24) {
         return if (!out) tickCast(fight, target, elapsed) else tickHook(fight, target, elapsed)
     }
 
+    /** @agent claude-opus-5-6 */
     private fun tickCast(fight: BuiltInFight, target: LivingEntity, elapsed: Long): Boolean {
         val rotation = Aiming.leadThrow(
             eye = fight.player.eyePosition, point = target.position().add(0.0, 1.0, 0.0),
-            motion = fight.targetMotion(), speed = SPEED, gravity = GRAVITY,
+            motion = fight.targetMotion(), speed = SPEED, gravity = GRAVITY, drag = 0.92,
         )
         fight.lookAt(rotation, BuiltInFight.FLICK)
         if (!fight.aimed(rotation, 4.5) && elapsed < 4) return true
@@ -193,12 +195,13 @@ internal class Rod : Technique(Skill.ROD, 30, 24) {
         return true
     }
 
+    /** @agent claude-opus-5-6 */
     private fun tickHook(fight: BuiltInFight, target: LivingEntity, elapsed: Long): Boolean {
         val hook = fight.player.fishing ?: return elapsed < 2
         val caught = hook.hookedIn === target ||
             target.hurtTime > startHurtTime ||
             Aiming.nearestPoint(target, hook.position()).distanceToSqr(hook.position()) < 0.36
-        if (caught || hook.onGround() || elapsed >= 8) {
+        if (caught || hook.onGround() || elapsed >= 15) {
             if (caught && fight.cpsMode) comboUntil = fight.tick + 36L
             if (!fight.cpsMode || !caught) fight.hands.use()
             return false
@@ -254,7 +257,10 @@ internal class Throw : Technique(Skill.THROW, 25, 15) {
         aim = fight.slow(2, 10)
     }
 
-    /** @agent gemini-4-neon */
+    /**
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
     override fun tick(fight: BuiltInFight): Boolean {
         fight.attackHeld = true
         val target = fight.target ?: return false
@@ -263,10 +269,11 @@ internal class Throw : Technique(Skill.THROW, 25, 15) {
         ) {
             return false
         }
-        val gravity = if (fight.hands.mainHand.isOf(Items.WIND_CHARGE)) WIND_GRAVITY else GRAVITY
+        val isWindCharge = fight.hands.mainHand.isOf(Items.WIND_CHARGE)
         val rotation = Aiming.leadThrow(
             eye = fight.player.eyePosition, point = target.position().add(0.0, 1.0, 0.0),
-            motion = fight.targetMotion(), speed = SPEED, gravity = gravity,
+            motion = fight.targetMotion(), speed = SPEED,
+            gravity = if (isWindCharge) WIND_GRAVITY else GRAVITY, drag = if (isWindCharge) 1.0 else 0.99,
         )
         fight.lookAt(rotation, BuiltInFight.FLICK)
         val aiming = fight.tick - since < aim && !fight.aimed(rotation, 3.0)

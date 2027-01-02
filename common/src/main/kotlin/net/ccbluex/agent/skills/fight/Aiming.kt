@@ -28,8 +28,8 @@ import kotlin.math.atan
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.ln
 import kotlin.math.max
-import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -101,9 +101,10 @@ internal object Aiming {
     fun horizontal(a: Vec3, b: Vec3): Double = hypot(a.x - b.x, a.z - b.z)
 
     /**
-     * Iterative ballistic lead for moving targets, accounting for projectile drag per tick.
+     * Iterative ballistic lead for moving targets, for a projectile that keeps [drag] of its speed each tick.
      *
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     fun leadThrow(
         eye: Vec3,
@@ -111,28 +112,36 @@ internal object Aiming {
         motion: Vec3,
         speed: Double,
         gravity: Double,
-        drag: Double = 0.99,
+        drag: Double,
     ): ViewRotation {
-        var flight = hypot(point.x - eye.x, point.z - eye.z) / max(0.2, speed)
+        var flight = flightTicks(horizontal(eye, point), speed, drag)
         var aimed = point
         repeat(3) {
+            if (!flight.isFinite()) return rotation(eye, aimed)
             aimed = Vec3(
                 point.x + motion.x * flight,
                 point.y + motion.y * flight * 0.5,
                 point.z + motion.z * flight,
             )
-            val dist = hypot(aimed.x - eye.x, aimed.z - eye.z)
-            val effSpeed = max(0.2, speed * drag.pow(flight * 0.5))
-            flight = dist / effSpeed
+            flight = flightTicks(horizontal(eye, aimed), speed, drag)
         }
         val straight = rotation(eye, aimed)
-        val x = hypot(aimed.x - eye.x, aimed.z - eye.z)
+        val x = horizontal(eye, aimed)
+        if (!flight.isFinite() || x <= 0.5) return straight
         val y = aimed.y - eye.y
-        val effSpeed = max(0.2, speed * drag.pow(flight * 0.5))
-        val v2 = effSpeed * effSpeed
+        val meanSpeed = x / flight
+        val v2 = meanSpeed * meanSpeed
         val root = v2 * v2 - gravity * (gravity * x * x + 2 * y * v2)
-        if (root < 0 || x <= 0.5) return straight
+        if (root < 0) return straight
         val xRot = -Math.toDegrees(atan((v2 - sqrt(root)) / (gravity * x)))
         return ViewRotation(straight.yRot, xRot.toFloat())
     }
+
+    /**
+     * The ticks a projectile needs for [distance]; not finite when its drag stops it before.
+     *
+     * @agent claude-opus-5-6
+     */
+    private fun flightTicks(distance: Double, speed: Double, drag: Double): Double =
+        if (drag == 1.0) distance / speed else ln(1.0 - distance * (1.0 - drag) / speed) / ln(drag)
 }

@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.skills.fight
 
+import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.navigation.LookPurpose
@@ -146,6 +147,40 @@ class AimingTest {
         )
         val flight = sqrt(15.0 * 15.0 / (1.5 * 1.5 - 0.2 * 0.2))
         assertEquals(Math.toDegrees(atan2(-0.2 * flight, 15.0)).toFloat(), led.yRot, 1e-2f)
+    }
+
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun `a cast hook meets a strafing body at every range of the rod`() {
+        val eye = Vec3(0.0, 1.62, 0.0)
+        val motion = Vec3(0.2, 0.0, 0.0)
+        for (range in listOf(5.0, 6.0, 7.0, 8.0, 8.5)) {
+            val feet = Vec3(0.0, 0.0, range)
+            var movement = Aiming.leadThrow(
+                eye = eye, point = feet.add(0.0, 1.0, 0.0), motion = motion, speed = 1.1, gravity = 0.03, drag = 0.92,
+            ).viewVector.scale(1.1)
+            var hook = eye
+            val hits = (1..15).any { tick ->
+                movement = movement.add(0.0, -0.03, 0.0)
+                val from = hook
+                hook = hook.add(movement)
+                movement = movement.scale(0.92)
+                val body = feet.add(motion.scale(tick.toDouble()))
+                val box = AABB(body.x - 0.3, 0.0, body.z - 0.3, body.x + 0.3, 1.8, body.z + 0.3)
+                box.contains(hook) || box.clip(from, hook) != null
+            }
+            assertTrue(hits, "missed at $range")
+        }
+    }
+
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun `throw goes straight where drag stops it before the point`() {
+        val point = Vec3(0.0, 0.0, 14.0)
+        val far = Aiming.leadThrow(
+            eye = Vec3.ZERO, point = point, motion = Vec3.ZERO, speed = 1.1, gravity = 0.03, drag = 0.92,
+        )
+        assertEquals(Aiming.rotation(Vec3.ZERO, point), far)
     }
 
     /** @agent gemini-4-neon */

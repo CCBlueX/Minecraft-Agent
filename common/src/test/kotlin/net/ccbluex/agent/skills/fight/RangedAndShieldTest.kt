@@ -37,6 +37,7 @@ import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.Entity
+import net.minecraft.world.entity.projectile.FishingHook
 import net.minecraft.world.entity.projectile.arrow.Arrow
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
@@ -320,6 +321,40 @@ internal class RangedAndShieldTest {
         assertEquals(0, me.inventory.selectedSlot, "Expected Rod to abort and restore sword at 2.9 blocks")
     }
 
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun `rod leaves the hook out long enough to cross its range`() {
+        val level = TestLevel(TestWorld.flat())
+        val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply {
+            inventory.setItem(0, ItemStack(Items.IRON_SWORD))
+            inventory.setItem(1, ItemStack(Items.FISHING_ROD))
+        }
+        val rival = level.playerNamed("Rival", Vec3(0.5, 1.0, 7.5))
+        val base = FakeAgentBody(me).apply {
+            instantLook = true
+            isCombat1_8 = true
+        }
+        var uses = 0
+        val body = object : AgentBody by base {
+            override fun useItem(hand: InteractionHand): Boolean {
+                uses++
+                me.fishing = FishingHook(me, level, 0, 0).apply { setPos(0.5, 2.6, 4.0) }
+                return true
+            }
+        }
+        val rules = Kits.CLASSIC.rules.copy(oldCombat = true, reaction = 0.0)
+        val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, rules, Random(1))
+        val agent = Agent(body, Navigator(body), Skills.builtIn(body))
+        fight.engage(rival.toAgent())
+        while (uses == 0 && fight.tick < 20) fight.tick(agent)
+        assertEquals(1, uses, "Expected Rod to cast")
+
+        repeat(14) { fight.tick(agent) }
+        assertEquals(1, uses, "Expected the hook to stay out while it flies")
+        fight.tick(agent)
+        assertEquals(2, uses, "Expected Rod to reel in a hook that hit nobody")
+    }
+
     @Test
     fun `modern throw skips snowballs at close melee range without void knockoff but uses them near void`() {
         val flatWorld = TestWorld.flat()
@@ -385,7 +420,7 @@ internal class RangedAndShieldTest {
         val eye = Vec3(0.0, 1.62, 0.0)
         val target = Vec3(0.0, 1.2, 24.0)
         val strafing = Aiming.leadThrow(
-            eye = eye, point = target, motion = Vec3(0.25, 0.0, 0.0), speed = 3.0, gravity = 0.05,
+            eye = eye, point = target, motion = Vec3(0.25, 0.0, 0.0), speed = 3.0, gravity = 0.05, drag = 0.99,
         )
         val staticRot = Aiming.leadThrow(
             eye = eye, point = target, motion = Vec3.ZERO, speed = 3.0, gravity = 0.05, drag = 1.0,
