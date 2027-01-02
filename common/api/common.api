@@ -843,6 +843,7 @@ public abstract interface class net/ccbluex/agent/navigation/Turning {
 	public static fun linear (F)Lnet/ccbluex/agent/navigation/Turning;
 	public static fun linear (FF)Lnet/ccbluex/agent/navigation/Turning;
 	public abstract fun turn (Lnet/ccbluex/agent/math/ViewRotation;Lnet/ccbluex/agent/math/ViewRotation;Lnet/ccbluex/agent/navigation/LookPurpose;)Lnet/ccbluex/agent/math/ViewRotation;
+	public fun turnSpeed (Lnet/ccbluex/agent/navigation/LookPurpose;)F
 }
 
 public final class net/ccbluex/agent/navigation/Turning$Companion {
