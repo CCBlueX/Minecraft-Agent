@@ -233,6 +233,10 @@ jobs:
     if: needs.changes.outputs.native == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [walks, games]
     defaults:
       run:
         working-directory: native/azalea
@@ -261,15 +265,28 @@ jobs:
           curl -fsSLo "$MINECRAFT_SERVER" --create-dirs "https://piston-data.mojang.com/v1/objects/$SHA1/server.jar"
           echo "$SHA1  $MINECRAFT_SERVER" | sha1sum -c -
       - name: Check the format
+        if: matrix.part == 'walks'
         run: cargo fmt --check
       - name: Lint
+        if: matrix.part == 'walks'
         run: cargo clippy --all-targets --locked -- -D warnings
       - name: Test
+        if: matrix.part == 'walks'
         run: cargo test --release --locked
       - name: Walk on a server
-        run: cargo test --release --locked --lib -- --ignored --nocapture --test-threads 1 --skip azalea_walks --skip survival
+        if: matrix.part == 'walks'
+        run: cargo test --release --locked --lib -- --ignored --nocapture --test-threads 1 --skip azalea_walks --skip survival --skip games
       - name: Make a pickaxe from nothing
+        if: matrix.part == 'walks'
         run: cargo test --release --locked --lib wooden_pickaxe -- --ignored --nocapture
+      - name: Play on a server
+        if: matrix.part == 'games'
+        run: cargo test --release --locked --lib games -- --ignored --nocapture --test-threads 3 --skip bed_wars
+      - name: Play BedWars on a server
+        if: matrix.part == 'games'
+        env:
+          ROUNDS: 1
+        run: cargo test --release --locked --lib bed_wars -- --ignored --nocapture --test-threads 2
 
   publish:
     needs: [build, native, natives, smoke]

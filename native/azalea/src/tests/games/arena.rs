@@ -204,6 +204,11 @@ async fn watch(bot: &Client, phase: &Mutex<&'static str>, moves: &Mutex<Moves>) 
         if player.pos.distance(anchor) > 1.0 || IDLE.contains(&*phase.lock()) {
             (anchor, since) = (player.pos, now);
         }
+        if now % 200 == 0 || now - since == 400 {
+            let blocks = agent.read(|body| body.placeable_blocks());
+            let (pos, phase) = (player.pos, *phase.lock());
+            println!("{now:>6} {} {phase} {pos:.1} {blocks}", bot.username());
+        }
         let mut moves = moves.lock();
         if now - since > moves.still {
             (moves.still, moves.still_in) = (now - since, *phase.lock());
