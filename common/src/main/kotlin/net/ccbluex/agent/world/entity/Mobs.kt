@@ -20,6 +20,7 @@
 package net.ccbluex.agent.world.entity
 
 import net.ccbluex.agent.world.item.DyeColor
+import kotlin.math.sqrt
 
 /**
  * An entity with the game's mob brain: it targets, walks, can be leashed.
@@ -28,6 +29,14 @@ import net.ccbluex.agent.world.item.DyeColor
  */
 public interface Mob : LivingEntity {
     public val isLeashed: Boolean
+
+    /**
+     * How far beyond its own box it hits with what it holds.
+     *
+     * @agent claude-opus-5-6
+     */
+    public val attackReach: Double
+        get() = sqrt(2.04) - 0.6
 }
 
 /**

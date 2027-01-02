@@ -4291,6 +4291,7 @@ public abstract interface class net/ccbluex/agent/world/entity/MinecartTNT : net
 }
 
 public abstract interface class net/ccbluex/agent/world/entity/Mob : net/ccbluex/agent/world/entity/LivingEntity {
+	public fun getAttackReach ()D
 	public abstract fun isLeashed ()Z
 }
 

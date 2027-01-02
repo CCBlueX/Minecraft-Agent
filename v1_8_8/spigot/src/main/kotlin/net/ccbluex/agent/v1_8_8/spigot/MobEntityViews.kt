@@ -31,6 +31,7 @@ import net.ccbluex.agent.world.entity.EndCrystal
 import net.ccbluex.agent.world.entity.Enderman
 import net.ccbluex.agent.world.entity.Enemy
 import net.ccbluex.agent.world.entity.Entity
+import net.ccbluex.agent.world.entity.Entity.Companion.DEFAULT_BB_WIDTH
 import net.ccbluex.agent.world.entity.FishingHook
 import net.ccbluex.agent.world.entity.ItemEntity
 import net.ccbluex.agent.world.entity.Minecart
@@ -73,6 +74,7 @@ import net.minecraft.server.v1_8_R3.EntitySpider
 import net.minecraft.server.v1_8_R3.EntityZombie
 import net.minecraft.server.v1_8_R3.EnumColor
 import net.minecraft.server.v1_8_R3.IMonster
+import kotlin.math.sqrt
 import net.minecraft.server.v1_8_R3.Entity as McEntity
 
 private class ArmorStandView(override val handle: EntityArmorStand) : LivingEntityView(handle), ArmorStand {
@@ -86,6 +88,14 @@ private class AbstractHorseView(override val handle: EntityHorse) : LivingEntity
 
 private open class MobView(override val handle: EntityInsentient) : LivingEntityView(handle), Mob {
     override val isLeashed: Boolean get() = handle.cc()
+
+    /**
+     * PathfinderGoalMeleeAttack measures from centre to centre; this is its range against a player, without the boxes.
+     *
+     * @agent claude-opus-5-6
+     */
+    override val attackReach: Double
+        get() = sqrt(4.0 * handle.width * handle.width + DEFAULT_BB_WIDTH) - (handle.width + DEFAULT_BB_WIDTH) / 2
 }
 
 private open class EnemyView(handle: EntityInsentient) : MobView(handle), Enemy

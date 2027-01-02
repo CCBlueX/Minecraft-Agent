@@ -38,7 +38,7 @@ import net.minecraft.world.effect.MobEffectInstance
 import net.minecraft.world.effect.MobEffects
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.ai.attributes.Attributes
-import net.minecraft.world.entity.decoration.ArmorStand
+import net.minecraft.world.entity.monster.zombie.Zombie
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import java.util.Random
@@ -121,22 +121,39 @@ class ChasersTest {
     @Test
     fun `mobs run slower than players of the same movement speed`() {
         val players = duelOn(Blocks.STONE)
-        val mobs = duelOn(Blocks.STONE) { level, at ->
-            ArmorStand(level, at.x, at.y, at.z).apply {
-                setOnGround(true)
-                assertNotNull(getAttribute(Attributes.MOVEMENT_SPEED)).baseValue = 0.1
-            }
-        }
+        val mobs = duelOn(Blocks.STONE) { level, at -> zombie(level, at, speed = 0.1) }
         assertTrue(mobs < players, "mobs $mobs, players $players")
+    }
+
+    @Test
+    fun `mobs hit from as far as their own box reaches`() {
+        fun standing(distance: Double) = duelOn(Blocks.STONE, distance) { level, at -> zombie(level, at, speed = 0.0) }
+        assertEquals(0.0, standing(distance = 1.2))
+        assertTrue(standing(distance = 0.6) > 0.0)
+    }
+
+    @Test
+    fun `mobs in the air steer with their own speed`() {
+        val knocked = duelOn(Blocks.STONE, distance = 1.2) { level, at ->
+            zombie(level, at, speed = 0.0).apply { hurtTime = 10 }
+        }
+        assertEquals(0.0, knocked)
+    }
+
+    private fun zombie(level: TestLevel, at: Vec3, speed: Double) = Zombie(level).apply {
+        setPos(at.x, at.y, at.z)
+        setOnGround(true)
+        assertNotNull(getAttribute(Attributes.MOVEMENT_SPEED)).baseValue = speed
     }
 
     private fun duelOn(
         floor: Block,
+        distance: Double = 5.0,
         opponent: (TestLevel, Vec3) -> LivingEntity = { level, at -> level.playerNamed("Other$at", at) },
     ): Double {
         val level = TestLevel(TestWorld().fill(-30, 63, -30, 30, 63, 30, floor.defaultBlockState()))
         val me = level.playerNamed("Me", Vec3(0.5, 64.0, 0.5))
-        val others = listOf(-0.5, 1.5).map { opponent(level, Vec3(it, 64.0, 5.5)).toAgent() }
+        val others = listOf(-0.5, 1.5).map { opponent(level, Vec3(it, 64.0, 0.5 + distance)).toAgent() }
         val fight = BuiltInFight(FakeAgentBody(me), SkillLevel.HARD, Personality.BALANCED, Rules.DEFAULT)
         return Chasers(fight, others).danger(Vec3.ZERO, isSprinting = false)
     }
