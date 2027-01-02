@@ -48,6 +48,7 @@ import net.ccbluex.agent.world.block.BlockState
 import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
+import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
@@ -90,38 +91,49 @@ internal class RunningTest {
         private val isClient: Boolean = true,
         speedrun: Speedrun? = Speedrun(),
         private val maxTurn: Float = 180f,
+        private val courseWorld: TestWorld = world,
+        private val start: Vec3 = START,
+        startXRot: Float = 0f,
     ) {
-        val player = TestLevel(world).player(START, 90f)
-        private val terrain = world.terrain()
-        private val motion = PlayerMotion(MotionGrid(terrain)).also {
-            it.reset(START, PlayerMotion.RESTING, onGround = true)
+        val player = TestLevel(courseWorld).player(start, 90f).also { it.xRot = startXRot }
+        private val terrain = courseWorld.terrain()
+        val motion = PlayerMotion(MotionGrid(terrain)).also {
+            it.reset(start, PlayerMotion.RESTING, onGround = true)
         }
         private var view = player.yRot
+        private var viewXRot = player.xRot
         private val base = TestBody(player)
         val navigator = Navigator(object : Body by base {
             override val level: Level = object : Level by base.level {
-                override fun snapshot(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int) = world
+                override fun snapshot(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int) = courseWorld
             }
             override val traits = BodyTraits(exactSimulation = false, navigatesInMovementTick = isClient)
 
             override fun look(rotation: ViewRotation, purpose: LookPurpose) {
                 view = player.yRot + Mth.wrapDegrees(rotation.yRot - player.yRot).coerceIn(-maxTurn, maxTurn)
+                viewXRot = player.xRot + (rotation.xRot - player.xRot).coerceIn(-maxTurn, maxTurn)
             }
         }, Options(riskyJumps = true, speedrun = speedrun))
 
         val position: Vec3
             get() = motion.position
         val hasStarted: Boolean
-            get() = position.distanceTo(START) > 0.05
+            get() = position.distanceTo(start) > 0.05
 
         /**
          * Moves to [destination], without one on with what the navigator was told.
          */
         fun tick(destination: Destination? = NearDestination(GOAL, RADIUS)) {
-            if (!isClient) player.yRot = view
+            if (!isClient) {
+                player.yRot = view
+                player.xRot = viewXRot
+            }
             if (destination == null) navigator.tick() else navigator.navigate(destination)
             val pressedYRot = player.yRot
-            if (isClient) player.yRot = view
+            if (isClient) {
+                player.yRot = view
+                player.xRot = viewXRot
+            }
             motion.tickInput(player.yRot, base.pressed.turned(pressedYRot, player.yRot))
             player.follow(motion)
             if (motion.horizontalSpeed == 0.0) Thread.sleep(50)
@@ -337,5 +349,27 @@ internal class RunningTest {
             },
             message,
         )
+    }
+
+    /**
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
+    @ParameterizedTest
+    @ValueSource(floats = [-60f, 60f])
+    fun `a player swims its run with a level view`(xRot: Float) {
+        val pool = TestWorld().fill(0, -1, -2, 11, 4, 2).fill(0, 2, -1, 11, 4, 1, TestWorld.AIR)
+            .fill(3, 0, -1, 8, 1, 1, Blocks.WATER.defaultBlockState())
+        val goal = TestWorld.feet(10, 2, 0)
+        val host = Host(courseWorld = pool, start = TestWorld.feet(0, 2, 0), startXRot = xRot)
+        var swimTicks = 0
+        host.tickUntil("arrived", NearDestination(goal, RADIUS)) {
+            if (host.motion.isSwimming) {
+                swimTicks++
+                assertEquals(0f, host.player.xRot)
+            }
+            host.position.closerThan(goal, RADIUS)
+        }
+        assertTrue(swimTicks > 5, "Swam for $swimTicks ticks")
     }
 }

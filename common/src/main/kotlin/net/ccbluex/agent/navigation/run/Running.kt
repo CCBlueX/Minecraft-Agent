@@ -212,7 +212,8 @@ internal class Running(private val context: NavigationContext) : Progress {
             return
         }
         val view = ticks[(phase.next + lead).coerceIn(ticks.indices)]
-        body.look(ViewRotation(view.yRot, player.xRot), LookPurpose.STEER)
+        val xRot = if (phase.run.swims) 0f else player.xRot
+        body.look(ViewRotation(view.yRot, xRot), LookPurpose.STEER)
         if (phase.next >= 0) {
             val tick = ticks[phase.next++]
             val keys = getDirectionalInputForYRot(tick.forward, tick.strafe, body.inputYRot, tick.yRot)

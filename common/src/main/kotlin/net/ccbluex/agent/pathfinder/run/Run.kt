@@ -59,21 +59,29 @@ public class Run internal constructor(end: Landing) {
 
     internal val landingTicks: IntArray
 
+    /**
+     * Whether the player swims on it, which goes up or down with its pitch: the run is worked out with a level view.
+     */
+    internal val swims: Boolean
+
     init {
         val landings = generateSequence(end) { it.from }.toList().asReversed()
         points = landings.map { it.position }
         hops = landings.map { it.hop }
         landingTicks = IntArray(landings.size) { landings[it].tick }
+        var swims = false
         ticks = landings.zipWithNext().flatMap { (from, to) ->
             val runner = from.runner.copy()
             List(to.tick - from.tick) { tick ->
                 runner.tick(to.hop, tick)
+                if (runner.motion.isSwimming) swims = true
                 Tick(
                     runner.yRot, to.hop.isForward(tick), runner.strafe, runner.isJumping, runner.isSneaking,
                     runner.motion.position,
                 )
             }
         }
+        this.swims = swims
     }
 
     /**
