@@ -74,14 +74,14 @@ class TacticsTest {
 
     @Test
     fun `a host replaces the target choice`() {
-        play(Tactics.DEFAULT.withTargets(listOf(Score("engaged", 1.0) { if (it.isEngaged) 1.0 else 0.0 })))
+        play(Tactics.DEFAULT.withTargets(listOf(Factor("engaged", 1.0) { if (it.isEngaged) 1.0 else 0.0 })))
 
         assertTrue(decisions.none { it.first.startsWith("focus") }, "decisions: $decisions")
     }
 
     @Test
     fun `a host adds a movement score that outweighs the others`() {
-        val moves = Tactics.DEFAULT.moves + Score("retreat", 100.0) { -it.forward.toDouble() }
+        val moves = Tactics.DEFAULT.moves + Factor("retreat", 100.0) { -it.forward.toDouble() }
         play(Tactics.DEFAULT.withMoves(moves))
 
         assertEquals("retreat", decisions.toMap()["move"], "decisions: $decisions")
@@ -89,7 +89,7 @@ class TacticsTest {
 
     @Test
     fun `a score keeps its name and value when weighed anew`() {
-        val score = Score<Int>("double", 1.0) { it * 2.0 }.withWeight(3.0)
+        val score = Factor<Int>("double", 1.0) { it * 2.0 }.withWeight(3.0)
 
         assertEquals("double", score.name)
         assertEquals(12.0, score.of(2))

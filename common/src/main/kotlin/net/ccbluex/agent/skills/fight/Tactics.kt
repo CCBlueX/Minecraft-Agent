@@ -28,20 +28,20 @@ import net.ccbluex.agent.ExperimentalAgentApi
  */
 @ExperimentalAgentApi
 public class Tactics private constructor(
-    public val moves: List<Score<Move>>,
-    public val targets: List<Score<Opponent>>,
-    public val blasts: List<Score<Blast>>,
+    public val moves: List<Factor<Maneuver>>,
+    public val targets: List<Factor<Opponent>>,
+    public val blasts: List<Factor<Blast>>,
 ) {
 
-    public fun withMoves(moves: List<Score<Move>>): Tactics = Tactics(moves.toList(), targets, blasts)
+    public fun withMoves(moves: List<Factor<Maneuver>>): Tactics = Tactics(moves.toList(), targets, blasts)
 
-    public fun withTargets(targets: List<Score<Opponent>>): Tactics = Tactics(moves, targets.toList(), blasts)
+    public fun withTargets(targets: List<Factor<Opponent>>): Tactics = Tactics(moves, targets.toList(), blasts)
 
-    public fun withBlasts(blasts: List<Score<Blast>>): Tactics = Tactics(moves, targets, blasts.toList())
+    public fun withBlasts(blasts: List<Factor<Blast>>): Tactics = Tactics(moves, targets, blasts.toList())
 
     public companion object {
 
         @JvmField
-        public val DEFAULT: Tactics = Tactics(Moves.DEFAULT, Opponents.DEFAULT, Blasts.DEFAULT)
+        public val DEFAULT: Tactics = Tactics(Maneuvers.DEFAULT, Opponents.DEFAULT, Blasts.DEFAULT)
     }
 }

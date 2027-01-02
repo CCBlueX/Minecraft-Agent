@@ -47,11 +47,11 @@ internal object Blasts {
      */
     const val SELF_BLAST_MIN_HP = 10.0
 
-    val DEFAULT: List<Score<Blast>> = listOf(
-        Score("close", 1.0) { -it.targetDistance },
-        Score("safe", 0.55) { it.selfDistance },
-        Score("covered", 0.9) { if (it.isCovered) 1.0 else 0.0 },
-        Score("exposed", 1.2) { if (it.isExposed) 1.0 else 0.0 },
+    val DEFAULT: List<Factor<Blast>> = listOf(
+        Factor("close", 1.0) { -it.targetDistance },
+        Factor("safe", 0.55) { it.selfDistance },
+        Factor("covered", 0.9) { if (it.isCovered) 1.0 else 0.0 },
+        Factor("exposed", 1.2) { if (it.isExposed) 1.0 else 0.0 },
     )
 
     fun around(feet: BlockPos): List<BlockPos> =

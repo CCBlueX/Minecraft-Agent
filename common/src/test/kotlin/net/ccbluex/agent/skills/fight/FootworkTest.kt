@@ -204,11 +204,9 @@ class FootworkTest {
         val agent = Agent(body, Navigator(body), Skills.builtIn(body))
         fight.engage(target.toAgent())
 
-        // Without flanker having attacked, target is invulnerable so no swing is wasted
         fight.tick(agent)
         assertTrue(attacked.isEmpty(), "Expected swing to wait while target.hurtTime=6, attacked=$attacked")
 
-        // Once flanker hits us, fighter peels the close flanker while primary is invulnerable
         fight.damaged(agent, flanker.toAgent())
         repeat(3) { fight.tick(agent) }
         assertTrue(flanker.id in attacked, "Expected fighter to peel close attacker ${flanker.id}, attacked=$attacked")
@@ -244,7 +242,6 @@ class FootworkTest {
     fun `cornered triggers at 4 blocks from void edge even on a large platform`() {
         val world = TestWorld().fill(-12, 63, -12, 12, 63, 12)
         val level = TestLevel(world)
-        // 4 blocks from the z = -12 void edge, with target inland knocking us straight toward -Z
         val me = level.playerNamed("Me", Vec3(0.5, 64.0, -8.0)).apply { yRot = 0f; setOnGround(true) }
         val target = level.playerNamed("Target", Vec3(0.5, 64.0, -4.0))
         val body = FakeAgentBody(me).apply { instantLook = true }
@@ -357,7 +354,6 @@ class FootworkTest {
     fun `a fighter steps inland instead of freezing when standing right on a void edge`() {
         val world = TestWorld().fill(-12, 63, -12, 12, 63, 12)
         val level = TestLevel(world)
-        // Standing on the z=-12 edge facing -Z (out over void) with an enemy behind us inland
         val me = level.playerNamed("Me", Vec3(0.5, 64.0, -11.7)).apply { yRot = 180f; setOnGround(true) }
         val enemy = level.playerNamed("Enemy", Vec3(0.5, 64.0, -7.0))
         val body = FakeAgentBody(me).apply { instantLook = true }
@@ -488,7 +484,7 @@ class FootworkTest {
                 var sawWeave = false
                 val tactics = Tactics.DEFAULT.withMoves(
                     listOf(
-                        Score("weave", 1.0) { move ->
+                        Factor("weave", 1.0) { move ->
                             if (move.strafe == expectedSide && move.isWeaving) sawWeave = true
                             if (move.isWeaving) 1.0 else 0.0
                         },

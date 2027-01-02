@@ -2337,6 +2337,14 @@ public final class net/ccbluex/agent/skills/fight/Blast {
 	public final fun isExposed ()Z
 }
 
+public final class net/ccbluex/agent/skills/fight/Factor {
+	public fun <init> (Ljava/lang/String;DLjava/util/function/ToDoubleFunction;)V
+	public final fun getName ()Ljava/lang/String;
+	public final fun getWeight ()D
+	public final fun of (Ljava/lang/Object;)D
+	public final fun withWeight (D)Lnet/ccbluex/agent/skills/fight/Factor;
+}
+
 public abstract interface class net/ccbluex/agent/skills/fight/Fight {
 	public static final field Companion Lnet/ccbluex/agent/skills/fight/Fight$Companion;
 	public static fun builtIn (Lnet/ccbluex/agent/skills/AgentBody;Lnet/ccbluex/agent/skills/SkillLevel;Lnet/ccbluex/agent/skills/Personality;)Lnet/ccbluex/agent/skills/fight/Fight;
@@ -2359,7 +2367,7 @@ public final class net/ccbluex/agent/skills/fight/Fight$Companion {
 	public static synthetic fun builtIn$default (Lnet/ccbluex/agent/skills/fight/Fight$Companion;Lnet/ccbluex/agent/skills/AgentBody;Lnet/ccbluex/agent/skills/SkillLevel;Lnet/ccbluex/agent/skills/Personality;Lnet/ccbluex/agent/skills/fight/Rules;ILjava/lang/Object;)Lnet/ccbluex/agent/skills/fight/Fight;
 }
 
-public final class net/ccbluex/agent/skills/fight/Move {
+public final class net/ccbluex/agent/skills/fight/Maneuver {
 	public final fun distanceTo (Lnet/ccbluex/agent/world/entity/LivingEntity;)D
 	public final fun getForward ()I
 	public final fun getPosition ()Lnet/ccbluex/agent/math/Vec3;
@@ -2483,14 +2491,6 @@ public final class net/ccbluex/agent/skills/fight/Rules$Strafe : java/lang/Enum 
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lnet/ccbluex/agent/skills/fight/Rules$Strafe;
 	public static fun values ()[Lnet/ccbluex/agent/skills/fight/Rules$Strafe;
-}
-
-public final class net/ccbluex/agent/skills/fight/Score {
-	public fun <init> (Ljava/lang/String;DLjava/util/function/ToDoubleFunction;)V
-	public final fun getName ()Ljava/lang/String;
-	public final fun getWeight ()D
-	public final fun of (Ljava/lang/Object;)D
-	public final fun withWeight (D)Lnet/ccbluex/agent/skills/fight/Score;
 }
 
 public final class net/ccbluex/agent/skills/fight/Situation {

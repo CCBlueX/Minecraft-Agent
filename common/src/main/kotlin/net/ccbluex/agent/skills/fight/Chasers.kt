@@ -79,7 +79,7 @@ internal class Chasers(
     private fun cost(position: Vec3, way: Vec3): Double {
         val hit = if (fight.rules.ringCentre != null) 0.2 else 1.0
         if (!fight.rules.guardsEdges) return hit
-        return hit + 0.5 * (Moves.KNOCKBACK - distanceToVoid(position, way, Moves.KNOCKBACK))
+        return hit + 0.5 * (Maneuvers.KNOCKBACK - distanceToVoid(position, way, Maneuvers.KNOCKBACK))
     }
 
     private fun distanceToVoid(position: Vec3, way: Vec3, limit: Double) =

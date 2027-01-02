@@ -38,7 +38,7 @@ import net.ccbluex.agent.world.item.Items
  *
  * @agent claude-opus-5-5
  */
-internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
+internal class AnchorAttack(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
 
     private var anchor = BlockPos.ZERO
     private var placing = false

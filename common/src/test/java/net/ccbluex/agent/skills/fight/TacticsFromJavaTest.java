@@ -33,10 +33,10 @@ final class TacticsFromJavaTest {
 
     @Test
     void scoresAreAddedRemovedAndWeighed() {
-        List<Score<Move>> moves = new ArrayList<>(Tactics.DEFAULT.getMoves());
+        List<Factor<Maneuver>> moves = new ArrayList<>(Tactics.DEFAULT.getMoves());
         moves.removeIf(score -> score.getName().equals("weave"));
         moves.replaceAll(score -> score.getName().equals("void") ? score.withWeight(4.0) : score);
-        moves.addFirst(new Score<>("west", 0.5, move -> -move.getPosition().x));
+        moves.addFirst(new Factor<>("west", 0.5, move -> -move.getPosition().x));
 
         Tactics tactics = Tactics.DEFAULT.withMoves(moves);
 

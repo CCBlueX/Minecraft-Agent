@@ -28,20 +28,20 @@ import java.util.function.ToDoubleFunction
  * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
-public class Score<T>(
+public class Factor<T>(
     public val name: String,
     public val weight: Double,
     private val value: ToDoubleFunction<T>,
 ) {
 
-    public fun withWeight(weight: Double): Score<T> = Score(name, weight, value)
+    public fun withWeight(weight: Double): Factor<T> = Factor(name, weight, value)
 
     public fun of(option: T): Double = weight * value.applyAsDouble(option)
 }
 
 /** @agent claude-opus-5-6 */
-internal fun <T> List<Score<T>>.of(option: T): Double = sumOf { it.of(option) }
+internal fun <T> List<Factor<T>>.of(option: T): Double = sumOf { it.of(option) }
 
 /** @agent claude-opus-5-6 */
-internal fun <T> List<Score<T>>.reason(best: T, options: List<T>): String =
+internal fun <T> List<Factor<T>>.reason(best: T, options: List<T>): String =
     maxByOrNull { score -> score.of(best) - options.sumOf(score::of) / options.size }?.name.orEmpty()

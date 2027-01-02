@@ -32,7 +32,7 @@ import net.ccbluex.agent.world.isWall
  * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
-public class Move internal constructor(
+public class Maneuver internal constructor(
     public val forward: Int,
     public val strafe: Int,
     public val position: Vec3,
@@ -45,7 +45,7 @@ public class Move internal constructor(
 }
 
 /**
- * What the fighter sees around it this tick while it chooses a [Move].
+ * What the fighter sees around it this tick while it chooses a [Maneuver].
  *
  * @agent claude-opus-5-6
  */
@@ -74,45 +74,45 @@ public class Situation internal constructor(
 }
 
 /** @agent claude-opus-5-6 */
-internal object Moves {
+internal object Maneuvers {
 
     const val KNOCKBACK = 6.0
     private const val VOID_MARGIN = 2.0
 
-    val DEFAULT: List<Score<Move>> = listOf(
-        Score("range", 1.0, ::range),
-        Score("crowd", 1.0, ::crowd),
-        Score("danger", 6.0) { move -> -move.danger },
-        Score("edge", 2.0, ::edge),
-        Score("void", 1.0, ::void),
-        Score("push", 0.5, ::push),
-        Score("ring", 0.1) { move ->
+    val DEFAULT: List<Factor<Maneuver>> = listOf(
+        Factor("range", 1.0, ::range),
+        Factor("crowd", 1.0, ::crowd),
+        Factor("danger", 6.0) { move -> -move.danger },
+        Factor("edge", 2.0, ::edge),
+        Factor("void", 1.0, ::void),
+        Factor("push", 0.5, ::push),
+        Factor("ring", 0.1) { move ->
             move.situation.rules.ringCentre?.let { -Aiming.horizontal(move.position, it) } ?: 0.0
         },
-        Score("blast", 2.0) { move ->
+        Factor("blast", 2.0) { move ->
             move.situation.blasts.sumOf { (Aiming.horizontal(move.position, it) - 5.0).coerceAtMost(0.0) }
         },
-        Score("weave", 2.0) { move -> if (move.isWeaving) 1.0 else 0.0 },
+        Factor("weave", 2.0) { move -> if (move.isWeaving) 1.0 else 0.0 },
     )
 
-    private fun range(move: Move): Double {
+    private fun range(move: Maneuver): Double {
         val over = move.distanceTo(move.situation.target) - move.situation.range
         return if (over < 0) over else if (move.situation.isReady) -over else -over / 2
     }
 
-    private fun crowd(move: Move): Double {
+    private fun crowd(move: Maneuver): Double {
         val nearest = move.situation.others.minOfOrNull(move::distanceTo) ?: return 0.0
         return (nearest - 3.8).coerceAtMost(0.0)
     }
 
-    private fun edge(move: Move): Double =
+    private fun edge(move: Maneuver): Double =
         move.situation.opponents.sumOf { -drop(move.situation, it.position(), move.position) }
 
-    private fun push(move: Move): Double =
+    private fun push(move: Maneuver): Double =
         drop(move.situation, move.position, move.situation.target.position())
 
     /** @agent gemini-4-neon */
-    private fun void(move: Move): Double {
+    private fun void(move: Maneuver): Double {
         val situation = move.situation
         if (!situation.rules.guardsEdges) return 0.0
         return EdgeGuard.nearestVoidDistance(

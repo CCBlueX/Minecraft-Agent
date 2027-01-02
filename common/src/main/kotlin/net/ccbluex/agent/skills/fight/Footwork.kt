@@ -172,7 +172,7 @@ internal class Footwork(private val fight: BuiltInFight) {
     }
 
     /** @agent claude-opus-5-6 */
-    private fun explain(agent: Agent, best: Move, moves: List<Move>) {
+    private fun explain(agent: Agent, best: Maneuver, moves: List<Maneuver>) {
         if (fight.tick < explainAt) return
         explainAt = fight.tick + 20
         val reason = fight.tactics.moves.reason(best, moves)
@@ -200,7 +200,7 @@ internal class Footwork(private val fight: BuiltInFight) {
      * @agent claude-opus-5-6
      * @agent gemini-4-neon
      */
-    private fun moves(here: Vec3, situation: Situation, chasers: Chasers, forwards: IntRange): List<Move> {
+    private fun moves(here: Vec3, situation: Situation, chasers: Chasers, forwards: IntRange): List<Maneuver> {
         val sides = when (fight.rules.strafe) {
             Rules.Strafe.LEFT -> 1..1
             Rules.Strafe.RIGHT -> -1..-1
@@ -210,7 +210,7 @@ internal class Footwork(private val fight: BuiltInFight) {
     }
 
     /** @agent claude-opus-5-6 */
-    private fun move(here: Vec3, situation: Situation, chasers: Chasers, forward: Int, side: Int): Move {
+    private fun move(here: Vec3, situation: Situation, chasers: Chasers, forward: Int, side: Int): Maneuver {
         val ahead = heading(fight.yRot.toDouble())
         val keys = Vec3(ahead.x * forward + ahead.z * side, 0.0, ahead.z * forward - ahead.x * side)
         val way = if (keys.lengthSqr() < 1e-4) Vec3.ZERO else keys.normalize()
@@ -218,7 +218,7 @@ internal class Footwork(private val fight: BuiltInFight) {
         val coast = if (player.onGround()) Vec3.ZERO else player.deltaMovement.horizontal().scale(4.0)
         val isWeaving = strafing && side == strafeDir && (player.onGround() || player.hurtTime == 0)
         val danger = chasers.danger(way, isSprinting = forward > 0)
-        return Move(forward, side, here.add(coast).add(way.scale(stride)), isWeaving, situation, danger)
+        return Maneuver(forward, side, here.add(coast).add(way.scale(stride)), isWeaving, situation, danger)
     }
 
     /** @agent claude-opus-5-6 */
@@ -240,7 +240,7 @@ internal class Footwork(private val fight: BuiltInFight) {
         level.getEntitiesOfClass(EndCrystal::class.java, player.boundingBox.inflate(4.2)).firstOrNull {
             val selfDist = it.position().distanceTo(here)
             selfDist < 4.0 && here.y >= it.y - 0.25 && selfDist <= it.position().distanceTo(target.position()) + 0.4
-        }?.position() ?: Anchor.nearbyThreat(fight, here, target)
+        }?.position() ?: AnchorAttack.nearbyThreat(fight, here, target)
 
     private fun shouldStepJump(here: Vec3, distance: Double): Boolean {
         val blocked = EdgeGuard.hasStepUp(level, here, heading(fight.yRot.toDouble()))

@@ -246,8 +246,8 @@ class ChasersTest {
 
         val nearWall = level.playerNamed("NearWall", Vec3(2.5, 64.0, 0.5)).toAgent()
         val situation = Situation(agentLevel, Rules.DEFAULT, nearWall, emptyList(), 0.6, true, emptyList())
-        val move = Move(0, 0, Vec3(4.2, 64.0, 0.5), false, situation, 0.0)
-        val byName = Moves.DEFAULT.associate { it.name to it.of(move) }
+        val move = Maneuver(0, 0, Vec3(4.2, 64.0, 0.5), false, situation, 0.0)
+        val byName = Maneuvers.DEFAULT.associate { it.name to it.of(move) }
         assertEquals(0.0, byName["void"], "Expected no void penalty behind solid wall")
         assertEquals(0.0, byName["edge"], "Expected no edge knockback penalty behind solid wall")
         assertEquals(0.0, byName["push"], "Expected no push bonus through solid wall")

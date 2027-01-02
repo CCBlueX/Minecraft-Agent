@@ -120,12 +120,10 @@ internal class DuelKitsTest {
         val agent = Agent(body, Navigator(body), Skills.builtIn(body))
         fight.engage(rival.toAgent())
 
-        // At 10 HP with 3 healing pots stocked, PotHeal sprints away and splashes down-forward (~83 deg)
         repeat(4) { fight.tick(agent) }
         assertEquals(1, usedSlot, "Expected PotHeal to throw splash healing potion")
         assertTrue(usedXRot in 78f..86f, "Expected down-forward splash angle ~83 deg, got $usedXRot")
 
-        // At full HP within 3.0 blocks, PotBuff must not splash swiftness onto the rival
         me.health = 20f
         usedSlot = -1
         repeat(4) { fight.tick(agent) }
@@ -233,7 +231,6 @@ internal class DuelKitsTest {
             health = 6f
             setOnGround(true)
         }
-        // Unsafe crystal closer to us (1.5b) than to rival (2.0b) at our foot level
         val unsafe = EndCrystal(level, 0.5, 1.0, 2.0)
         level.add(unsafe)
         val attacked = ArrayList<Int>()
@@ -322,11 +319,9 @@ internal class DuelKitsTest {
         )
         fight.engage(rival.toAgent())
 
-        // Low HP fighter (7/20 = 0.35 < 0.45) must not wind-charge launch
         fight.tick(testAgent(body))
         assertNotEquals(Skill.MACE_SMASH, fight.runner.active?.kind, "Expected MaceSmash to skip launch at low HP")
 
-        // Full HP fighter must also skip launch against a 6 HP target in close melee range
         me.health = 20f
         rival.health = 6f
         fight.tick(testAgent(body))
@@ -691,7 +686,7 @@ internal class DuelKitsTest {
 
         val overworldFight = BuiltInFight(base, SkillLevel.HARD, Personality.BALANCED, Rules.DEFAULT, Random(1))
         assertNotNull(
-            Anchor.nearbyThreat(overworldFight, me.toAgent().position(), rival.toAgent()),
+            AnchorAttack.nearbyThreat(overworldFight, me.toAgent().position(), rival.toAgent()),
             "Expected Overworld anchor closer to fighter than rival to count as a threat",
         )
 
@@ -703,7 +698,7 @@ internal class DuelKitsTest {
         }
         val netherFight = BuiltInFight(netherBody, SkillLevel.HARD, Personality.BALANCED, Rules.DEFAULT, Random(1))
         assertNull(
-            Anchor.nearbyThreat(netherFight, me.toAgent().position(), rival.toAgent()),
+            AnchorAttack.nearbyThreat(netherFight, me.toAgent().position(), rival.toAgent()),
             "Expected anchors in the Nether not to count as an explosion threat",
         )
 
@@ -721,7 +716,7 @@ internal class DuelKitsTest {
         }
         val v18Fight = BuiltInFight(v18Body, SkillLevel.HARD, Personality.BALANCED, Rules.DEFAULT, Random(1))
         assertNull(
-            Anchor.nearbyThreat(v18Fight, me.toAgent().position(), rival.toAgent()),
+            AnchorAttack.nearbyThreat(v18Fight, me.toAgent().position(), rival.toAgent()),
             "Expected 1.8.8 fight not to scan for respawn anchor threats",
         )
         assertEquals(0, v18Reads, "Expected 1.8.8 anchor threat check to skip block scan")

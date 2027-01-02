@@ -45,12 +45,12 @@ public class Opponent internal constructor(
 /** @agent claude-opus-5-6 */
 internal object Opponents {
 
-    val DEFAULT: List<Score<Opponent>> = listOf(
-        Score("engaged", 0.1) { if (it.isEngaged) 1.0 else 0.0 },
-        Score("near", 1.0) { (it.reach - it.distance).coerceAtMost(0.0) },
-        Score("vulnerable", 1.5) { if (it.isVulnerable && it.isInReach) 1.0 else 0.0 },
-        Score("weak", 1.5) { -it.life / it.entity.maxHealth },
-        Score("edge", 1.0) { if (it.isAtEdge && it.isInReach) 1.0 else 0.0 },
+    val DEFAULT: List<Factor<Opponent>> = listOf(
+        Factor("engaged", 0.1) { if (it.isEngaged) 1.0 else 0.0 },
+        Factor("near", 1.0) { (it.reach - it.distance).coerceAtMost(0.0) },
+        Factor("vulnerable", 1.5) { if (it.isVulnerable && it.isInReach) 1.0 else 0.0 },
+        Factor("weak", 1.5) { -it.life / it.entity.maxHealth },
+        Factor("edge", 1.0) { if (it.isAtEdge && it.isInReach) 1.0 else 0.0 },
     )
 }
 
