@@ -231,8 +231,7 @@ public class PlayerMotion internal constructor(
     /**
      * How far the player could still move, the shorter way, and keep its box on the block.
      */
-    public fun footing(blockX: Int, blockY: Int, blockZ: Int): Double =
-        colliders.footing(blockX, blockY, blockZ, x, z, HALF_WIDTH)
+    public fun footing(blockX: Int, blockY: Int, blockZ: Int): Double = footingAt(x, z, blockX, blockY, blockZ)
 
     /**
      * @agent claude-opus-5-6

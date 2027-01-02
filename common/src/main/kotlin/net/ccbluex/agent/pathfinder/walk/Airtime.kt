@@ -88,7 +88,7 @@ internal class Airtime(
         }
         val settled = footing()
         val margin = if (touchdown.isNaN() || settled > touchdown) settled else touchdown
-        return if (spare.isNaN()) margin else min(margin, spare * SPARE_WEIGHT)
+        return if (spare.isNaN()) margin else min(margin, spare * 3.0)
     }
 
     /**
@@ -163,7 +163,6 @@ internal class Airtime(
     private companion object {
         const val HEIGHT_TOLERANCE = 1.0E-3
         const val SETTLE_TICKS = 3
-        const val SPARE_WEIGHT = 3.0
         const val QUARTER_TURN = 90.0
         const val RISKY_EXTRA_FALL = 4.5
 
