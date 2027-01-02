@@ -112,8 +112,8 @@ internal class CartBomb : Technique(Skill.CART_BOMB, 45, 30) {
         val filled = hasObsidian && Building.air(fight, ground) && fight.mayPlace(ground) &&
             fight.body.level.isSolid(ground.below()) && !Building.occupied(fight, ground, 1)
         if (!fight.body.level.isSolid(ground) && !filled) return null
-        val distance = Building.top(ground).distanceTo(eye)
-        return distance.takeIf { it <= fight.player.blockInteractionRange() }
+        val top = Building.top(ground)
+        return if (fight.canReach(top)) top.distanceTo(eye) else null
     }
 
     private fun phase(fight: BuiltInFight, phase: Phase) {

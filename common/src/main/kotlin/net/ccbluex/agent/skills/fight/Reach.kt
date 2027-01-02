@@ -72,6 +72,14 @@ internal fun BuiltInFight.inReach(entity: Entity): Boolean {
     return if (entity is LivingEntity) seenDistance(entity, distance) <= swingReach() else distance <= maxReach()
 }
 
+/**
+ * Whether [point] is within the reach for blocks, or up to [slack] past it.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun BuiltInFight.canReach(point: Vec3, slack: Double = 0.0): Boolean =
+    point.distanceTo(player.eyePosition) <= player.blockInteractionRange() + slack
+
 internal fun BuiltInFight.seenDistance(entity: LivingEntity, distance: Double): Double {
     val lag = viewLag(entity)
     if (lag == 0L) return distance

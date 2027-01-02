@@ -159,7 +159,7 @@ internal class Crystal : Technique(Skill.CRYSTAL, 45, 16) {
     /** @agent claude-opus-5-6 */
     private fun tickObsidian(fight: BuiltInFight): Boolean {
         if (!fight.hands.hold { it.isOf(Items.OBSIDIAN) }) return false
-        if (!canReachTop(fight, base.below())) return false
+        if (!fight.canReach(Building.top(base.below()), slack = 0.7)) return false
         if (place(fight, base.below())) next(fight, Phase.PLACE)
         return true
     }
@@ -167,14 +167,10 @@ internal class Crystal : Technique(Skill.CRYSTAL, 45, 16) {
     /** @agent claude-opus-5-6 */
     private fun tickPlace(fight: BuiltInFight): Boolean {
         if (!fight.hands.hold { it.isOf(Items.END_CRYSTAL) }) return false
-        if (!canReachTop(fight, base)) return false
+        if (!fight.canReach(Building.top(base), slack = 0.7)) return false
         if (place(fight, base)) next(fight, Phase.HIT)
         return true
     }
-
-    /** @agent claude-opus-5-6 */
-    private fun canReachTop(fight: BuiltInFight, pos: BlockPos): Boolean =
-        Building.top(pos).distanceTo(fight.player.eyePosition) <= fight.player.blockInteractionRange() + 0.7
 
     private fun tickHit(fight: BuiltInFight, target: LivingEntity): Boolean {
         val crystal = existing(fight) ?: return fight.tick - phaseAt < 3

@@ -55,8 +55,7 @@ internal object Blasts {
     fun best(fight: BuiltInFight, cells: List<BlockPos>, blast: (BlockPos) -> Blast): BlockPos? = cells
         .map { it to blast(it) }
         .filter { (_, blast) ->
-            blast.position.distanceTo(fight.player.eyePosition) <= fight.player.blockInteractionRange() &&
-                isSafe(fight, blast)
+            fight.canReach(blast.position) && isSafe(fight, blast)
         }
         .maxByOrNull { (_, blast) -> fight.tactics.blasts.of(blast) + fight.placementNoise() }?.first
 
