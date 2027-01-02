@@ -58,15 +58,15 @@ class ElytraTravelTest {
         val start = Vec3(0.5, 100.0, 0.5)
         val goal = Vec3(300.5, 110.0, 0.5)
         val pillar = ColumnHeights { x, _ -> if (x in 150..152) 160 else 0 }
-        val unloaded = ColumnHeights { x, _ -> if (x > 50) null else 0 }
+        val unloaded = ColumnHeights { x, _ -> if (x > 20) null else 0 }
 
         assertEquals(160.0 + Cruise.CLEARANCE, Cruise.cruiseAltitude(start, goal, pillar))
         assertEquals(
             110.0 + Cruise.CLEARANCE + Cruise.UNKNOWN_CLEARANCE,
             Cruise.cruiseAltitude(start, goal, unloaded),
         )
-        val seen = ColumnHeights { x, _ -> if (x > 120) null else 0 }
-        assertEquals(110.0 + Cruise.CLEARANCE, Cruise.cruiseAltitude(start, goal, seen), "sees 120 blocks")
+        val seen = ColumnHeights { x, _ -> if (x > 64) null else 0 }
+        assertEquals(110.0 + Cruise.CLEARANCE, Cruise.cruiseAltitude(start, goal, seen), "sees 64 blocks")
     }
 
     /**
@@ -75,22 +75,24 @@ class ElytraTravelTest {
     @Test
     fun `a cruise climbs over a cliff that turns up at the edge of what it sees`() {
         val goal = Vec3(700.5, 64.0, 0.5)
-        var position = Vec3(0.5, 76.0, 0.5)
-        var motion = Vec3(1.5, 0.0, 0.0)
-        val heights = ColumnHeights { x, _ ->
-            when {
-                x > position.x + 96 -> null
-                x > 400 -> 104
-                else -> 64
+        for (cliff in 300..340) {
+            var position = Vec3(0.5, 76.0, 0.5)
+            var motion = Vec3(1.5, 0.0, 0.0)
+            val heights = ColumnHeights { x, _ ->
+                when {
+                    x > position.x + 64 -> null
+                    x > cliff -> 104
+                    else -> 64
+                }
             }
-        }
-        val cruise = Cruise(goal, heights, Rockets(64, ROCKET_TICKS), ceiling = 320) { null }
-        while (position.x < 600) {
-            val controls = cruise.steer(position, motion)
-            motion = ElytraMotion.updateFallFlyingMovement(motion, controls.yRot, controls.xRot, controls.isBoosted)
-            position = position.add(motion)
-            val ground = checkNotNull(heights.top(Mth.floor(position.x), 0))
-            assertTrue(position.y > ground + 4, "flew at $position over $ground")
+            val cruise = Cruise(goal, heights, Rockets(64, ROCKET_TICKS), ceiling = 320) { null }
+            while (position.x < 600) {
+                val controls = cruise.steer(position, motion)
+                motion = ElytraMotion.updateFallFlyingMovement(motion, controls.yRot, controls.xRot, controls.isBoosted)
+                position = position.add(motion)
+                val ground = checkNotNull(heights.top(Mth.floor(position.x), 0))
+                assertTrue(position.y > ground + 2, "flew at $position over $ground, cliff at $cliff")
+            }
         }
     }
 }

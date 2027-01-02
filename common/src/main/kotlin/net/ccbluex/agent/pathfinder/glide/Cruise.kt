@@ -129,7 +129,7 @@ public class Cruise(
                 val column = heights.top(Mth.floor(from.x + dx * t), Mth.floor(from.z + dz * t))
                 if (column != null) {
                     top = max(top, column.toDouble())
-                } else if (i * SAMPLE_SPACING < 96.0) {
+                } else if (i * SAMPLE_SPACING < 48.0) {
                     unknown = true
                 }
             }
