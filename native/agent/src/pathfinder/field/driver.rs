@@ -122,7 +122,9 @@ impl Driver {
 
     #[cfg(test)]
     pub fn recover(&self) {
-        let mut state = lock(&self.state);
+        let is_working = |state: &mut State| matches!(state, State::Starting | State::Busy);
+        let settled = self.has_settled.wait_while(lock(&self.state), is_working);
+        let mut state = settled.unwrap_or_else(PoisonError::into_inner);
         if !matches!(*state, State::Ready(_)) {
             *state = State::Idle;
             *lock(&self.losses) = 0;

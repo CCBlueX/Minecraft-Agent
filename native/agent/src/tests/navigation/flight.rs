@@ -232,7 +232,10 @@ fn fly(terrain: &Arc<Terrain>, from: DVec3, target: DVec3) -> Option<(Player, u3
             x_rot: input.x_rot,
         };
         input = flying.tick(&player, rotation, terrain);
+        let was_flying = player.is_flying;
         player.tick(terrain.region(), &motion, &input);
+        let stays_up = player.is_flying || player.on_ground;
+        assert!(stays_up || !was_flying, "stops at {}", player.pos);
         ticks += 1;
     }
     Some((player, ticks))
