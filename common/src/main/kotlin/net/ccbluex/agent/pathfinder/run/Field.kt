@@ -70,7 +70,7 @@ internal class Field(
     private val reachByRise = DoubleArray(maxRiseInt + DEEPEST_HOP + 1) { index ->
         val rise = index - DEEPEST_HOP
         if (rise < -maxFall) {
-            minOf(flights.dropReach(-rise.toDouble()), Clearance.CUSHION_DROP_REACH)
+            minOf(maxOf(flights.dropReach(-rise.toDouble()), flights.reach(rise)), Clearance.CUSHION_DROP_REACH)
         } else {
             flights.reach(rise)
         }

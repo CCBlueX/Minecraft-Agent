@@ -39,6 +39,7 @@ import net.minecraft.world.level.block.LadderBlock
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.ValueSource
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -294,5 +295,17 @@ internal class RunTerrainTest {
             .fill(3, 1, -2, 9, 1, 2, Blocks.WATER.defaultBlockState())
         val goal = NearDestination(TestWorld.feet(6, 1, 0), 0.6)
         found(world.searchRun(TestWorld.feet(0, 17, 0), goal, maxFall = 20))
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @ParameterizedTest
+    @ValueSource(strings = ["hay_block", "slime_block", "water"])
+    fun `a run jumps over a gap onto a soft landing deeper than it may fall`(name: String) {
+        val block = Blocks::class.java.getField(name.uppercase()).get(null) as Block
+        val world = TestWorld().fill(-3, 5, 0, 2, 5, 0).fill(7, -1, -2, 11, -1, 2)
+            .fill(7, 0, -2, 11, 0, 2, block.defaultBlockState()).fill(12, 0, -2, 15, 0, 2)
+        found(world.searchTo(TestWorld.feet(-3, 6, 0), TestWorld.feet(14, 1, 0)))
     }
 }
