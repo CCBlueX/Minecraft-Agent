@@ -48,24 +48,43 @@ impl Campaign<'_> {
         (rank, cell)
     }
 
-    fn dig_target(&self, bed: BlockPos) -> BlockPos {
+    fn next_cover(&self, bed: BlockPos) -> Option<(u8, BlockPos)> {
         let (terrain, eye) = (self.agent.terrain(), self.agent.eye());
         let halves = halves(terrain.region(), bed).into_iter();
         let found = halves.map(|half| self.first_cover(half));
-        let best = found.min_by(|one, other| {
+        found.min_by(|one, other| {
             let distance = |pos: BlockPos| eye.distance(pos.as_dvec3() + 0.5);
             let ranks = one.0.cmp(&other.0);
             ranks.then(distance(one.1).total_cmp(&distance(other.1)))
+        })
+    }
+
+    pub fn is_nearly_through(&self) -> bool {
+        let Some(bed) = self.memory().digging else {
+            return false;
+        };
+        let is_healthy = self.agent.read(|body| {
+            let vitals = body.vitals();
+            vitals.health > vitals.max_health * 0.3
         });
-        best.map_or(bed, |(_, cell)| cell)
+        let is_near = self.agent.eye().distance(bed.as_dvec3() + 0.5) <= 4.5;
+        let is_open = || self.next_cover(bed).is_some_and(|(rank, _)| rank < 2);
+        is_healthy && is_near && is_open()
     }
 
     pub async fn dig_out(&self, bed: BlockPos) -> bool {
+        self.memory().digging = Some(bed);
+        let is_gone = self.dig_through(bed).await;
+        self.memory().digging = None;
+        is_gone
+    }
+
+    async fn dig_through(&self, bed: BlockPos) -> bool {
         let center = bed.as_dvec3() + 0.5;
         let is_standing = || is_bed(self.agent.terrain().region(), bed);
         for side in 0..8 {
             while is_standing() && self.agent.eye().distance(center) <= 4.5 {
-                let cell = self.dig_target(bed);
+                let cell = self.next_cover(bed).map_or(bed, |(_, cell)| cell);
                 let is_dug = within(1200, self.agent.break_block(cell)).await;
                 if is_dug != Some(true) {
                     break;

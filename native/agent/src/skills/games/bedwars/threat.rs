@@ -43,6 +43,9 @@ impl Threat {
 
 impl Campaign<'_> {
     pub fn threat(&self) -> Option<Threat> {
+        if self.is_nearly_through() {
+            return None;
+        }
         if let Some(WayOut::Retreat(point)) = self.game.way_out() {
             return Some(Threat::Retreat(point));
         }

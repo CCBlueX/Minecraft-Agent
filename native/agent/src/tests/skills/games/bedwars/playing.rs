@@ -23,7 +23,8 @@ use crate::skills::games::bedwars::{BedWars, Match, Strategy, Team};
 use crate::skills::games::{Event, Host, Meaning, Place, Signs};
 use crate::skills::shop::{Catalogue, Currency, Offer};
 use crate::testing::{AIR, BED, STONE, WOOL};
-use crate::tests::skills::puppet::Theater;
+use crate::tests::skills::puppet::{Theater, ZOMBIE};
+use rstest::rstest;
 use std::sync::{Arc, Mutex};
 
 const OWN: [BlockPos; 2] = [BlockPos::new(-3, 11, 0), BlockPos::new(-4, 11, 0)];
@@ -90,7 +91,7 @@ fn count(theater: &Theater, block: u16) -> usize {
 
 /// @agent claude-opus-5-6
 #[test]
-fn a_bot_covers_its_bed_with_wool() {
+pub fn a_bot_covers_its_bed_with_wool() {
     let mut theater = field(false);
     theater.give(&[(0, "white_wool", 64)]);
     let events = start(&mut theater, Strategy::HoldBase);
@@ -103,15 +104,28 @@ fn a_bot_covers_its_bed_with_wool() {
 }
 
 /// @agent claude-opus-5-6
-#[test]
-fn a_rusher_breaks_the_other_bed() {
+#[rstest]
+#[case::empty(false)]
+#[case::guarded(true)]
+fn a_rusher_breaks_the_other_bed(#[case] is_guarded: bool) {
     let mut theater = field(true);
     theater.give(&[(0, "white_wool", 64)]);
     let events = start(&mut theater, Strategy::Rush);
+    if is_guarded {
+        theater.puppet(|puppet| {
+            puppet.meet(ZOMBIE, DVec3::new(15.5, 11.0, 1.5));
+            puppet.screen.players.push(Profile {
+                id: 1,
+                name: "Foe".into(),
+                team: Some("blue".into()),
+                ..Profile::default()
+            });
+        });
+    }
     let is_standing = |theater: &Theater| {
         theater.puppet(|puppet| FOE.iter().all(|half| puppet.state(*half) == BED))
     };
-    for _ in 0..2400 {
+    for _ in 0..600 {
         if !is_standing(&theater) {
             break;
         }

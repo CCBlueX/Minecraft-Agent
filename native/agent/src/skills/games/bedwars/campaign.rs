@@ -70,6 +70,7 @@ pub(super) struct Memory {
     pub skipped: FxHashMap<BlockPos, u64>,
     pub scouted: Vec<DVec3>,
     pub hunt_at: u64,
+    pub digging: Option<BlockPos>,
     pub shop_at: u64,
     pub refusals: u32,
     pub lost_ways: u32,
@@ -153,6 +154,7 @@ impl<'a> Campaign<'a> {
         memory.fighting = None;
         memory.intruder = None;
         memory.has_set_out = false;
+        memory.digging = None;
         memory.needs_wool = true;
         memory.think_at = now;
     }
