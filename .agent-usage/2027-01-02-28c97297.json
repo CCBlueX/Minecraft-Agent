@@ -1,0 +1,13 @@
+{
+  "date": "2027-01-02",
+  "change": "fix(spigot): smoke run compiles again",
+  "tool": "claude-code",
+  "models": [
+    {
+      "model": "claude-opus-5-6",
+      "provider": "anthropic",
+      "tokens": { "input": 55, "cachedInput": 8904589, "cacheWrite": 375951, "output": 51678 },
+      "usd": 4.73
+    }
+  ]
+}
