@@ -69,7 +69,10 @@ class SmpFormatStressTest {
         assertTrue(ServerEvent.BalanceUpdated(1_250_000_000.0) in events, "1.25B balance: $events")
         assertTrue(ServerEvent.SecondaryCurrencyUpdated(999_900.0) in events, "999.9k shards: $events")
         assertTrue(ServerEvent.MultiplierUpdated("blocks", 2.5) in events, "additive 2.5x blocks: $events")
-        assertTrue(ServerEvent.MultiplierUpdated("event", 1.5, isBoost = true) in events, "event stack 1.5x: $events")
+        assertTrue(
+            ServerEvent.MultiplierUpdated(ServerEvent.ALL_CATEGORIES, 1.5, isBoost = true) in events,
+            "event stack 1.5x: $events",
+        )
         assertTrue(ServerEvent.MultiplierUpdated("crops", 3.0) in events, "multiplicative 3.0x crops: $events")
 
         val base = object : Economy {

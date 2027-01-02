@@ -97,7 +97,10 @@ class StrangerChatTest {
 
     @Test
     fun `a stranger cannot boost the prices`() =
-        assertOnlyTheServerReports("Event Multiplier: 9x", ServerEvent.MultiplierUpdated("event", 9.0, isBoost = true))
+        assertOnlyTheServerReports(
+            "Event Multiplier: 9x",
+            ServerEvent.MultiplierUpdated(ServerEvent.ALL_CATEGORIES, 9.0, isBoost = true),
+        )
 
     @Test
     fun `a stranger cannot report a sale`() =

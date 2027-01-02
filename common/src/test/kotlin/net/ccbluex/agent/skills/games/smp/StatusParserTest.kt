@@ -108,8 +108,8 @@ class StatusParserTest {
         val lines = mapOf(
             "Multiplier (blocks): 2x" to ServerEvent.MultiplierUpdated("blocks", 2.0),
             "Crops Multiplier: 2x" to ServerEvent.MultiplierUpdated("crops", 2.0),
-            "Booster Multiplier: 2x" to ServerEvent.MultiplierUpdated("booster", 2.0, isBoost = true),
-            "Multiplier (event): 2x" to ServerEvent.MultiplierUpdated("event", 2.0, isBoost = true),
+            "Booster Multiplier: 2x" to ServerEvent.MultiplierUpdated(ServerEvent.ALL_CATEGORIES, 2.0, isBoost = true),
+            "Multiplier (event): 2x" to ServerEvent.MultiplierUpdated(ServerEvent.ALL_CATEGORIES, 2.0, isBoost = true),
             "Multiplier: 2x" to ServerEvent.MultiplierUpdated(ServerEvent.ALL_CATEGORIES, 2.0),
             "Sell Multiplier: 2x" to ServerEvent.MultiplierUpdated(ServerEvent.ALL_CATEGORIES, 2.0),
             "Global Multiplier: 2x" to ServerEvent.MultiplierUpdated(ServerEvent.ALL_CATEGORIES, 2.0),
@@ -195,5 +195,23 @@ class StatusParserTest {
         assertEquals(5_500.0, live.balance, 1e-6)
         assertEquals(1, cache.invalidated)
         assertEquals(1, cache.multiplierShifts - shiftsBefore)
+    }
+
+    @Test
+    fun `applies a category boost only to its own category`() {
+        val base = object : Economy {
+            override val balance: Double = 1000.0
+            override fun sellMultiplier(category: String): Double = 1.0
+        }
+        val server = MockSmpServer()
+        val smp = smpOf(server.senses)
+        server.runFor(smp, 1)
+        smp.onServerEvent(ServerEvent.MultiplierUpdated("blocks", 2.0, isBoost = true))
+        smp.onServerEvent(ServerEvent.MultiplierUpdated(ServerEvent.ALL_CATEGORIES, 1.5, isBoost = true))
+
+        val live = assertNotNull(smp.session).trader.market.view(base)
+        assertEquals(3.0, live.sellMultiplier("blocks"), 1e-6)
+        assertEquals(1.5, live.sellMultiplier("crops"), 1e-6)
+        assertEquals(1.5, live.sellMultiplier(ServerEvent.ALL_CATEGORIES), 1e-6)
     }
 }

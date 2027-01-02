@@ -35,6 +35,7 @@ internal val samplePrices: PriceParser = PriceParser(
 
 /**
  * @agent claude-opus-5-6
+ * @agent gemini-4-neon
  */
 internal val sampleRules: StatusRules = StatusRules()
     .with(StatusKind.BALANCE, """(?:balance|money|purse|bal|cash)\s*[:\-]\s*(?<value>.+)""")
@@ -48,8 +49,8 @@ internal val sampleRules: StatusRules = StatusRules()
     )
     .with(
         StatusKind.BOOST,
-        """(?:sell\s+)?multiplier\s*[(\[](?<category>$BOOSTER)[)\]]\s*[:\-]\s*(?<value>.+)""",
-        """(?<category>$BOOSTER)\s+(?:sell\s+)?multiplier\s*[:\-]\s*(?<value>.+)""",
+        """(?:sell\s+)?multiplier\s*[(\[]$BOOSTER[)\]]\s*[:\-]\s*(?<value>.+)""",
+        """$BOOSTER\s+(?:sell\s+)?multiplier\s*[:\-]\s*(?<value>.+)""",
     )
     .with(
         StatusKind.COMBAT_TAG,

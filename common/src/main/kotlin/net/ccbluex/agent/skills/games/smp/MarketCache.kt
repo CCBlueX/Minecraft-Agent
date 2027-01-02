@@ -158,9 +158,15 @@ internal class MarketCache(private val session: Session) {
                 !isBlocked(it.id) && ledger?.isBlocked(it, session.name, session.marketTicks) != true
             }
 
+        /**
+         * @agent gemini-4-neon
+         * @agent claude-opus-5-6
+         */
         override fun sellMultiplier(category: String): Double {
-            val own = known.multipliers[category.lowercase()] ?: known.multipliers[ServerEvent.ALL_CATEGORIES]
-            return known.boosts.values.fold(own ?: base.sellMultiplier(category), Double::times)
+            val key = category.lowercase()
+            val own = known.multipliers[key] ?: known.multipliers[ServerEvent.ALL_CATEGORIES]
+            return known.boosts.filterKeys { it == key || it == ServerEvent.ALL_CATEGORIES }.values
+                .fold(own ?: base.sellMultiplier(category), Double::times)
         }
     }
 
